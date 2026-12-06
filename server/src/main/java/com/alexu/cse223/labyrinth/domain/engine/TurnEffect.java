@@ -13,6 +13,10 @@ public enum TurnEffect {
     TELEPORTED,
     /** The hero stepped on an exit. The game is WON. */
     REACHED_EXIT,
+    /** The hero picked up a gem and the gem is gone. She gains a life unless she already has 5. */
+    GEM_COLLECTED,
+    /** A new gem appeared on a free floor cell at the end of the turn. */
+    GEM_SPAWNED,
     /** The hero has no lives left. The game is LOST. */
     GAME_LOST
 }

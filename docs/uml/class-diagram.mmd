@@ -1,0 +1,159 @@
+classDiagram
+    direction LR
+
+    class Position {
+        <<record>>
+        +int x
+        +int y
+        +step(Direction) Position
+        +manhattanDistanceTo(Position) int
+    }
+    class Direction {
+        <<enumeration>>
+        UP
+        DOWN
+        LEFT
+        RIGHT
+    }
+    class CellType {
+        <<enumeration>>
+        FLOOR
+        WALL
+        ENTRANCE
+        EXIT
+        WELL
+        LOOPHOLE
+        +isHeroPassable() boolean
+        +isEnemyPassable() boolean
+    }
+    class Maze {
+        +getWidth() int
+        +getHeight() int
+        +inBounds(Position) boolean
+        +typeAt(Position) CellType
+        +positionsOf(CellType) List
+        +entrance() Optional
+        +neighbours(Position) List
+    }
+    class MazeValidator {
+        +validate(Maze)
+        +findProblems(Maze) List
+    }
+    class Hero {
+        -int lives
+        +loseLife()
+        +gainLife() boolean
+        +moveTo(Position)
+        +isAlive() boolean
+    }
+    class Enemy {
+        +moveTo(Position)
+    }
+    class Gem {
+        <<record>>
+        +Position position
+    }
+    class GameState {
+        -int turn
+        -int gemsCollected
+        -GameStatus status
+        +addGem(Gem)
+        +removeGem(Gem) boolean
+        +nextTurn()
+    }
+    class GameStatus {
+        <<enumeration>>
+        IN_PROGRESS
+        WON
+        LOST
+    }
+
+    class TurnProcessor {
+        <<abstract>>
+        +move(Direction) TurnResult
+        #moveHero(Direction)*
+        #applyCell(effects)*
+        #moveEnemies(effects)
+        #recheckCollisions(effects)*
+        #maybeSpawnGem(effects)
+        #notifyListeners(effects)
+    }
+    class TurnEngine {
+        rules: wall, well, loophole, exit, gem, enemy contact
+    }
+    class GameEngine {
+        moveEnemies via EnemyMover
+        maybeSpawnGem via GemSpawner
+    }
+    class LoopholePairs {
+        +partnerOf(Position) Optional
+    }
+    class GemSpawner {
+        +maybeSpawn(GameState) Optional
+    }
+    class EnemyMover {
+        <<interface>>
+        +moveEnemies(GameState, RandomSource)
+    }
+    class RandomSource {
+        <<interface>>
+        +nextInt(int) int
+        +nextDouble() double
+    }
+    class SeededRandom
+    class TurnResult {
+        <<record>>
+        +MoveOutcome outcome
+        +List effects
+    }
+    class GameSession {
+        +move(Direction) TurnResult
+        +score() Score
+        +getSeed() long
+    }
+    class SessionState {
+        <<interface>>
+        +move(GameSession, Direction) TurnResult
+    }
+    class InProgressState
+    class FinishedState
+    class Score {
+        <<record>>
+    }
+    class GameSessionBuilder {
+        +maze(Maze)
+        +seed(long)
+        +gemProbability(double)
+        +maxGems(int)
+        +enemyCount(int)
+        +level(String)
+        +enemyMover(EnemyMover)
+        +build() GameSession
+    }
+
+    Maze --> CellType
+    Maze ..> Position
+    GameState o-- Maze
+    GameState o-- Hero
+    GameState o-- Enemy
+    GameState o-- Gem
+    GameState --> GameStatus
+    MazeValidator ..> Maze
+    TurnProcessor <|-- TurnEngine
+    TurnEngine <|-- GameEngine
+    TurnProcessor --> GameState
+    TurnEngine --> LoopholePairs
+    TurnProcessor ..> TurnResult
+    GameEngine --> GemSpawner
+    GameEngine --> EnemyMover
+    GameEngine --> RandomSource
+    GemSpawner --> RandomSource
+    RandomSource <|.. SeededRandom
+    GameSession --> GameEngine
+    GameSession --> GameState
+    GameSession --> SessionState
+    SessionState <|.. InProgressState
+    SessionState <|.. FinishedState
+    GameSession ..> Score
+    GameSessionBuilder ..> GameSession
+    GameSessionBuilder ..> MazeValidator
