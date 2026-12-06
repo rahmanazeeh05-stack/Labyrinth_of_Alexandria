@@ -1,25 +1,44 @@
 # Server (Java)
 
-This folder holds the game itself. Right now it only has the **domain model**: the data and rules
-of the maze, with no web code and no Spring.
+This folder holds the game itself: the rules of the maze, the turn engine, gems, score and the way a
+game is put together. It is only the **domain**, so it has no web code and no Spring. The REST layer (Spring)
+and the Angular client are added by other team members, next to it.
 
 ## Where things are
 
 ```
 server/
-  pom.xml                                 Maven file (Java 17, JUnit)
-  src/main/java/com/alexu/cse223/labyrinth/domain/model/   the game code
-  src/test/java/com/alexu/cse223/labyrinth/domain/model/   the tests for that code
+  pom.xml                                Maven file (Java 17, JUnit)
+  src/main/java/labyrinth/domain/
+      model/       the data and the maze rules      (Position, Maze, Hero, GameState, MazeValidator ...)
+      engine/      the turn and the game rules      (TurnProcessor, TurnEngine, GameEngine, GameSession ...)
+      creation/    how a game is built              (GameSessionBuilder)
+  src/test/java/labyrinth/domain/
+      model/ engine/ creation/                      the tests, same folders as the code they test
 ```
 
-Why the folders go so deep: Maven always wants `src/main/java` for code and `src/test/java` for tests,
-and Java wants one folder for each part of the package name. The base package
-`com.alexu.cse223.labyrinth` is the one suggested in the project description, and
-`domain.model` is the layer inside it. Every test sits in the same package path as the class it tests.
-In VS Code you can show `com/alexu/cse223/labyrinth` on one line (setting "Explorer: Compact Folders").
-Later we add more folders next to `model` (for example `engine`, `strategy`, `events`).
+Why `src/main/java` and `src/test/java`: Maven requires them. Everything after that is ours: the package
+is `labyrinth.domain.<part>`, so the code is only three folders deep inside `java`. Later the team adds
+`labyrinth/api`, `labyrinth/facade` and so on next to `domain`, and S2 adds `strategy` and `events` inside `domain`.
+The `domain` folder stays separate on purpose: it is the layer that must never import Spring web.
 
-## The code (`.../labyrinth/domain/model`)
+## If the professor asks "where is ...?"
+
+| Question | Open this file |
+|---|---|
+| What is one turn, in which order? | `engine/TurnProcessor.java` (the `move` method) |
+| What does a well, loophole, exit or gem do? | `engine/TurnEngine.java` |
+| What counts as a valid maze? | `model/MazeValidator.java` |
+| Why can the hero never have more than 5 lives? | `model/Hero.java` (`gainLife`) |
+| How do loopholes pair up? | `engine/LoopholePairs.java` |
+| How do gems appear? | `engine/GemSpawner.java` |
+| Where does randomness come from? | `engine/RandomSource.java`, `engine/SeededRandom.java` |
+| How does a game end and refuse more moves? | `engine/SessionState.java`, `InProgressState.java`, `FinishedState.java` |
+| How is a game created and restarted? | `creation/GameSessionBuilder.java` |
+| Where do enemy strategies plug in? | `engine/EnemyMover.java` |
+| Where is the score? | `engine/Score.java` and `GameSession.score()` |
+
+## model (`labyrinth/domain/model`)
 
 | File | What it is |
 |---|---|
@@ -35,7 +54,7 @@ Later we add more folders next to `model` (for example `engine`, `strategy`, `ev
 | `MazeValidator` | Checks a maze can be played (size, one entrance, exits reachable, loopholes in pairs). |
 | `InvalidMazeException` | What the validator throws, with the list of problems. |
 
-## The tests (`.../labyrinth/domain/model`)
+## The tests (`src/test/java/labyrinth/domain/...`)
 
 There are two kinds:
 
@@ -54,7 +73,7 @@ There are two kinds:
 3. A good maze goes into a `GameState` together with a `Hero` placed on the entrance.
 4. The engine (`domain/engine`) reads and changes the `GameState` on each move. See below.
 
-## The engine (`.../labyrinth/domain/engine`)
+## engine (`labyrinth/domain/engine`)
 
 | File | What it is |
 |---|---|
@@ -88,7 +107,7 @@ Rules the engine follows:
 Tests: `TurnEngineTest`, `LoopholePairsTest` and `TurnProcessorTest` (checks the order of the steps with a recording engine) are unit tests. `TurnEngineFlowTest` plays whole games
 (win, fall in the well three times, loophole shortcut) with the real maze, validator, state and engine.
 
-## Creation (`.../labyrinth/domain/creation`)
+## creation (`labyrinth/domain/creation`)
 
 `GameSessionBuilder` (Builder pattern) makes a `GameSession` from optional settings: seed, gem chance
 (default 0.15), max gems (default 3), enemy count (default 2), level id, clock, enemy mover. Only the maze is
