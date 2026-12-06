@@ -2,88 +2,66 @@ package edu.alexandria.labyrinth.domain.model;
 
 import java.util.Objects;
 
-/**
- * The player's character. Lives can only change through {@link #loseLife()} and
- * {@link #gainLife()}, so the cap of {@value #MAX_LIVES} cannot be bypassed.
- */
+/** The player's character. Lives only change through loseLife() and gainLife(). */
 public final class Hero {
 
     /** Lives a new hero starts with. */
     public static final int INITIAL_LIVES = 3;
-    /** Upper bound on lives, gems cannot raise lives above it. */
+    /** The most lives a hero can have. */
     public static final int MAX_LIVES = 5;
 
     private Position position;
     private int lives;
 
     /**
-     * Creates a hero with {@link #INITIAL_LIVES} lives.
+     * Creates a hero with 3 lives.
      *
-     * @param start the starting position, never {@code null}
-     * @throws NullPointerException if {@code start} is {@code null}
+     * @param start where the hero starts
      */
     public Hero(Position start) {
         this(start, INITIAL_LIVES);
     }
 
     /**
-     * Creates a hero with a chosen number of lives (useful for tests and the Builder).
+     * Creates a hero with a chosen number of lives.
      *
-     * @param start the starting position, never {@code null}
-     * @param lives initial lives, between 1 and {@value #MAX_LIVES} inclusive
-     * @throws NullPointerException     if {@code start} is {@code null}
-     * @throws IllegalArgumentException if {@code lives} is out of range
+     * @param start where the hero starts
+     * @param lives the starting lives, from 1 to 5
+     * @throws IllegalArgumentException if lives is not between 1 and 5
      */
     public Hero(Position start, int lives) {
-        this.position = Objects.requireNonNull(start, "start");
         if (lives < 1 || lives > MAX_LIVES) {
-            throw new IllegalArgumentException(
-                    "lives must be between 1 and " + MAX_LIVES + " but was " + lives);
+            throw new IllegalArgumentException("lives must be between 1 and " + MAX_LIVES);
         }
+        this.position = Objects.requireNonNull(start);
         this.lives = lives;
     }
 
-    /**
-     * Returns where the hero currently stands.
-     *
-     * @return the current position, never {@code null}
-     */
+    /** @return where the hero is now */
     public Position getPosition() {
         return position;
     }
 
-    /**
-     * Returns the remaining lives.
-     *
-     * @return a number between 0 and {@value #MAX_LIVES}
-     */
+    /** @return how many lives are left */
     public int getLives() {
         return lives;
     }
 
-    /**
-     * Tells whether the hero still has at least one life.
-     *
-     * @return {@code true} if lives are greater than zero
-     */
+    /** @return true if the hero has at least one life */
     public boolean isAlive() {
         return lives > 0;
     }
 
     /**
-     * Moves the hero to a position. No legality check is done here: the engine
-     * decides whether a move is allowed.
+     * Puts the hero on a new position. The engine decides if the move is allowed.
      *
-     * @param target the new position, never {@code null}
-     * @throws NullPointerException if {@code target} is {@code null}
+     * @param target the new position
      */
     public void moveTo(Position target) {
-        this.position = Objects.requireNonNull(target, "target");
+        this.position = Objects.requireNonNull(target);
     }
 
-    /**
-     * Removes one life. Lives never go below zero, so calling it on a dead hero is harmless.
-     */
+    /** Removes one life. Lives never go below 0. */
     public void loseLife() {
         if (lives > 0) {
             lives--;
@@ -91,9 +69,9 @@ public final class Hero {
     }
 
     /**
-     * Adds one life unless the hero already has {@value #MAX_LIVES}.
+     * Adds one life, but never more than 5.
      *
-     * @return {@code true} if a life was added, {@code false} if the cap blocked it
+     * @return true if a life was added, false if the hero was already at 5
      */
     public boolean gainLife() {
         if (lives >= MAX_LIVES) {
