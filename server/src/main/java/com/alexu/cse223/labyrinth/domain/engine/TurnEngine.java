@@ -8,19 +8,18 @@ import com.alexu.cse223.labyrinth.domain.model.Hero;
 import com.alexu.cse223.labyrinth.domain.model.Maze;
 import com.alexu.cse223.labyrinth.domain.model.Position;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
- * Plays the game rules on a GameState. GameState only holds data; this class decides what a
- * move does. It knows nothing about the web or the screen.
+ * The game rules for each step of the turn. TurnProcessor decides the order of the steps,
+ * this class decides what the hero's move, the cells and the collisions do. GameState only
+ * holds data. It knows nothing about the web or the screen.
  *
- * Not written yet (later branches): enemies moving by their strategy, gems, events.
+ * Not written yet (later branches): enemies moving by their strategy, gems, events. They
+ * plug into the empty hooks of TurnProcessor.
  */
-public final class TurnEngine {
+public class TurnEngine extends TurnProcessor {
 
-    private final GameState state;
     private final Position entrance;
     private final LoopholePairs loopholes;
 
@@ -32,7 +31,7 @@ public final class TurnEngine {
      * @throws IllegalArgumentException if the maze has no entrance (the hero would have nowhere to return to)
      */
     public TurnEngine(GameState state) {
-        this.state = Objects.requireNonNull(state);
+        super(state);
         Maze maze = state.getMaze();
         this.entrance = maze.entrance()
                 .orElseThrow(() -> new IllegalArgumentException("the maze has no entrance"));
@@ -40,51 +39,64 @@ public final class TurnEngine {
     }
 
     /**
-     * Plays one turn: the hero tries to step one cell. A refused move (wall, off the grid or
-     * finished game) changes nothing and does not count as a turn. This method never throws
-     * because of what is on the board, so a bad move cannot crash the game.
+     * Step 1 of the turn. A refused move (wall, off the grid or finished game) changes nothing
+     * and does not count as a turn. It never throws because of what is on the board, so a bad
+     * move cannot crash the game.
      *
      * @param direction which way the hero tries to go
-     * @return what happened, see MoveOutcome and TurnEffect
-     * @throws NullPointerException if direction is null
+     * @return MOVED if she moved, otherwise the reason it was refused
      */
-    public TurnResult move(Direction direction) {
-        Objects.requireNonNull(direction);
-        if (state.getStatus().isFinished()) {
-            return refused(MoveOutcome.GAME_FINISHED);
+    @Override
+    protected MoveOutcome moveHero(Direction direction) {
+        if (state().getStatus().isFinished()) {
+            return MoveOutcome.GAME_FINISHED;
         }
-
-        Maze maze = state.getMaze();
-        Position target = state.getHero().getPosition().step(direction);
+        Maze maze = state().getMaze();
+        Position target = state().getHero().getPosition().step(direction);
         if (!maze.inBounds(target)) {
-            return refused(MoveOutcome.OFF_GRID);
+            return MoveOutcome.OFF_GRID;
         }
         if (!maze.typeAt(target).isHeroPassable()) {
-            return refused(MoveOutcome.BLOCKED_BY_WALL);
+            return MoveOutcome.BLOCKED_BY_WALL;
         }
-
-        List<TurnEffect> effects = new ArrayList<>();
-        state.nextTurn();
-        state.getHero().moveTo(target);          // 1. the hero moves
-        applyCell(target, effects);              // 2. the new cell acts on her
-        checkEnemyContact(effects);              // 3. an enemy on her cell costs a life
-        return new TurnResult(MoveOutcome.MOVED, effects);
+        state().nextTurn();
+        state().getHero().moveTo(target);
+        return MoveOutcome.MOVED;
     }
 
-    private TurnResult refused(MoveOutcome reason) {
-        return new TurnResult(reason, List.of());
+    /**
+     * Step 2 of the turn: the cell acts on the hero, then an enemy on her cell costs a life.
+     *
+     * @param effects the list of this turn
+     */
+    @Override
+    protected void applyCell(List<TurnEffect> effects) {
+        Position cell = state().getHero().getPosition();
+        applyCellType(cell, effects);
+        checkEnemyContact(effects);
     }
 
-    private void applyCell(Position cell, List<TurnEffect> effects) {
-        switch (state.getMaze().typeAt(cell)) {
+    /**
+     * Step 4 of the turn: checks the hero and the enemies again after the enemies moved.
+     * She loses at most one life per turn.
+     *
+     * @param effects the list of this turn
+     */
+    @Override
+    protected void recheckCollisions(List<TurnEffect> effects) {
+        checkEnemyContact(effects);
+    }
+
+    private void applyCellType(Position cell, List<TurnEffect> effects) {
+        switch (state().getMaze().typeAt(cell)) {
             case WELL -> loseLife(TurnEffect.LIFE_LOST_TO_WELL, effects);
             case LOOPHOLE -> loopholes.partnerOf(cell).ifPresent(partner -> {
                 // She only lands on the partner. Its effect is not applied, so no ping-pong.
-                state.getHero().moveTo(partner);
+                state().getHero().moveTo(partner);
                 effects.add(TurnEffect.TELEPORTED);
             });
             case EXIT -> {
-                state.setStatus(GameStatus.WON);
+                state().setStatus(GameStatus.WON);
                 effects.add(TurnEffect.REACHED_EXIT);
             }
             default -> { } // floor and entrance do nothing
@@ -92,11 +104,11 @@ public final class TurnEngine {
     }
 
     private void checkEnemyContact(List<TurnEffect> effects) {
-        if (state.getStatus().isFinished() || lostLifeThisTurn(effects)) {
+        if (state().getStatus().isFinished() || lostLifeThisTurn(effects)) {
             return; // the game is over, or she already paid a life this turn
         }
-        Position heroPosition = state.getHero().getPosition();
-        for (Enemy enemy : state.getEnemies()) {
+        Position heroPosition = state().getHero().getPosition();
+        for (Enemy enemy : state().getEnemies()) {
             if (enemy.getPosition().equals(heroPosition)) {
                 loseLife(TurnEffect.LIFE_LOST_TO_ENEMY, effects);
                 return;
@@ -111,12 +123,12 @@ public final class TurnEngine {
 
     // Takes a life and sends the hero back to the entrance. At 0 lives the game is lost.
     private void loseLife(TurnEffect reason, List<TurnEffect> effects) {
-        Hero hero = state.getHero();
+        Hero hero = state().getHero();
         hero.loseLife();
         hero.moveTo(entrance);
         effects.add(reason);
         if (!hero.isAlive()) {
-            state.setStatus(GameStatus.LOST);
+            state().setStatus(GameStatus.LOST);
             effects.add(TurnEffect.GAME_LOST);
         }
     }

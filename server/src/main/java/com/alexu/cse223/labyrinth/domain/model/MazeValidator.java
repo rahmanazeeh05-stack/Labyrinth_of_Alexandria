@@ -16,6 +16,10 @@ import java.util.Set;
  */
 public final class MazeValidator {
 
+    /** Creates a validator. It keeps no data, so one instance can check any number of mazes. */
+    public MazeValidator() {
+    }
+
     /** Smallest allowed width and height. */
     public static final int MIN_SIZE = 8;
     /** Biggest allowed width and height. */
