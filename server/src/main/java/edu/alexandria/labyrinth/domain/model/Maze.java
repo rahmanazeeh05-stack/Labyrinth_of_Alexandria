@@ -6,12 +6,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * An immutable rectangular grid of {@link CellType}s.
- *
- * <p>This class only stores and answers questions about the grid. Whether a maze
- * is <em>playable</em> (one entrance, reachable exits, valid loopholes, size limits)
- * is checked separately by a validator, so a malformed maze can still be built and
- * then rejected with a clear message.
+ * The grid of cells. It cannot be changed after it is created.
+ * Checking that a maze is playable is done by a separate validator.
  */
 public final class Maze {
 
@@ -20,118 +16,101 @@ public final class Maze {
     private final int height;
 
     /**
-     * Builds a maze from rows of cell types. The input is copied defensively.
+     * Creates a maze from rows of cells. The array is copied.
      *
-     * @param rows the grid as {@code rows[y][x]}, non-empty and rectangular
-     * @throws NullPointerException     if {@code rows} or any row or cell is {@code null}
-     * @throws IllegalArgumentException if the grid is empty or its rows differ in length
+     * @param rows the grid as rows[y][x]
+     * @throws IllegalArgumentException if the grid is empty or the rows have different lengths
      */
     public Maze(CellType[][] rows) {
-        Objects.requireNonNull(rows, "rows");
-        if (rows.length == 0 || rows[0] == null || rows[0].length == 0) {
+        Objects.requireNonNull(rows);
+        if (rows.length == 0 || rows[0].length == 0) {
             throw new IllegalArgumentException("maze must have at least one cell");
         }
-        this.height = rows.length;
-        this.width = rows[0].length;
-        this.cells = new CellType[height][width];
+        height = rows.length;
+        width = rows[0].length;
+        cells = new CellType[height][width];
         for (int y = 0; y < height; y++) {
-            Objects.requireNonNull(rows[y], "row " + y);
             if (rows[y].length != width) {
-                throw new IllegalArgumentException(
-                        "row " + y + " has length " + rows[y].length + " but expected " + width);
+                throw new IllegalArgumentException("row " + y + " has a different length");
             }
             for (int x = 0; x < width; x++) {
-                cells[y][x] = Objects.requireNonNull(rows[y][x], "cell (" + x + "," + y + ")");
+                if (rows[y][x] == null) {
+                    throw new NullPointerException("cell (" + x + "," + y + ") is null");
+                }
+                cells[y][x] = rows[y][x];
             }
         }
     }
 
-    /**
-     * Returns the number of columns.
-     *
-     * @return the width, at least 1
-     */
+    /** @return the number of columns */
     public int getWidth() {
         return width;
     }
 
-    /**
-     * Returns the number of rows.
-     *
-     * @return the height, at least 1
-     */
+    /** @return the number of rows */
     public int getHeight() {
         return height;
     }
 
     /**
-     * Tells whether a position lies inside the grid.
+     * Checks if a position is inside the maze.
      *
-     * @param p the position to test, never {@code null}
-     * @return {@code true} if 0 &lt;= x &lt; width and 0 &lt;= y &lt; height
-     * @throws NullPointerException if {@code p} is {@code null}
+     * @param p the position to check
+     * @return true if it is inside
      */
     public boolean inBounds(Position p) {
-        Objects.requireNonNull(p, "p");
         return p.x() >= 0 && p.x() < width && p.y() >= 0 && p.y() < height;
     }
 
     /**
-     * Returns the cell type at a position.
+     * Gets the cell type at a position.
      *
-     * @param p a position inside the maze, never {@code null}
-     * @return the cell type, never {@code null}
-     * @throws NullPointerException      if {@code p} is {@code null}
-     * @throws IndexOutOfBoundsException if {@code p} is outside the maze
+     * @param p a position inside the maze
+     * @return the cell type
+     * @throws IndexOutOfBoundsException if the position is outside the maze
      */
     public CellType typeAt(Position p) {
         if (!inBounds(p)) {
-            throw new IndexOutOfBoundsException("position outside maze: " + p);
+            throw new IndexOutOfBoundsException("outside the maze: " + p);
         }
         return cells[p.y()][p.x()];
     }
 
     /**
-     * Returns every position holding the given cell type, in row-major order
-     * (top row first, left to right).
+     * Finds all cells of one type, going row by row from the top left.
      *
-     * @param type the type to search for, never {@code null}
-     * @return a new list, empty if there is none
-     * @throws NullPointerException if {@code type} is {@code null}
+     * @param type the type to look for
+     * @return the positions found, empty if there are none
      */
     public List<Position> positionsOf(CellType type) {
-        Objects.requireNonNull(type, "type");
-        List<Position> result = new ArrayList<>();
+        List<Position> found = new ArrayList<>();
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 if (cells[y][x] == type) {
-                    result.add(new Position(x, y));
+                    found.add(new Position(x, y));
                 }
             }
         }
-        return result;
+        return found;
     }
 
-    /**
-     * Returns the first ENTRANCE cell in row-major order.
-     *
-     * @return the entrance, or empty if the maze has none
-     */
+    /** @return the first entrance cell, or empty if the maze has none */
     public Optional<Position> entrance() {
-        return positionsOf(CellType.ENTRANCE).stream().findFirst();
+        List<Position> entrances = positionsOf(CellType.ENTRANCE);
+        if (entrances.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(entrances.get(0));
     }
 
     /**
-     * Returns the four orthogonal neighbours that lie inside the maze, regardless of
-     * their cell type. Order is UP, DOWN, LEFT, RIGHT so results are deterministic.
+     * Gets the neighbours that are inside the maze, in the order up, down, left, right.
      *
-     * @param p the centre position, never {@code null}
-     * @return a new list with 2 to 4 positions (fewer only at borders)
-     * @throws NullPointerException if {@code p} is {@code null}
+     * @param p the center position
+     * @return between 2 and 4 positions
      */
     public List<Position> neighbours(Position p) {
-        Objects.requireNonNull(p, "p");
-        List<Position> result = new ArrayList<>(4);
+        List<Position> result = new ArrayList<>();
         for (Direction d : Direction.values()) {
             Position next = p.step(d);
             if (inBounds(next)) {

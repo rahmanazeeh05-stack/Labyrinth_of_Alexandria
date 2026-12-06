@@ -5,70 +5,47 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Everything that describes one running game: the maze, the hero, enemies, gems,
- * the turn counter and the status. It holds data only; the rules that change it
- * live in the engine.
- */
+/** Everything about one game: maze, hero, enemies, gems, turn number and status. It only holds data. */
 public final class GameState {
 
     private final Maze maze;
     private final Hero hero;
     private final List<Enemy> enemies;
     private final List<Gem> gems;
-    private int turn;
+    private int turn = 0;
     private GameStatus status = GameStatus.IN_PROGRESS;
 
     /**
-     * Creates a state at turn 0 with status {@link GameStatus#IN_PROGRESS}.
-     * The enemy and gem lists are copied.
+     * Creates a new game state at turn 0.
      *
-     * @param maze    the maze, never {@code null}
-     * @param hero    the hero, never {@code null}
-     * @param enemies the initial enemies, never {@code null}
-     * @param gems    the initial gems, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @param maze the maze
+     * @param hero the hero
+     * @param enemies the starting enemies
+     * @param gems the starting gems
      */
     public GameState(Maze maze, Hero hero, List<Enemy> enemies, List<Gem> gems) {
-        this.maze = Objects.requireNonNull(maze, "maze");
-        this.hero = Objects.requireNonNull(hero, "hero");
-        this.enemies = new ArrayList<>(Objects.requireNonNull(enemies, "enemies"));
-        this.gems = new ArrayList<>(Objects.requireNonNull(gems, "gems"));
+        this.maze = Objects.requireNonNull(maze);
+        this.hero = Objects.requireNonNull(hero);
+        this.enemies = new ArrayList<>(enemies);
+        this.gems = new ArrayList<>(gems);
     }
 
-    /**
-     * Returns the maze.
-     *
-     * @return the maze, never {@code null}
-     */
+    /** @return the maze */
     public Maze getMaze() {
         return maze;
     }
 
-    /**
-     * Returns the hero.
-     *
-     * @return the hero, never {@code null}
-     */
+    /** @return the hero */
     public Hero getHero() {
         return hero;
     }
 
-    /**
-     * Returns a read-only view of the enemy list. The list cannot be changed through it,
-     * but each {@link Enemy} can still be moved with {@link Enemy#moveTo(Position)}.
-     *
-     * @return an unmodifiable list
-     */
+    /** @return the enemies (the list is read-only, but each enemy can still move) */
     public List<Enemy> getEnemies() {
         return Collections.unmodifiableList(enemies);
     }
 
-    /**
-     * Returns a read-only view of the gems currently on the board.
-     *
-     * @return an unmodifiable list
-     */
+    /** @return the gems on the board (read-only list) */
     public List<Gem> getGems() {
         return Collections.unmodifiableList(gems);
     }
@@ -76,56 +53,43 @@ public final class GameState {
     /**
      * Puts a gem on the board.
      *
-     * @param gem the gem to add, never {@code null}
-     * @throws NullPointerException if {@code gem} is {@code null}
+     * @param gem the gem to add
      */
     public void addGem(Gem gem) {
-        gems.add(Objects.requireNonNull(gem, "gem"));
+        gems.add(Objects.requireNonNull(gem));
     }
 
     /**
-     * Removes a gem from the board.
+     * Takes a gem off the board.
      *
-     * @param gem the gem to remove, never {@code null}
-     * @return {@code true} if the gem was on the board
-     * @throws NullPointerException if {@code gem} is {@code null}
+     * @param gem the gem to remove
+     * @return true if the gem was there
      */
     public boolean removeGem(Gem gem) {
-        return gems.remove(Objects.requireNonNull(gem, "gem"));
+        return gems.remove(gem);
     }
 
-    /**
-     * Returns how many turns have been played. Rejected moves do not count.
-     *
-     * @return the turn counter, starting at 0
-     */
+    /** @return how many turns were played */
     public int getTurn() {
         return turn;
     }
 
-    /**
-     * Advances the turn counter by one.
-     */
+    /** Adds one to the turn counter. */
     public void nextTurn() {
         turn++;
     }
 
-    /**
-     * Returns the game status.
-     *
-     * @return the status, never {@code null}
-     */
+    /** @return the current status */
     public GameStatus getStatus() {
         return status;
     }
 
     /**
-     * Sets the game status. Only the engine should call this.
+     * Changes the status. Only the engine should call this.
      *
-     * @param status the new status, never {@code null}
-     * @throws NullPointerException if {@code status} is {@code null}
+     * @param status the new status
      */
     public void setStatus(GameStatus status) {
-        this.status = Objects.requireNonNull(status, "status");
+        this.status = Objects.requireNonNull(status);
     }
 }

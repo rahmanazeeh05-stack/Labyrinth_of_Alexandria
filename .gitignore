@@ -1,0 +1,12 @@
+# Java / Maven
+server/target/
+*.class
+# Angular
+client/node_modules/
+client/dist/
+client/.angular/
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store

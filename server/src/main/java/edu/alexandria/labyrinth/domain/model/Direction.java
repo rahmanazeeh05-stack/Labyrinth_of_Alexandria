@@ -1,16 +1,14 @@
 package edu.alexandria.labyrinth.domain.model;
 
-/**
- * One of the four orthogonal directions a hero or enemy can step.
- *
- * <p>Coordinate convention used everywhere in the project: {@code x} is the column,
- * {@code y} is the row, and (0,0) is the top-left cell. Therefore {@link #UP}
- * decreases {@code y}.
- */
+/** The four directions a character can move. x is the column, y is the row, (0,0) is top-left. */
 public enum Direction {
+    /** One row up. */
     UP(0, -1),
+    /** One row down. */
     DOWN(0, 1),
+    /** One column left. */
     LEFT(-1, 0),
+    /** One column right. */
     RIGHT(1, 0);
 
     private final int dx;
@@ -21,20 +19,12 @@ public enum Direction {
         this.dy = dy;
     }
 
-    /**
-     * Returns the column offset of one step in this direction.
-     *
-     * @return -1, 0 or 1
-     */
+    /** @return how much x changes for one step */
     public int dx() {
         return dx;
     }
 
-    /**
-     * Returns the row offset of one step in this direction.
-     *
-     * @return -1, 0 or 1
-     */
+    /** @return how much y changes for one step */
     public int dy() {
         return dy;
     }

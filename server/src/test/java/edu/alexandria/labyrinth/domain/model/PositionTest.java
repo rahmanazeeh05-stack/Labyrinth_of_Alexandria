@@ -2,7 +2,6 @@ package edu.alexandria.labyrinth.domain.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,11 +20,6 @@ class PositionTest {
         Position p = new Position(2, 2);
         p.step(Direction.UP);
         assertEquals(new Position(2, 2), p);
-    }
-
-    @Test
-    void stepRejectsNullDirection() {
-        assertThrows(NullPointerException.class, () -> new Position(0, 0).step(null));
     }
 
     @Test

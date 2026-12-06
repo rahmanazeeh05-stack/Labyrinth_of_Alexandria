@@ -1,21 +1,15 @@
 package edu.alexandria.labyrinth.domain.model;
 
-/**
- * The lifecycle of a game. A finished game ({@link #WON} or {@link #LOST}) accepts no more moves.
- */
+/** Whether the game is still running, won or lost. */
 public enum GameStatus {
-    /** The game is running and accepts moves. */
+    /** The game is still running. */
     IN_PROGRESS,
-    /** The hero reached an exit. */
+    /** The hero reached the exit. */
     WON,
     /** The hero ran out of lives. */
     LOST;
 
-    /**
-     * Tells whether the game is over.
-     *
-     * @return {@code true} for {@link #WON} and {@link #LOST}
-     */
+    /** @return true if the game is over (won or lost) */
     public boolean isFinished() {
         return this != IN_PROGRESS;
     }
