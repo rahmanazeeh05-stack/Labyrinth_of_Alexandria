@@ -4,6 +4,7 @@ import com.alexu.cse223.labyrinth.domain.model.Direction;
 import com.alexu.cse223.labyrinth.domain.model.Enemy;
 import com.alexu.cse223.labyrinth.domain.model.GameState;
 import com.alexu.cse223.labyrinth.domain.model.GameStatus;
+import com.alexu.cse223.labyrinth.domain.model.Gem;
 import com.alexu.cse223.labyrinth.domain.model.Hero;
 import com.alexu.cse223.labyrinth.domain.model.Maze;
 import com.alexu.cse223.labyrinth.domain.model.Position;
@@ -15,8 +16,7 @@ import java.util.List;
  * this class decides what the hero's move, the cells and the collisions do. GameState only
  * holds data. It knows nothing about the web or the screen.
  *
- * Not written yet (later branches): enemies moving by their strategy, gems, events. They
- * plug into the empty hooks of TurnProcessor.
+ * Gem pick-up is here. Enemy movement and gem spawning are in GameEngine, events come later.
  */
 public class TurnEngine extends TurnProcessor {
 
@@ -65,7 +65,8 @@ public class TurnEngine extends TurnProcessor {
     }
 
     /**
-     * Step 2 of the turn: the cell acts on the hero, then an enemy on her cell costs a life.
+     * Step 2 of the turn: the cell acts on the hero, she picks up a gem if one lies there,
+     * then an enemy on her cell costs a life.
      *
      * @param effects the list of this turn
      */
@@ -73,6 +74,7 @@ public class TurnEngine extends TurnProcessor {
     protected void applyCell(List<TurnEffect> effects) {
         Position cell = state().getHero().getPosition();
         applyCellType(cell, effects);
+        pickUpGem(effects);
         checkEnemyContact(effects);
     }
 
@@ -100,6 +102,19 @@ public class TurnEngine extends TurnProcessor {
                 effects.add(TurnEffect.REACHED_EXIT);
             }
             default -> { } // floor and entrance do nothing
+        }
+    }
+
+    // A gem on her cell is always taken. At 5 lives she gets no extra life, but the gem is gone.
+    private void pickUpGem(List<TurnEffect> effects) {
+        if (state().getStatus().isFinished()) {
+            return;
+        }
+        Gem gem = new Gem(state().getHero().getPosition());
+        if (state().removeGem(gem)) {
+            state().getHero().gainLife();
+            state().recordGemCollected();
+            effects.add(TurnEffect.GEM_COLLECTED);
         }
     }
 

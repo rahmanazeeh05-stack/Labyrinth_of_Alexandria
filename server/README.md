@@ -64,6 +64,13 @@ There are two kinds:
 | `TurnEffect` | What happened in a played turn: life lost to a well or enemy, teleported, reached exit, game lost. |
 | `TurnResult` | The answer of `move()`: one `MoveOutcome` and the list of `TurnEffect`. |
 | `LoopholePairs` | Which loophole leads to which. |
+| `GameEngine` | `TurnEngine` plus enemy movement (through `EnemyMover`) and gem spawning (through `GemSpawner`). |
+| `GemSpawner` | With chance p per turn, puts a gem on a free FLOOR cell, never more than G on the board. |
+| `EnemyMover` | Interface for moving all enemies one step. S2's strategies plug in here. |
+| `RandomSource`, `SeededRandom` | The only source of random numbers. Same seed, same game. |
+| `GameSession` | One game: state, engine, clock, seed, level. `move()` and `score()`. |
+| `SessionState` (`InProgressState`, `FinishedState`) | State pattern: a finished game refuses every move. |
+| `Score` | Gems collected, turns, lives remaining, elapsed seconds. |
 
 Rules the engine follows:
 
@@ -80,6 +87,20 @@ Rules the engine follows:
 
 Tests: `TurnEngineTest`, `LoopholePairsTest` and `TurnProcessorTest` (checks the order of the steps with a recording engine) are unit tests. `TurnEngineFlowTest` plays whole games
 (win, fall in the well three times, loophole shortcut) with the real maze, validator, state and engine.
+
+## Creation (`.../labyrinth/domain/creation`)
+
+`GameSessionBuilder` (Builder pattern) makes a `GameSession` from optional settings: seed, gem chance
+(default 0.15), max gems (default 3), enemy count (default 2), level id, clock, enemy mover. Only the maze is
+required, and `build()` checks it with `MazeValidator` first. Enemies start on random floor cells at least
+3 steps from the entrance, never two on one cell. Calling `build()` again gives a fresh, identical game.
+
+Gem rules: a gem is picked up by stepping on it. The hero gains a life up to 5. At 5 lives the gem still
+disappears and still counts in the score.
+
+Tests for this part: unit tests (`SeededRandomTest`, `GemSpawnerTest`, `TurnEngineGemTest`, `GameEngineTest`,
+`GameSessionTest`, `GameSessionBuilderTest`) and a flow test (`GameSessionFlowTest`) that plays a whole seeded game
+twice and checks it is identical step by step.
 
 ## Run the tests
 

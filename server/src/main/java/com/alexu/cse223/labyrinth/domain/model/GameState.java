@@ -16,6 +16,7 @@ public final class GameState {
     private final List<Enemy> enemies;
     private final List<Gem> gems;
     private int turn = 0;
+    private int gemsCollected = 0;
     private GameStatus status = GameStatus.IN_PROGRESS;
 
     /**
@@ -90,6 +91,20 @@ public final class GameState {
      */
     public boolean removeGem(Gem gem) {
         return gems.remove(gem);
+    }
+
+    /**
+     * Says how many gems the hero picked up so far, also those she picked up at 5 lives.
+     *
+     * @return the number of gems collected, 0 for a new game
+     */
+    public int getGemsCollected() {
+        return gemsCollected;
+    }
+
+    /** Adds one to the gems collected. The engine calls it each time the hero picks up a gem. */
+    public void recordGemCollected() {
+        gemsCollected++;
     }
 
     /**

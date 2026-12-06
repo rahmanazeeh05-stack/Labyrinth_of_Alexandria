@@ -1,0 +1,30 @@
+flowchart TD
+    A([move direction]) --> B{game finished?}
+    B -- yes --> R1[/GAME_FINISHED, nothing changes/]
+    B -- no --> C{next cell on the grid?}
+    C -- no --> R2[/OFF_GRID, no turn/]
+    C -- yes --> D{next cell a wall?}
+    D -- yes --> R3[/BLOCKED_BY_WALL, no turn/]
+    D -- no --> E[1 moveHero: turn + 1, hero on the cell]
+    E --> F[2 applyCell]
+    F --> F1{cell type}
+    F1 -- WELL --> W[lose a life, back to entrance]
+    F1 -- LOOPHOLE --> L[teleport to partner, no life lost]
+    F1 -- EXIT --> X[status WON]
+    F1 -- other --> G
+    W --> W2{lives = 0?}
+    W2 -- yes --> LO[status LOST]
+    W2 -- no --> G
+    L --> G
+    G[gem on the cell? take it, +1 life up to 5] --> H[enemy on the cell and no life lost yet? lose a life, back to entrance]
+    H --> I{game finished?}
+    X --> I
+    LO --> I
+    I -- no --> J[3 moveEnemies]
+    J --> K[4 recheckCollisions]
+    K --> M{game finished?}
+    M -- no --> N[5 maybeSpawnGem]
+    M -- yes --> O
+    N --> O[6 notifyListeners]
+    I -- yes --> O
+    O --> P([return TurnResult])

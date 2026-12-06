@@ -1,0 +1,16 @@
+stateDiagram-v2
+    [*] --> InProgress : build()
+    InProgress --> InProgress : move accepted, hero alive, no exit
+    InProgress --> InProgress : move refused (wall / off grid), no turn used
+    InProgress --> Won : hero steps on an EXIT
+    InProgress --> Lost : lives reach 0 (well or enemy)
+    Won --> Won : any move refused (GAME_FINISHED)
+    Lost --> Lost : any move refused (GAME_FINISHED)
+    Won --> [*]
+    Lost --> [*]
+    note right of InProgress
+        InProgressState: the engine plays the move
+    end note
+    note right of Won
+        FinishedState: every move refused
+    end note
