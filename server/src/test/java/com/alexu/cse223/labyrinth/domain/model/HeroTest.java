@@ -52,4 +52,10 @@ class HeroTest {
         assertThrows(IllegalArgumentException.class, () -> new Hero(start, 6));
         assertThrows(NullPointerException.class, () -> new Hero(start).moveTo(null));
     }
+
+    @Test
+    void acceptsTheLimitsOfStartingLives() {
+        assertEquals(1, new Hero(start, 1).getLives());
+        assertEquals(5, new Hero(start, 5).getLives());
+    }
 }

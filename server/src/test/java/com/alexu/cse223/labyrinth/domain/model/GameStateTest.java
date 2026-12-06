@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 
 class GameStateTest {
@@ -57,5 +59,30 @@ class GameStateTest {
         GameState s = newState();
         s.setStatus(GameStatus.WON);
         assertEquals(GameStatus.WON, s.getStatus());
+    }
+
+    @Test
+    void givesBackTheMazeAndHeroItWasBuiltWith() {
+        Maze maze = TestMazes.corridor();
+        Hero hero = new Hero(new Position(0, 1));
+        GameState s = new GameState(maze, hero, List.of(), List.of());
+        assertSame(maze, s.getMaze());
+        assertSame(hero, s.getHero());
+    }
+
+    @Test
+    void changingTheOriginalListsLaterDoesNotChangeTheGame() {
+        List<Enemy> enemies = new ArrayList<>(List.of(new Enemy(new Position(3, 1))));
+        List<Gem> gems = new ArrayList<>();
+        GameState s = new GameState(TestMazes.corridor(), new Hero(new Position(0, 1)), enemies, gems);
+        enemies.clear();
+        gems.add(new Gem(new Position(2, 1)));
+        assertEquals(1, s.getEnemies().size());
+        assertEquals(0, s.getGems().size());
+    }
+
+    @Test
+    void rejectsANullStatus() {
+        assertThrows(NullPointerException.class, () -> newState().setStatus(null));
     }
 }
