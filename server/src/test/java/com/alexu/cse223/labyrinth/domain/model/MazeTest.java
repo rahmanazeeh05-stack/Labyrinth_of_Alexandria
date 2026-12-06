@@ -75,4 +75,19 @@ class MazeTest {
                 {CellType.FLOOR, CellType.FLOOR}, {CellType.FLOOR}}));
         assertThrows(NullPointerException.class, () -> new Maze(new CellType[][] {{CellType.FLOOR, null}}));
     }
+
+    @Test
+    void steppingOffAnEdgeLeavesTheMaze() {
+        Maze m = TestMazes.corridor();
+        assertFalse(m.inBounds(new Position(0, 0).step(Direction.UP)));
+        assertFalse(m.inBounds(new Position(0, 0).step(Direction.LEFT)));
+        assertFalse(m.inBounds(new Position(4, 2).step(Direction.DOWN)));
+        assertFalse(m.inBounds(new Position(4, 2).step(Direction.RIGHT)));
+    }
+
+    @Test
+    void bottomRightCornerHasTwoNeighbours() {
+        assertEquals(List.of(new Position(4, 1), new Position(3, 2)),
+                TestMazes.corridor().neighbours(new Position(4, 2)));
+    }
 }

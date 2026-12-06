@@ -146,4 +146,53 @@ class MazeValidatorTest {
         assertEquals(4, e.getProblems().size()); // width, height, no entrance, no exit
         assertTrue(e.getMessage().startsWith("Invalid maze:"));
     }
+
+    @Test
+    void exitBehindAWellIsStillReachable() {
+        Maze maze = TestMazes.of(
+                "########",
+                "#S.W..E#",
+                "########",
+                "########",
+                "########",
+                "########",
+                "########",
+                "########");
+        assertEquals(List.of(), validator.findProblems(maze));
+    }
+
+    @Test
+    void exitBehindLoopholesIsStillReachable() {
+        Maze maze = TestMazes.of(
+                "########",
+                "#SL.L.E#",
+                "########",
+                "########",
+                "########",
+                "########",
+                "########",
+                "########");
+        assertEquals(List.of(), validator.findProblems(maze));
+    }
+
+    @Test
+    void exitTouchingThePathOnlyDiagonallyIsNotReachable() {
+        Maze maze = TestMazes.of(
+                "########",
+                "#S.#####",
+                "#.#E####",
+                "########",
+                "########",
+                "########",
+                "########",
+                "########");
+        assertTrue(hasProblemContaining(maze, "cannot be reached"));
+    }
+
+    @Test
+    void theProblemListInTheExceptionCannotBeChanged() {
+        Maze maze = TestMazes.of("#####", "#...#", "#...#");
+        InvalidMazeException e = assertThrows(InvalidMazeException.class, () -> validator.validate(maze));
+        assertThrows(UnsupportedOperationException.class, () -> e.getProblems().add("extra"));
+    }
 }
