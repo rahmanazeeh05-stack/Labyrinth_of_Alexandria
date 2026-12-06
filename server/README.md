@@ -52,7 +52,31 @@ There are two kinds:
 1. A `Maze` is built from cells.
 2. `MazeValidator` checks it. A bad maze stops here with an `InvalidMazeException`.
 3. A good maze goes into a `GameState` together with a `Hero` placed on the entrance.
-4. Next step (not written yet): the engine reads and changes the `GameState` on each move.
+4. The engine (`domain/engine`) reads and changes the `GameState` on each move. See below.
+
+## The engine (`.../labyrinth/domain/engine`)
+
+| File | What it is |
+|---|---|
+| `TurnEngine` | Plays one move: hero steps, the new cell acts on her (well, loophole, exit), enemy contact is checked. |
+| `MoveOutcome` | MOVED, or why the move was refused (wall, off the grid, game finished). |
+| `TurnEffect` | What happened in a played turn: life lost to a well or enemy, teleported, reached exit, game lost. |
+| `TurnResult` | The answer of `move()`: one `MoveOutcome` and the list of `TurnEffect`. |
+| `LoopholePairs` | Which loophole leads to which. |
+
+Rules the engine follows:
+
+- A move into a wall, off the grid, or after the game ended is refused. It changes nothing and does not count as a turn.
+- Well: lose a life, go back to the entrance. At 0 lives the game is LOST.
+- Loophole: go to the partner, no life lost. The hero only lands on the partner (its effect is not applied), so there is no ping-pong. Stepping on a loophole again on a later turn works again.
+- Loophole pairing (team decision): loopholes in reading order, 1st with 2nd, 3rd with 4th.
+- A loophole with no partner (odd count) acts like floor. The validator rejects such mazes anyway.
+- Exit: the game is WON at once. An enemy standing on the exit does not stop it.
+- Enemy contact: if an enemy is on the hero's cell after her move, she loses a life and goes back to the entrance. Only one life can be lost per turn (a well and an enemy at the entrance do not cost two).
+- Not written yet: enemies moving, gems, events. They come in later branches.
+
+Tests: `TurnEngineTest` and `LoopholePairsTest` are unit tests. `TurnEngineFlowTest` plays whole games
+(win, fall in the well three times, loophole shortcut) with the real maze, validator, state and engine.
 
 ## Run the tests
 
