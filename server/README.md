@@ -58,7 +58,8 @@ There are two kinds:
 
 | File | What it is |
 |---|---|
-| `TurnEngine` | Plays one move: hero steps, the new cell acts on her (well, loophole, exit), enemy contact is checked. |
+| `TurnProcessor` | The fixed order of one turn (Template Method): moveHero, applyCell, moveEnemies, recheckCollisions, maybeSpawnGem, notify. It is `final`, so the order cannot be changed by mistake. |
+| `TurnEngine` | The rules for each step: hero steps, the new cell acts on her (well, loophole, exit), enemy contact is checked. It extends `TurnProcessor`. |
 | `MoveOutcome` | MOVED, or why the move was refused (wall, off the grid, game finished). |
 | `TurnEffect` | What happened in a played turn: life lost to a well or enemy, teleported, reached exit, game lost. |
 | `TurnResult` | The answer of `move()`: one `MoveOutcome` and the list of `TurnEffect`. |
@@ -73,9 +74,11 @@ Rules the engine follows:
 - A loophole with no partner (odd count) acts like floor. The validator rejects such mazes anyway.
 - Exit: the game is WON at once. An enemy standing on the exit does not stop it.
 - Enemy contact: if an enemy is on the hero's cell after her move, she loses a life and goes back to the entrance. Only one life can be lost per turn (a well and an enemy at the entrance do not cost two).
-- Not written yet: enemies moving, gems, events. They come in later branches.
+- Enemy contact is checked twice per turn: after the hero moves (she walked into an enemy) and again after the enemies move (an enemy walked into her).
+- If the game ends during a turn (win or loss), the enemies and the gem spawner are skipped, but listeners are still told.
+- Not written yet: enemies moving, gems, events. Each has an empty hook in `TurnProcessor` (`moveEnemies`, `maybeSpawnGem`, `notifyListeners`), so adding them does not change the turn order.
 
-Tests: `TurnEngineTest` and `LoopholePairsTest` are unit tests. `TurnEngineFlowTest` plays whole games
+Tests: `TurnEngineTest`, `LoopholePairsTest` and `TurnProcessorTest` (checks the order of the steps with a recording engine) are unit tests. `TurnEngineFlowTest` plays whole games
 (win, fall in the well three times, loophole shortcut) with the real maze, validator, state and engine.
 
 ## Run the tests
