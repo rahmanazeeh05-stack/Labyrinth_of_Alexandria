@@ -6,6 +6,8 @@ import labyrinth.domain.engine.GameSession;
 import labyrinth.domain.engine.GemSpawner;
 import labyrinth.domain.engine.RandomSource;
 import labyrinth.domain.engine.SeededRandom;
+import labyrinth.domain.events.GameEventPublisher;
+import labyrinth.domain.events.ObservableGameEngine;
 import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
@@ -43,6 +45,7 @@ public final class GameSessionBuilder {
     private String level = "EASY";
     private Clock clock = Clock.systemUTC();
     private EnemyMover enemyMover = EnemyMover.STAND_STILL;
+    private GameEventPublisher eventPublisher;
 
     /** Creates a builder with all the default settings. Only the maze is still missing. */
     public GameSessionBuilder() {
@@ -156,6 +159,20 @@ public final class GameSessionBuilder {
     }
 
     /**
+     * Sets where the events of each turn are sent (Observer pattern). Without it the game
+     * still works and nobody is told. The same publisher can be used again after a restart,
+     * so the listeners stay subscribed.
+     *
+     * @param eventPublisher the publisher, listeners subscribe to it
+     * @return this builder, so calls can be chained
+     * @throws NullPointerException if eventPublisher is null
+     */
+    public GameSessionBuilder eventPublisher(GameEventPublisher eventPublisher) {
+        this.eventPublisher = Objects.requireNonNull(eventPublisher);
+        return this;
+    }
+
+    /**
      * Builds a new game: checks the maze, puts the hero on the entrance, places the enemies
      * on random floor cells and creates the engine. Each call gives a fresh game.
      *
@@ -176,7 +193,9 @@ public final class GameSessionBuilder {
         Hero hero = new Hero(maze.entrance().get());
         GameState state = new GameState(maze, hero, placeEnemies(random), List.of());
         GemSpawner spawner = new GemSpawner(random, gemProbability, maxGems);
-        GameEngine engine = new GameEngine(state, spawner, enemyMover, random);
+        GameEngine engine = eventPublisher == null
+                ? new GameEngine(state, spawner, enemyMover, random)
+                : new ObservableGameEngine(state, spawner, enemyMover, random, eventPublisher);
         return new GameSession(state, engine, clock, usedSeed, level);
     }
 
