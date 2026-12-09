@@ -1,0 +1,31 @@
+@startuml
+title Start game
+actor Player
+participant "Angular\nGameService" as UI
+participant GameController as C
+participant GameFacade as F
+participant GameRegistry as R
+participant LevelStrategyFactory as L
+participant EngineGame as G
+participant GameSessionBuilder as B
+
+Player -> UI : choose maze and level
+UI -> C : POST /api/games {playerName, mazeId, level, seed}
+C -> C : validate body (@Valid)
+C -> F : startGame(player, mazeId, level, seed)
+F -> R : findMaze(mazeId)
+R --> F : Maze
+F -> L : level(level)
+L --> F : Level (enemy count, strategy)
+F -> R : nextGameId()
+F -> G : new EngineGame(id, player, maze, level, seed, levels)
+G -> L : configure(builder, level)
+G -> B : maze, seed, eventPublisher, build()
+B --> G : GameSession
+F -> R : put(game)
+F -> G : toDto()
+G --> F : GameStateDto (via GameStateAssembler)
+F --> C : GameStateDto
+C --> UI : 201 Created + Location
+UI --> Player : draw maze and HUD
+@enduml
