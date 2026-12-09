@@ -1,0 +1,54 @@
+@startuml
+title Components and packages
+package "client (Angular)" {
+  [GameService] 
+  [GameEventService]
+  [HudComponent]
+  [MazeBoardComponent]
+}
+package "server (Spring Boot)" {
+  package "labyrinth.api" {
+    [GameController]
+    [MazeController]
+    [ApiExceptionHandler]
+    [DTO records]
+  }
+  package "labyrinth.facade" {
+    [GameFacade]
+    [GameRegistry <<Singleton>>]
+    [EngineGame]
+    [GameStateAssembler]
+  }
+  package "labyrinth.repository" {
+    [ClasspathMazeRepository]
+  }
+  package "labyrinth.config" {
+    [RegistryConfig]
+    [WebConfig]
+  }
+  package "labyrinth.domain (no Spring)" {
+    [engine]
+    [model]
+    [strategy]
+    [events]
+    [adapter]
+    [creation]
+  }
+}
+[GameService] --> [GameController] : HTTP JSON
+[GameEventService] <-- [GameService]
+[HudComponent] --> [GameEventService] : subscribes
+[GameController] --> [GameFacade]
+[MazeController] --> [GameFacade]
+[GameFacade] --> [GameRegistry <<Singleton>>]
+[GameFacade] --> [EngineGame]
+[EngineGame] --> [GameStateAssembler]
+[EngineGame] --> [creation]
+[GameRegistry <<Singleton>>] --> [ClasspathMazeRepository]
+[ClasspathMazeRepository] --> [adapter]
+[RegistryConfig] ..> [GameRegistry <<Singleton>>] : @Bean getInstance()
+[creation] --> [engine]
+[engine] --> [model]
+[engine] --> [strategy]
+[engine] --> [events]
+@enduml

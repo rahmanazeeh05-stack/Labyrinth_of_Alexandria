@@ -1,0 +1,43 @@
+@startuml
+title Move with life loss and HUD update
+actor Player
+participant "Angular\nGameService" as UI
+participant "GameEventService\n(RxJS Subject)" as ES
+participant HudComponent as H
+participant GameController as C
+participant GameFacade as F
+participant EngineGame as G
+participant GameSession as S
+participant "TurnProcessor\n(Template Method)" as T
+participant "EnemyMovementStrategy" as ST
+participant SimpleEventPublisher as P
+participant EventLogListener as LOG
+participant GameStateAssembler as A
+
+Player -> UI : press arrow key
+UI -> C : POST /api/games/{id}/moves {direction}
+C -> F : move(gameId, direction)
+F -> G : move(direction)
+G -> S : move(direction)
+S -> T : process turn
+T -> T : moveHero, applyCell (well: lose life, back to entrance)
+T -> ST : next(enemy, hero, maze, blocked, random)
+ST --> T : new enemy position
+T -> P : publish(HeroMoved, LifeLost, EnemyMoved)
+P -> LOG : onEvent(event)
+T --> S : TurnResult(MOVED, effects)
+S --> G : TurnResult
+G -> LOG : drain()
+F -> G : toDto()
+G -> A : toDto(id, session, events)
+A --> F : GameStateDto with events and HUD
+F --> C : GameStateDto
+C --> UI : 200 OK
+UI -> ES : emit each event of the response
+ES -> H : subscribers notified
+H --> Player : hearts and compass redrawn
+note right of G
+  Wall or off-grid: IllegalMoveException, 400, no turn consumed.
+  Finished game: GameFinishedException, 409.
+end note
+@enduml
