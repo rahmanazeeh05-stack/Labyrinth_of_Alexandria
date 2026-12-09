@@ -1,0 +1,19 @@
+
+/server/src/main/java/labyrinth/domain/model/     @rowan-morsy
+/server/src/main/java/labyrinth/domain/engine/    @rowan-morsy
+/server/src/main/java/labyrinth/domain/creation/  @rowan-morsy
+
+/server/src/main/java/labyrinth/domain/strategy/  @rahmanazeeh05-stack
+/server/src/main/java/labyrinth/domain/events/    @rahmanazeeh05-stack
+/server/src/main/java/labyrinth/domain/adapter/   @rahmanazeeh05-stack
+
+/server/src/main/java/labyrinth/api/              @janaaa-a
+/server/src/main/java/labyrinth/facade/           @janaaa-a
+/server/src/main/java/labyrinth/repository/       @janaaa-a
+/server/src/main/java/labyrinth/config/           @janaaa-a
+/server/pom.xml                                   @janaaa-a
+/.github/                                         @janaaa-a
+/docs/api.md                                      @janaaa-a
+
+/client/                                          @shahdkhaled-21
+

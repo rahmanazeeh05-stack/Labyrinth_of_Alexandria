@@ -52,7 +52,7 @@
                 <version>${jacoco.version}</version>
                 <configuration>
                     <excludes>
-                        <exclude>com/alexu/cse223/labyrinth/LabyrinthApplication.class</exclude>
+                        <exclude>labyrinth/LabyrinthApplication.class</exclude>
                     </excludes>
                 </configuration>
                 <executions>
