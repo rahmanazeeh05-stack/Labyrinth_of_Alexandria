@@ -1,0 +1,62 @@
+# REST API contract
+
+Base URL: `http://localhost:8080`. All bodies are JSON. This file is the frozen contract the Angular client builds against.
+
+## Endpoints
+
+| Method and path | Body | Success | Errors |
+|---|---|---|---|
+| GET `/api/mazes` | none | 200, list of `{id, name, width, height}` | none |
+| POST `/api/games` | `{playerName, mazeId, level, seed?}` | 201, GameState, `Location: /api/games/{id}` | 400 INVALID_REQUEST, MALFORMED_REQUEST or UNKNOWN_LEVEL; 404 MAZE_NOT_FOUND |
+| GET `/api/games/{id}` | none | 200, GameState | 404 GAME_NOT_FOUND |
+| POST `/api/games/{id}/moves` | `{direction}` | 200, GameState with the events of the turn | 400 ILLEGAL_MOVE, INVALID_REQUEST or MALFORMED_REQUEST; 404 GAME_NOT_FOUND; 409 GAME_FINISHED |
+| GET `/api/games/{id}/hud` | none | 200, Hud | 404 GAME_NOT_FOUND |
+| POST `/api/games/{id}/restart` | none | 200, GameState | 404 GAME_NOT_FOUND |
+| DELETE `/api/games/{id}` | none | 204 | 404 GAME_NOT_FOUND |
+
+Mazes: `catacombs` (text format, 12x9) and `hall` (JSON format, 10x9).
+`level` is case-insensitive and one of `EASY` (2 enemies, random walk), `MEDIUM` (3, greedy chase), `HARD` (4, shortest-path chase). `direction` is one of `UP`, `DOWN`, `LEFT`, `RIGHT`.
+A move into a wall or off the grid is rejected with 400 and does not consume a turn. A move on a WON or LOST game is rejected with 409.
+The same `seed` with the same maze, level and moves always replays identically. Restart keeps the maze, level and seed, so the layout is the same.
+
+## GameState
+
+```json
+{
+  "gameId": "g1", "status": "IN_PROGRESS", "level": "EASY", "turn": 3,
+  "width": 12, "height": 9,
+  "cells": [["WALL", "ENTRANCE"]],
+  "hero": {"x": 1, "y": 1, "lives": 3},
+  "enemies": [{"x": 5, "y": 5}],
+  "gems": [{"x": 2, "y": 3}],
+  "events": [{"type": "LifeLost", "turn": 3}],
+  "hud": {"lives": 3, "x": 1, "y": 1, "turn": 3, "gems": 0, "level": "EASY", "bearingDeg": 123.69}
+}
+```
+
+- `status`: `IN_PROGRESS`, `WON` or `LOST`.
+- `cells` is row-major, `cells[y][x]`, origin at the top-left. Cell types: `WALL`, `FLOOR`, `ENTRANCE`, `EXIT`, `WELL`, `LOOPHOLE`.
+- `events` holds only the events of the most recent turn, in order. Types: `HeroMoved`, `LifeLost`, `GemSpawned`, `GemCollected`, `TeleportedThroughLoophole`, `EnemyMoved`, `GameEnded`. A turn always starts with `HeroMoved` and ends with `GameEnded` when the game finishes. `EnemyMoved` appears only when the level has enemies.
+- `hud.bearingDeg` is computed on the server: straight-line angle from the hero to the nearest exit, degrees clockwise from straight up, in [0, 360). The client only rotates the arrow by this value.
+- `hud.gems` is the number of gems collected so far.
+
+## Error body
+
+Used for every 4xx and 5xx response, including framework errors such as 405. It never contains a stack trace.
+
+```json
+{"status": 409, "error": "GAME_FINISHED", "message": "Game 'g1' has finished and accepts no further moves", "timestamp": "2026-12-10T12:00:00Z"}
+```
+
+Error codes: `ILLEGAL_MOVE`, `INVALID_REQUEST`, `MALFORMED_REQUEST`, `UNKNOWN_LEVEL`, `GAME_NOT_FOUND`, `MAZE_NOT_FOUND`, `GAME_FINISHED`, `INTERNAL_ERROR`, plus the HTTP status name for framework errors (for example `METHOD_NOT_ALLOWED`).
+
+## Try it with curl
+
+```bash
+curl -s localhost:8080/api/mazes
+curl -s -X POST localhost:8080/api/games -H 'Content-Type: application/json' \
+  -d '{"playerName":"jana","mazeId":"catacombs","level":"EASY","seed":7}'
+curl -s -X POST localhost:8080/api/games/g1/moves -H 'Content-Type: application/json' -d '{"direction":"RIGHT"}'
+curl -s localhost:8080/api/games/g1/hud
+curl -s -X POST localhost:8080/api/games/g1/moves -H 'Content-Type: application/json' -d '{"direction":"UP"}'
+```
