@@ -41,7 +41,11 @@
       type="button"
       class="dpad-btn up"
       [disabled]="controlsDisabled"
-      (click)="emitMove('UP')"
+      (pointerdown)="holdStart('UP')"
+      (pointerup)="holdEnd('UP')"
+      (pointerleave)="holdEnd('UP')"
+      (pointercancel)="holdEnd('UP')"
+      (click)="$event.detail === 0 && emitMove('UP')"
       aria-label="Move North"
     >
       ↑
@@ -50,7 +54,11 @@
       type="button"
       class="dpad-btn left"
       [disabled]="controlsDisabled"
-      (click)="emitMove('LEFT')"
+      (pointerdown)="holdStart('LEFT')"
+      (pointerup)="holdEnd('LEFT')"
+      (pointerleave)="holdEnd('LEFT')"
+      (pointercancel)="holdEnd('LEFT')"
+      (click)="$event.detail === 0 && emitMove('LEFT')"
       aria-label="Move West"
     >
       ←
@@ -59,7 +67,11 @@
       type="button"
       class="dpad-btn down"
       [disabled]="controlsDisabled"
-      (click)="emitMove('DOWN')"
+      (pointerdown)="holdStart('DOWN')"
+      (pointerup)="holdEnd('DOWN')"
+      (pointerleave)="holdEnd('DOWN')"
+      (pointercancel)="holdEnd('DOWN')"
+      (click)="$event.detail === 0 && emitMove('DOWN')"
       aria-label="Move South"
     >
       ↓
@@ -68,7 +80,11 @@
       type="button"
       class="dpad-btn right"
       [disabled]="controlsDisabled"
-      (click)="emitMove('RIGHT')"
+      (pointerdown)="holdStart('RIGHT')"
+      (pointerup)="holdEnd('RIGHT')"
+      (pointerleave)="holdEnd('RIGHT')"
+      (pointercancel)="holdEnd('RIGHT')"
+      (click)="$event.detail === 0 && emitMove('RIGHT')"
       aria-label="Move East"
     >
       →
