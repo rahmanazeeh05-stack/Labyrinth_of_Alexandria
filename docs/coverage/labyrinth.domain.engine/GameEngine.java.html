@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameEngine.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.engine</a> &gt; <span class="el_source">GameEngine.java</span></div><h1>GameEngine.java</h1><pre class="source lang-java linenums">package labyrinth.domain.engine;
+
+import labyrinth.domain.model.GameState;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The full engine of a game: the rules of TurnEngine plus enemy movement and gem spawning,
+ * which fill two of the empty hooks of TurnProcessor. The third hook (notify) is for the
+ * observers and is still empty.
+ */
+public class GameEngine extends TurnEngine {
+
+    private final GemSpawner spawner;
+    private final EnemyMover enemyMover;
+    private final RandomSource random;
+
+    /**
+     * Creates the engine.
+     *
+     * @param state the game to play
+     * @param spawner decides when gems appear
+     * @param enemyMover moves the enemies each turn, use EnemyMover.STAND_STILL for none
+     * @param random the random numbers of this game, handed to the enemy mover
+     * @throws NullPointerException if any argument is null
+     * @throws IllegalArgumentException if the maze has no entrance
+     */
+    public GameEngine(GameState state, GemSpawner spawner, EnemyMover enemyMover, RandomSource random) {
+<span class="fc" id="L30">        super(state);</span>
+<span class="fc" id="L31">        this.spawner = Objects.requireNonNull(spawner);</span>
+<span class="fc" id="L32">        this.enemyMover = Objects.requireNonNull(enemyMover);</span>
+<span class="fc" id="L33">        this.random = Objects.requireNonNull(random);</span>
+<span class="fc" id="L34">    }</span>
+
+    @Override
+    protected void moveEnemies(List&lt;TurnEffect&gt; effects) {
+<span class="fc" id="L38">        enemyMover.moveEnemies(state(), random);</span>
+<span class="fc" id="L39">    }</span>
+
+    @Override
+    protected void maybeSpawnGem(List&lt;TurnEffect&gt; effects) {
+<span class="fc" id="L43">        spawner.maybeSpawn(state()).ifPresent(gem -&gt; effects.add(TurnEffect.GEM_SPAWNED));</span>
+<span class="fc" id="L44">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

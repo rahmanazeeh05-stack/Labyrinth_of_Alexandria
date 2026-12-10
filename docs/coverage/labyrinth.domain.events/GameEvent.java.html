@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.events</a> &gt; <span class="el_source">GameEvent.java</span></div><h1>GameEvent.java</h1><pre class="source lang-java linenums">package labyrinth.domain.events;
+
+import labyrinth.domain.model.GameStatus;
+import labyrinth.domain.model.Position;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Something that happened in a turn, told to the observers (Observer pattern). The set of
+ * events is closed (sealed), so a switch over them is checked by the compiler. Each event
+ * knows the turn it belongs to and its type name, which is what the JSON &quot;events&quot; list shows.
+ */
+public sealed interface GameEvent {
+
+    /**
+     * Gives the turn number this event belongs to.
+     *
+     * @return the turn, 1 for the first played move
+     */
+    int turn();
+
+    /**
+     * Gives the name used in the JSON contract, for example &quot;LifeLost&quot;.
+     *
+     * @return the simple class name of the event
+     */
+    default String type() {
+<span class="fc" id="L29">        return getClass().getSimpleName();</span>
+    }
+
+    /** Why a life was lost. */
+<span class="fc" id="L33">    enum LifeLossCause { WELL, ENEMY }</span>
+
+    /**
+     * The hero ended the turn on a cell.
+     *
+     * @param turn the turn number
+     * @param position where the hero stands at the end of the turn (the entrance if she lost a life)
+     */
+    record HeroMoved(int turn, Position position) implements GameEvent {
+        /** Checks the position is given. */
+<span class="fc" id="L43">        public HeroMoved {</span>
+<span class="fc" id="L44">            Objects.requireNonNull(position);</span>
+<span class="fc" id="L45">        }</span>
+    }
+
+    /**
+     * The hero lost a life and went back to the entrance.
+     *
+     * @param turn the turn number
+     * @param cause a well or an enemy
+     */
+    record LifeLost(int turn, LifeLossCause cause) implements GameEvent {
+        /** Checks the cause is given. */
+<span class="fc" id="L56">        public LifeLost {</span>
+<span class="fc" id="L57">            Objects.requireNonNull(cause);</span>
+<span class="fc" id="L58">        }</span>
+    }
+
+    /**
+     * A new gem appeared.
+     *
+     * @param turn the turn number
+     * @param position the cell of the new gem
+     */
+    record GemSpawned(int turn, Position position) implements GameEvent {
+        /** Checks the position is given. */
+<span class="fc" id="L69">        public GemSpawned {</span>
+<span class="fc" id="L70">            Objects.requireNonNull(position);</span>
+<span class="fc" id="L71">        }</span>
+    }
+
+    /**
+     * The hero picked up a gem.
+     *
+     * @param turn the turn number
+     * @param gemsCollected how many gems she has collected so far, this one included
+     */
+<span class="fc" id="L80">    record GemCollected(int turn, int gemsCollected) implements GameEvent {</span>
+    }
+
+    /**
+     * The hero stepped on a loophole and was sent to its partner.
+     *
+     * @param turn the turn number
+     * @param destination the partner loophole where she now stands
+     */
+    record TeleportedThroughLoophole(int turn, Position destination) implements GameEvent {
+        /** Checks the destination is given. */
+<span class="fc" id="L91">        public TeleportedThroughLoophole {</span>
+<span class="fc" id="L92">            Objects.requireNonNull(destination);</span>
+<span class="fc" id="L93">        }</span>
+    }
+
+    /**
+     * The enemies took their step of the turn.
+     *
+     * @param turn the turn number
+     * @param positions where every enemy stands at the end of the turn, in enemy order. An enemy
+     *                  that did not move (boxed in, or the game ended) is still listed.
+     */
+    record EnemyMoved(int turn, List&lt;Position&gt; positions) implements GameEvent {
+        /** Copies the list, so the event cannot be changed afterwards. */
+<span class="fc" id="L105">        public EnemyMoved {</span>
+<span class="fc" id="L106">            positions = List.copyOf(positions);</span>
+<span class="fc" id="L107">        }</span>
+    }
+
+    /**
+     * The game is over. It is always the last event of its turn.
+     *
+     * @param turn the turn number
+     * @param status WON or LOST
+     */
+    record GameEnded(int turn, GameStatus status) implements GameEvent {
+        /** Checks the status is given. */
+<span class="fc" id="L118">        public GameEnded {</span>
+<span class="fc" id="L119">            Objects.requireNonNull(status);</span>
+<span class="fc" id="L120">        }</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

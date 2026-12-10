@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SeededRandom.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.engine</a> &gt; <span class="el_source">SeededRandom.java</span></div><h1>SeededRandom.java</h1><pre class="source lang-java linenums">package labyrinth.domain.engine;
+
+import java.util.Random;
+
+/** A RandomSource that starts from a seed. The same seed always gives the same numbers. */
+public final class SeededRandom implements RandomSource {
+
+    private final Random random;
+
+    /**
+     * Creates the generator.
+     *
+     * @param seed the starting number, any value is allowed (also negative or 0)
+     */
+<span class="fc" id="L15">    public SeededRandom(long seed) {</span>
+<span class="fc" id="L16">        this.random = new Random(seed);</span>
+<span class="fc" id="L17">    }</span>
+
+    @Override
+    public int nextInt(int bound) {
+<span class="fc" id="L21">        return random.nextInt(bound);</span>
+    }
+
+    @Override
+    public double nextDouble() {
+<span class="fc" id="L26">        return random.nextDouble();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

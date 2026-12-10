@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ObservableGameEngine.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.events</a> &gt; <span class="el_source">ObservableGameEngine.java</span></div><h1>ObservableGameEngine.java</h1><pre class="source lang-java linenums">package labyrinth.domain.events;
+
+import labyrinth.domain.engine.EnemyMover;
+import labyrinth.domain.engine.GameEngine;
+import labyrinth.domain.engine.GemSpawner;
+import labyrinth.domain.engine.RandomSource;
+import labyrinth.domain.engine.TurnEffect;
+import labyrinth.domain.model.GameState;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Fills the last empty hook of the turn (step 6, notify). After every played turn it turns the
+ * effects into events and publishes them. The engine itself knows nothing about the HUD or any
+ * UI: it only knows a GameEventPublisher, so a new listener never needs an engine change.
+ */
+public final class ObservableGameEngine extends GameEngine {
+
+    private final GameEventPublisher publisher;
+<span class="fc" id="L21">    private final TurnEventTranslator translator = new TurnEventTranslator();</span>
+
+    /**
+     * Creates the engine.
+     *
+     * @param state the game to play
+     * @param spawner decides when gems appear
+     * @param enemyMover moves the enemies each turn
+     * @param random the random numbers of this game
+     * @param publisher where the events of each turn are sent
+     * @throws NullPointerException if any argument is null
+     * @throws IllegalArgumentException if the maze has no entrance
+     */
+    public ObservableGameEngine(GameState state, GemSpawner spawner, EnemyMover enemyMover,
+                                RandomSource random, GameEventPublisher publisher) {
+<span class="fc" id="L36">        super(state, spawner, enemyMover, random);</span>
+<span class="fc" id="L37">        this.publisher = Objects.requireNonNull(publisher);</span>
+<span class="fc" id="L38">    }</span>
+
+    @Override
+    protected void notifyListeners(List&lt;TurnEffect&gt; effects) {
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        for (GameEvent event : translator.translate(state(), effects)) {</span>
+<span class="fc" id="L43">            publisher.publish(event);</span>
+<span class="fc" id="L44">        }</span>
+<span class="fc" id="L45">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
