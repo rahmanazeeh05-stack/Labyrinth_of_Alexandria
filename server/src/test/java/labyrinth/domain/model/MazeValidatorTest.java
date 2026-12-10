@@ -97,6 +97,21 @@ class MazeValidatorTest {
     }
 
     @Test
+    void acceptsMazeWhereEveryOneOfSeveralExitsIsReachable() {
+        // Spec 2.1: "Every EXIT must be reachable from the ENTRANCE".
+        Maze maze = TestMazes.of(
+                "########",
+                "#S.....#",
+                "#......#",
+                "#......#",
+                "#......#",
+                "#.E....#",
+                "#.....E#",
+                "########");
+        assertTrue(validator.findProblems(maze).isEmpty());
+    }
+
+    @Test
     void rejectsOddNumberOfLoopholes() {
         Maze maze = TestMazes.of(
                 "########",
