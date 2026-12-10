@@ -1,0 +1,30 @@
+@startuml
+title Deployment
+node "Player's computer" {
+  node "Web browser" {
+    artifact "Angular app\n(HTML, JS, CSS)" as App
+  }
+}
+node "Development machine / host" {
+  node "Angular dev server\nlocalhost:4200" as Dev
+  node "JVM 17" {
+    node "Spring Boot (embedded Tomcat)\nlocalhost:8080" as Boot {
+      component "REST API\nGameController, MazeController" as Api
+      component "GameFacade" as Facade
+      component "GameRegistry\n(in-memory games)" as Reg
+      component "Domain engine\n(no Spring)" as Domain
+    }
+  }
+  folder "Classpath resources\nmazes/catacombs.txt, mazes/hall.json" as Res
+}
+Dev --> App : serves static files (HTTP)
+App --> Api : HTTP + JSON /api/** (CORS allows localhost:4200)
+Api --> Facade
+Facade --> Reg
+Facade --> Domain
+Reg --> Res : loads at start-up
+note bottom of Reg
+  No database: games live in memory
+  and are lost when the server stops.
+end note
+@enduml

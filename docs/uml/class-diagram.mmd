@@ -1,22 +1,24 @@
+%%{init: {'class': {'hideEmptyMembersBox': true}}}%%
 classDiagram
-    direction LR
+    direction TB
 
     class Position {
-        <<record>>
         +int x
         +int y
         +step(Direction) Position
         +manhattanDistanceTo(Position) int
     }
+    <<record>> Position
+
     class Direction {
-        <<enumeration>>
         UP
         DOWN
         LEFT
         RIGHT
     }
+    <<enumeration>> Direction
+
     class CellType {
-        <<enumeration>>
         FLOOR
         WALL
         ENTRANCE
@@ -26,6 +28,8 @@ classDiagram
         +isHeroPassable() boolean
         +isEnemyPassable() boolean
     }
+    <<enumeration>> CellType
+
     class Maze {
         +getWidth() int
         +getHeight() int
@@ -35,99 +39,132 @@ classDiagram
         +entrance() Optional
         +neighbours(Position) List
     }
+
     class MazeValidator {
-        +validate(Maze)
+        +validate(Maze) void
         +findProblems(Maze) List
     }
+
     class Hero {
         -int lives
-        +loseLife()
+        +loseLife() void
         +gainLife() boolean
-        +moveTo(Position)
+        +moveTo(Position) void
         +isAlive() boolean
     }
+
     class Enemy {
-        +moveTo(Position)
+        +moveTo(Position) void
     }
+
     class Gem {
-        <<record>>
         +Position position
     }
+    <<record>> Gem
+
     class GameState {
         -int turn
         -int gemsCollected
         -GameStatus status
-        +addGem(Gem)
+        +addGem(Gem) void
         +removeGem(Gem) boolean
-        +nextTurn()
+        +nextTurn() void
     }
+
     class GameStatus {
-        <<enumeration>>
         IN_PROGRESS
         WON
         LOST
     }
+    <<enumeration>> GameStatus
 
     class TurnProcessor {
-        <<abstract>>
         +move(Direction) TurnResult
-        #moveHero(Direction)*
-        #applyCell(effects)*
-        #moveEnemies(effects)
-        #recheckCollisions(effects)*
-        #maybeSpawnGem(effects)
-        #notifyListeners(effects)
+        #moveHero(Direction)* void
+        #applyCell(List)* void
+        #moveEnemies(List) void
+        #recheckCollisions(List)* void
+        #maybeSpawnGem(List) void
+        #notifyListeners(List) void
     }
+    <<abstract>> TurnProcessor
+
     class TurnEngine {
-        rules: wall, well, loophole, exit, gem, enemy contact
+        #moveHero(Direction) void
+        #applyCell(List) void
+        #recheckCollisions(List) void
     }
+
     class GameEngine {
-        moveEnemies via EnemyMover
-        maybeSpawnGem via GemSpawner
+        #moveEnemies(List) void
+        #maybeSpawnGem(List) void
     }
+
     class LoopholePairs {
         +partnerOf(Position) Optional
     }
+
     class GemSpawner {
         +maybeSpawn(GameState) Optional
     }
+
     class EnemyMover {
-        <<interface>>
-        +moveEnemies(GameState, RandomSource)
+        +moveEnemies(GameState, RandomSource) void
     }
+    <<interface>> EnemyMover
+
     class RandomSource {
-        <<interface>>
         +nextInt(int) int
         +nextDouble() double
     }
-    class SeededRandom
+    <<interface>> RandomSource
+
+    class SeededRandom {
+        +nextInt(int) int
+        +nextDouble() double
+    }
+
     class TurnResult {
-        <<record>>
         +MoveOutcome outcome
         +List effects
     }
+    <<record>> TurnResult
+
     class GameSession {
         +move(Direction) TurnResult
         +score() Score
         +getSeed() long
     }
+
     class SessionState {
-        <<interface>>
         +move(GameSession, Direction) TurnResult
     }
-    class InProgressState
-    class FinishedState
-    class Score {
-        <<record>>
+    <<interface>> SessionState
+
+    class InProgressState {
+        +move(GameSession, Direction) TurnResult
     }
+
+    class FinishedState {
+        +move(GameSession, Direction) TurnResult
+    }
+
+    class Score {
+        +int gemsCollected
+        +int turns
+        +int livesRemaining
+        +long elapsedSeconds
+    }
+    <<record>> Score
+
     class GameSessionBuilder {
-        +maze(Maze)
-        +seed(long)
-        +gemProbability(double)
-        +maxGems(int)
-        +enemyCount(int)
-        +level(String)
-        +enemyMover(EnemyMover)
+        +maze(Maze) GameSessionBuilder
+        +seed(long) GameSessionBuilder
+        +gemProbability(double) GameSessionBuilder
+        +maxGems(int) GameSessionBuilder
+        +enemyCount(int) GameSessionBuilder
+        +level(String) GameSessionBuilder
+        +enemyMover(EnemyMover) GameSessionBuilder
         +build() GameSession
     }
 
