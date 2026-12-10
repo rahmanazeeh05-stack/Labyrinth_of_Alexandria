@@ -38,7 +38,7 @@ The start screen shows the levels the server sends with `GET /api/levels`. A new
 
 ## API
 
-See [docs/api.md](docs/api.md). Mazes: `catacombs` (text) and `hall` (JSON). Errors are structured JSON with no stack trace.
+See [docs/api.md](docs/api.md). Mazes: `catacombs` (text), `hall` (JSON), `serapeum` (text, 22x16) and `necropolis` (text, 30x22). Errors are structured JSON with no stack trace.
 
 ## Layout
 

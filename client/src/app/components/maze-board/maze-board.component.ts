@@ -470,7 +470,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     // After a lost life the hero is back on the entrance: put her there at once, facing the corridor.
     const lives = this.gameState.hero.lives;
     const onEntrance = this.gameState.cells[this.gameState.hero.y]?.[this.gameState.hero.x] === 'ENTRANCE';
-    if (lives < this.lastLives && onEntrance && this.gameState.turn > 0) {
+    // The server's LifeLost event is the source of truth; the drop in lives stays as a fallback.
+    const lifeLost = lives < this.lastLives || (this.gameState.events ?? []).some((e) => e.type === 'LifeLost');
+    if (lifeLost && onEntrance && this.gameState.turn > 0) {
       this.heroSnapPending = true;
       this.heroYaw = this.openFacingYaw();
       this.displayYaw = this.heroYaw;
