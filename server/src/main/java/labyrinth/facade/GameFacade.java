@@ -32,6 +32,16 @@ public class GameFacade {
     }
 
     /**
+     * Lists the ids of the levels a game can be started with, in the order they were
+     * registered. A level added in the configuration shows up here without any change.
+     *
+     * @return the level ids, for example EASY, MEDIUM, HARD
+     */
+    public List<String> listLevels() {
+        return List.copyOf(levels.levelIds());
+    }
+
+    /**
      * Lists the mazes a game can be started on.
      *
      * @return the maze catalogue, never empty

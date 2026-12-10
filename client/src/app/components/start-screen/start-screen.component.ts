@@ -14,8 +14,6 @@ import { FormsModule } from '@angular/forms';
 import * as THREE from 'three';
 import { CreateGameRequest, Level, MazeSummary } from '../../models/game.models';
 
-const LEVELS: readonly Level[] = ['EASY', 'MEDIUM', 'HARD'];
-
 @Component({
   selector: 'app-start-screen',
   standalone: true,
@@ -25,6 +23,7 @@ const LEVELS: readonly Level[] = ['EASY', 'MEDIUM', 'HARD'];
 })
 export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() mazes: readonly MazeSummary[] = [];
+  @Input() levels: readonly Level[] = [];
   @Input() isLoadingMazes = false;
   @Input() isStarting = false;
   @Input() errorMessage: string | null = null;
@@ -35,10 +34,9 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
 
   @ViewChild('backdropHost', { static: true }) private readonly backdropHost!: ElementRef<HTMLDivElement>;
 
-  readonly levels = LEVELS;
   playerName = 'Sara';
   selectedMazeId = '';
-  selectedLevel: Level = 'EASY';
+  selectedLevel: Level = '';
   seedInput = '';
 
   private readonly scene = new THREE.Scene();
@@ -68,6 +66,9 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
       const preferred = this.mazes.find((m) => m.id.toLowerCase().includes('kom'));
       this.selectedMazeId = (preferred ?? this.mazes[0]).id;
     }
+    if (changes['levels'] && !this.levels.includes(this.selectedLevel)) {
+      this.selectedLevel = this.levels.length > 0 ? this.levels[0] : '';
+    }
   }
 
   ngOnDestroy(): void {
@@ -93,7 +94,8 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
       !this.isStarting &&
       !this.isLoadingMazes &&
       this.playerName.trim().length > 0 &&
-      this.selectedMazeId.length > 0
+      this.selectedMazeId.length > 0 &&
+      this.selectedLevel.length > 0
     );
   }
 

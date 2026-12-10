@@ -1,11 +1,12 @@
 @if (!gameState) {
   <app-start-screen
     [mazes]="mazes"
+    [levels]="levels"
     [isLoadingMazes]="isLoadingMazes"
     [isStarting]="isStarting"
     [errorMessage]="errorMessage"
     (startRequested)="onStartRequested($event)"
-    (retryMazesRequested)="loadMazes()"
+    (retryMazesRequested)="loadMazes(); loadLevels()"
     (snapshotRequested)="onSnapshotRequested()"
   ></app-start-screen>
 } @else {

@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import labyrinth.domain.model.Direction;
 import org.mockito.Mockito;
 
-@WebMvcTest({GameController.class, MazeController.class})
+@WebMvcTest({GameController.class, MazeController.class, LevelController.class})
 class GameApiTest {
 
     private static final String START_BODY =
@@ -58,6 +58,16 @@ class GameApiTest {
         mvc.perform(post("/api/games").contentType(MediaType.APPLICATION_JSON).content(START_BODY))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error", is("UNKNOWN_LEVEL")));
+    }
+
+    @Test
+    void listLevelsReturnsTheIdsInOrder() throws Exception {
+        Mockito.when(facade.listLevels()).thenReturn(java.util.List.of("EASY", "MEDIUM", "HARD"));
+        mvc.perform(get("/api/levels"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0]", is("EASY")))
+                .andExpect(jsonPath("$[2]", is("HARD")));
     }
 
     @Test

@@ -9,6 +9,7 @@ import {
   CreateGameRequest,
   Direction,
   GameState,
+  Level,
   MazeSummary,
 } from './models/game.models';
 import { GameService } from './services/game.service';
@@ -25,6 +26,7 @@ export class AppComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   mazes: readonly MazeSummary[] = [];
+  levels: readonly Level[] = [];
   isLoadingMazes = false;
   isStarting = false;
   isMoving = false;
@@ -36,6 +38,7 @@ export class AppComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadMazes();
+    this.loadLevels();
   }
 
   loadMazes(): void {
@@ -53,6 +56,20 @@ export class AppComponent implements OnInit {
       .subscribe({
         next: (mazes) => {
           this.mazes = mazes;
+        },
+        error: (err: Error) => {
+          this.errorMessage = err.message;
+        },
+      });
+  }
+
+  loadLevels(): void {
+    this.gameService
+      .getLevels()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (levels) => {
+          this.levels = levels;
         },
         error: (err: Error) => {
           this.errorMessage = err.message;

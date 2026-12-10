@@ -6,6 +6,7 @@ import {
   CreateGameRequest,
   Direction,
   GameState,
+  Level,
   MazeSummary,
   MoveRequest,
 } from '../models/game.models';
@@ -21,6 +22,12 @@ export class GameService {
   getMazes(): Observable<readonly MazeSummary[]> {
     return this.http
       .get<readonly MazeSummary[]>(`${this.apiBase}/mazes`)
+      .pipe(catchError((err: unknown) => this.handleError(err)));
+  }
+
+  getLevels(): Observable<readonly Level[]> {
+    return this.http
+      .get<readonly Level[]>(`${this.apiBase}/levels`)
       .pipe(catchError((err: unknown) => this.handleError(err)));
   }
 
