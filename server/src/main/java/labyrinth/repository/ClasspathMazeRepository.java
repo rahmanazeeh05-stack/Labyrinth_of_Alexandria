@@ -33,6 +33,8 @@ public final class ClasspathMazeRepository implements MazeRepository {
     public ClasspathMazeRepository() {
         add("catacombs", "Catacombs of Kom El-Shoqafa", new TextMazeAdapter(read("mazes/catacombs.txt")));
         add("hall", "Hall of Mirrors", new JsonMazeAdapter(read("mazes/hall.json")));
+        add("serapeum", "Serapeum of Alexandria", new TextMazeAdapter(read("mazes/serapeum.txt")));
+        add("necropolis", "Necropolis of Anfushi", new TextMazeAdapter(read("mazes/necropolis.txt")));
     }
 
     @Override

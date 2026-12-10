@@ -33,9 +33,9 @@ class GameFacadeTest {
     }
 
     @Test
-    void catalogueListsTheTwoBundledMazes() {
+    void catalogueListsTheFourBundledMazes() {
         var ids = facade.listMazes().stream().map(m -> m.id()).toList();
-        assertEquals(List.of("catacombs", "hall"), ids);
+        assertEquals(List.of("catacombs", "hall", "serapeum", "necropolis"), ids);
         assertEquals(12, facade.listMazes().get(0).width());
         assertEquals(9, facade.listMazes().get(0).height());
     }
