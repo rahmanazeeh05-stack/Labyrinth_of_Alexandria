@@ -4,6 +4,7 @@ import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.Gem;
+import labyrinth.domain.model.InhabitantFactory;
 import labyrinth.domain.model.Position;
 
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.Set;
 public final class GemSpawner {
 
     private final RandomSource random;
+    private final InhabitantFactory factory;
     private final double probability;
     private final int maxGems;
 
@@ -24,12 +26,13 @@ public final class GemSpawner {
      * Creates a spawner.
      *
      * @param random where the random numbers come from
+     * @param factory makes the gems
      * @param probability the chance of a new gem each turn, from 0 (never) to 1 (every turn)
      * @param maxGems the most gems allowed on the board at the same time, 0 means none ever
      * @throws IllegalArgumentException if probability is outside 0 to 1, or maxGems is negative
-     * @throws NullPointerException if random is null
+     * @throws NullPointerException if random or factory is null
      */
-    public GemSpawner(RandomSource random, double probability, int maxGems) {
+    public GemSpawner(RandomSource random, InhabitantFactory factory, double probability, int maxGems) {
         if (probability < 0 || probability > 1) {
             throw new IllegalArgumentException("probability must be between 0 and 1");
         }
@@ -37,6 +40,7 @@ public final class GemSpawner {
             throw new IllegalArgumentException("maxGems must not be negative");
         }
         this.random = Objects.requireNonNull(random);
+        this.factory = Objects.requireNonNull(factory);
         this.probability = probability;
         this.maxGems = maxGems;
     }
@@ -62,7 +66,7 @@ public final class GemSpawner {
         if (free.isEmpty()) {
             return Optional.empty();
         }
-        Gem gem = new Gem(free.get(random.nextInt(free.size())));
+        Gem gem = factory.createGem(free.get(random.nextInt(free.size())));
         state.addGem(gem);
         return Optional.of(gem);
     }

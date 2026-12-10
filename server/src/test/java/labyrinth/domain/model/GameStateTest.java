@@ -45,6 +45,15 @@ class GameStateTest {
     }
 
     @Test
+    void gemCanBeRemovedByPosition() {
+        GameState s = newState();
+        s.addGem(new Gem(new Position(2, 1)));
+        assertFalse(s.removeGemAt(new Position(1, 1)));
+        assertTrue(s.removeGemAt(new Position(2, 1)));
+        assertTrue(s.getGems().isEmpty());
+    }
+
+    @Test
     void exposedListsAreReadOnly() {
         GameState s = newState();
         assertThrows(UnsupportedOperationException.class, () -> s.getGems().add(new Gem(new Position(1, 1))));

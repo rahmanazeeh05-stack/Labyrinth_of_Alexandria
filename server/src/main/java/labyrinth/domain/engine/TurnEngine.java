@@ -110,8 +110,7 @@ public class TurnEngine extends TurnProcessor {
         if (state().getStatus().isFinished()) {
             return;
         }
-        Gem gem = new Gem(state().getHero().getPosition());
-        if (state().removeGem(gem)) {
+        if (state().removeGemAt(state().getHero().getPosition())) {
             state().getHero().gainLife();
             state().recordGemCollected();
             effects.add(TurnEffect.GEM_COLLECTED);
