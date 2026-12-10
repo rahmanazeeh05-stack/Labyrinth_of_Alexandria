@@ -3,7 +3,6 @@ import {
   Component,
   ElementRef,
   EventEmitter,
-  HostListener,
   Input,
   OnChanges,
   OnDestroy,
@@ -14,7 +13,9 @@ import {
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CellType, Direction, GameState } from '../../models/game.models';
+import { Direction, GameState, Position } from '../../models/game.models';
+import { Mover } from './board-motion';
+import { CameraMode, CameraRig, RigTargets } from './camera-rig';
 import {
   KOM_CELL_SIZE,
   buildKomElShoqafaScene,
@@ -28,15 +29,12 @@ import {
   KomElShoqafaTextureSet,
   createKomElShoqafaTextures,
 } from './kom-el-shoqafa-textures';
+import { MoveInput, keyToDirection } from './move-input';
 
-export type CameraMode = '1st' | '3rd' | 'closeup' | 'iso';
+export type { CameraMode } from './camera-rig';
 
-const KEY_TO_DIRECTION: Readonly<Record<string, Direction>> = {
-  ArrowUp: 'UP',
-  ArrowDown: 'DOWN',
-  ArrowLeft: 'LEFT',
-  ArrowRight: 'RIGHT',
-};
+/** How long one step of a model takes, in milliseconds. */
+const STEP_MS = 240;
 
 @Component({
   selector: 'app-maze-board',
@@ -57,27 +55,49 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.25, 110);
   private readonly boardGroup = new THREE.Group();
   private readonly entityGroup = new THREE.Group();
+  private readonly gemGroup = new THREE.Group();
   private readonly fog = new THREE.FogExp2(0x070504, 0.042);
   private readonly hemiLight = new THREE.HemisphereLight(0xd9b88c, 0x1a120b, 0.1);
   private readonly overviewDirLight = new THREE.DirectionalLight(0xf3dfc0, 0.0);
   private readonly lanternLight = new THREE.PointLight(0xffb35c, 1.7, 11, 1.45);
   private readonly clock = new THREE.Clock();
-  private readonly targetFocus = new THREE.Vector3();
-  private readonly currentFocus = new THREE.Vector3();
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  private heroMesh: THREE.Group | null = null;
-  private readonly enemyMeshes: THREE.Group[] = [];
+  private readonly input = new MoveInput((d) => this.moveRequested.emit(d));
+  private rig: CameraRig | null = null;
+  private heroMover: Mover | null = null;
+  private enemyMovers: Mover[] = [];
   private readonly gemMeshes: THREE.Group[] = [];
   private readonly mixers: THREE.AnimationMixer[] = [];
-  private closeUpTarget: 'hero' | 'enemy' | 'gem' = 'hero';
+  private readonly gemMixers: THREE.AnimationMixer[] = [];
+  private gemKey = '';
+  private boardKey = '';
+  private previous: GameState | null = null;
   private textures: KomElShoqafaTextureSet | null = null;
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private orbitControls: OrbitControls | null = null;
   private animationFrameId: number | null = null;
-  private lastGridRef: readonly (readonly CellType[])[] | null = null;
-  private heroYaw = 0;
+
+  private readonly rigTargets: RigTargets = {
+    hero: new THREE.Vector3(),
+    heroYaw: 0,
+    enemy: null,
+    gem: null,
+    center: new THREE.Vector3(),
+    span: 20,
+  };
+
+  private readonly readTargets = (): RigTargets => {
+    const t = this.rigTargets;
+    if (this.heroMover) {
+      t.hero.copy(this.heroMover.mesh.position);
+      t.heroYaw = this.heroMover.mesh.rotation.y;
+    }
+    t.enemy = this.enemyMovers.length > 0 ? this.enemyMovers[0].mesh.position : null;
+    t.gem = this.gemMeshes.length > 0 ? this.gemMeshes[0].position : null;
+    return t;
+  };
 
   private readonly handleResize = (): void => {
     if (!this.renderer) {
@@ -91,25 +111,38 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.renderer.setSize(width, height);
   };
 
-  @HostListener('window:keydown', ['$event'])
-  onKeyDown(event: KeyboardEvent): void {
-    const dir = KEY_TO_DIRECTION[event.key];
-    if (!dir) {
+  private readonly handleKey = (event: KeyboardEvent): void => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return;
+    }
+    const direction = keyToDirection(event.key);
+    if (direction === null) {
       return;
     }
     event.preventDefault();
-    this.emitMove(dir);
-  }
+    this.emitMove(direction);
+  };
 
   ngAfterViewInit(): void {
     this.initScene();
-    this.syncBoard();
+    this.applyState();
+    this.rig?.setMode(this.cameraMode);
     this.startLoop();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['gameState'] && this.renderer) {
-      this.syncBoard();
+    if (!this.renderer) {
+      return;
+    }
+    if (changes['gameState']) {
+      this.applyState();
+    } else if (changes['isMoving'] && !this.isMoving && !this.heroMover?.moving) {
+      // the request is over and no new state came: the move was rejected
+      this.finishLater();
     }
   }
 
@@ -118,48 +151,48 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleKey);
     this.disposeObjectTree(this.boardGroup);
     this.disposeObjectTree(this.entityGroup);
+    this.disposeObjectTree(this.gemGroup);
     this.textures?.dispose();
     this.envTarget?.dispose();
     this.orbitControls?.dispose();
+    this.renderer?.domElement.remove();
     this.renderer?.dispose();
   }
 
   get controlsDisabled(): boolean {
-    return this.isMoving || this.gameState.status !== 'IN_PROGRESS';
+    return this.input.isBusy || this.input.isEnded;
   }
 
   emitMove(direction: Direction): void {
-    if (this.controlsDisabled) {
-      return;
-    }
-    this.updateFacing(direction);
-    this.moveRequested.emit(direction);
+    this.input.press(direction);
   }
 
   setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
-    if (this.heroMesh) {
-      this.heroMesh.visible = mode !== '1st';
+    this.rig?.setMode(mode);
+    this.afterModeChange();
+  }
+
+  cycleCloseUpTarget(): void {
+    this.cameraMode = 'closeup';
+    this.rig?.nextCloseUp();
+    this.afterModeChange();
+  }
+
+  get closeUpLabel(): string {
+    if (this.rig?.closeUp === 'enemy') return 'Inspect: Anubis';
+    if (this.rig?.closeUp === 'gem') return 'Inspect: Gem';
+    return 'Inspect: Hero';
+  }
+
+  private afterModeChange(): void {
+    if (this.heroMover) {
+      this.heroMover.mesh.visible = this.rig?.heroVisible ?? true;
     }
-    if (this.orbitControls) {
-      this.orbitControls.enabled = mode === 'closeup' || mode === '3rd' || mode === 'iso';
-    }
-    if (mode === 'closeup') {
-      this.focusCloseUpTarget();
-    } else if (mode === '3rd') {
-      this.camera.position.set(this.currentFocus.x - 3.6, 5.2, this.currentFocus.z + 6.0);
-      this.orbitControls?.target.set(this.currentFocus.x, 0.9, this.currentFocus.z);
-      this.orbitControls?.update();
-    } else if (mode === 'iso') {
-      const cx = (this.gameState.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
-      const cz = (this.gameState.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
-      const span = Math.max(this.gameState.width, this.gameState.height) * KOM_CELL_SIZE;
-      this.camera.position.set(cx - span * 0.25, span * 0.82, cz + span * 0.68);
-      this.orbitControls?.target.set(cx, 0, cz);
-      this.orbitControls?.update();
-    }
+    const mode = this.cameraMode;
     if (mode === 'iso') {
       this.fog.density = 0.005;
       this.hemiLight.intensity = 0.55;
@@ -178,49 +211,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
-  cycleCloseUpTarget(): void {
-    const order: readonly ('hero' | 'enemy' | 'gem')[] = ['hero', 'enemy', 'gem'];
-    const nextIdx = (order.indexOf(this.closeUpTarget) + 1) % order.length;
-    this.closeUpTarget = order[nextIdx];
-    this.setCameraMode('closeup');
-  }
-
-  get closeUpLabel(): string {
-    if (this.closeUpTarget === 'enemy') return 'Inspect: Anubis';
-    if (this.closeUpTarget === 'gem') return 'Inspect: Gem';
-    return 'Inspect: Hero';
-  }
-
-  private focusCloseUpTarget(): void {
-    let tx = this.currentFocus.x;
-    let tz = this.currentFocus.z;
-    if (this.closeUpTarget === 'enemy' && this.gameState.enemies.length > 0) {
-      tx = this.gameState.enemies[0].x * KOM_CELL_SIZE;
-      tz = this.gameState.enemies[0].y * KOM_CELL_SIZE;
-    } else if (this.closeUpTarget === 'gem' && this.gameState.gems.length > 0) {
-      tx = this.gameState.gems[0].x * KOM_CELL_SIZE;
-      tz = this.gameState.gems[0].y * KOM_CELL_SIZE;
-    }
-    this.camera.position.set(tx + 0.4, 1.45, tz + 2.2);
-    this.orbitControls?.target.set(tx, 0.95, tz);
-    this.orbitControls?.update();
-  }
-
-  private updateFacing(direction: Direction): void {
-    switch (direction) {
-      case 'UP':
-        this.heroYaw = Math.PI;
-        break;
-      case 'DOWN':
-        this.heroYaw = 0;
-        break;
-      case 'LEFT':
-        this.heroYaw = -Math.PI / 2;
-        break;
-      case 'RIGHT':
-        this.heroYaw = Math.PI / 2;
-        break;
-    }
+  // Ends the move after the current change detection, so a queued move can start safely.
+  private finishLater(): void {
+    Promise.resolve().then(() => this.input.finish());
   }
 
   private initScene(): void {
@@ -269,6 +262,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.scene.add(this.lanternLight);
     this.scene.add(this.boardGroup);
     this.scene.add(this.entityGroup);
+    this.scene.add(this.gemGroup);
 
     this.orbitControls = new OrbitControls(this.camera, this.renderer.domElement);
     this.orbitControls.enableDamping = true;
@@ -277,70 +271,128 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.orbitControls.maxDistance = 45;
     this.orbitControls.maxPolarAngle = Math.PI / 2 - 0.05;
 
+    this.rig = new CameraRig(this.camera, this.orbitControls, this.readTargets);
+    this.rig.smoothFollow = !this.reducedMotion;
+
     this.textures = createKomElShoqafaTextures();
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleKey);
   }
 
-  private syncBoard(): void {
-    if (!this.gameState || !this.textures) {
+  // Takes what the server sent and puts the models on it. The server is always right.
+  private applyState(): void {
+    const next = this.gameState;
+    const prev = this.previous;
+    const sameGame = prev !== null && prev.gameId === next.gameId;
+    if (!sameGame) {
+      this.input.reset();
+    }
+    this.input.setEnded(next.status !== 'IN_PROGRESS');
+    this.syncBoard(next);
+
+    const walked = sameGame && prev !== null && next.turn === prev.turn + 1;
+    if (!sameGame || !this.heroMover) {
+      this.rebuildEntities(next);
+    } else {
+      this.moveHero(prev, next, walked);
+      this.moveEnemies(prev, next, walked);
+    }
+    this.syncGems(next);
+    this.previous = next;
+
+    if (!this.heroMover?.moving) {
+      this.finishLater();
+    }
+  }
+
+  private syncBoard(state: GameState): void {
+    if (!this.textures || this.boardKey === state.gameId) {
       return;
     }
-    if (this.lastGridRef !== this.gameState.cells) {
-      this.disposeObjectTree(this.boardGroup);
-      buildKomElShoqafaScene(
-        this.boardGroup,
-        this.gameState.cells,
-        this.gameState.width,
-        this.gameState.height,
-        this.textures,
-      );
-      this.lastGridRef = this.gameState.cells;
-    }
+    this.disposeObjectTree(this.boardGroup);
+    buildKomElShoqafaScene(this.boardGroup, state.cells, state.width, state.height, this.textures);
+    this.boardKey = state.gameId;
 
-    const hx = this.gameState.hero.x * KOM_CELL_SIZE;
-    const hz = this.gameState.hero.y * KOM_CELL_SIZE;
-    this.targetFocus.set(hx, 0, hz);
-    const cx = (this.gameState.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
-    const cz = (this.gameState.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
+    const cx = (state.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
+    const cz = (state.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
+    this.rigTargets.center.set(cx, 0, cz);
+    this.rigTargets.span = Math.max(state.width, state.height) * KOM_CELL_SIZE;
     this.overviewDirLight.target.position.set(cx, 0, cz);
     this.overviewDirLight.position.set(cx + 12, 42, cz + 18);
-    if (this.currentFocus.lengthSq() === 0) {
-      this.currentFocus.copy(this.targetFocus);
-      this.camera.position.set(hx - 3.6, 5.2, hz + 6.0);
-      this.orbitControls?.target.set(hx, 0.9, hz);
-      this.orbitControls?.update();
-    }
-
-    this.syncEntities();
   }
 
-  private syncEntities(): void {
+  private rebuildEntities(state: GameState): void {
     this.disposeObjectTree(this.entityGroup);
-    this.enemyMeshes.length = 0;
-    this.gemMeshes.length = 0;
     this.mixers.length = 0;
-
-    const registerMixer = (mixer: THREE.AnimationMixer): void => {
+    const addMixer = (mixer: THREE.AnimationMixer): void => {
       this.mixers.push(mixer);
     };
 
-    this.heroMesh = createHeroModel(registerMixer);
-    this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
-    this.heroMesh.rotation.y = this.heroYaw;
-    this.heroMesh.visible = this.cameraMode !== '1st';
-    this.entityGroup.add(this.heroMesh);
+    const hero = createHeroModel(addMixer);
+    hero.visible = this.rig?.heroVisible ?? true;
+    this.entityGroup.add(hero);
+    this.heroMover = new Mover(hero);
+    this.heroMover.place(state.hero.x * KOM_CELL_SIZE, state.hero.y * KOM_CELL_SIZE, 0);
 
-    for (const enemy of this.gameState.enemies) {
-      const mesh = createGuardianModel(registerMixer);
-      mesh.position.set(enemy.x * KOM_CELL_SIZE, 0, enemy.y * KOM_CELL_SIZE);
+    this.enemyMovers = [];
+    for (const enemy of state.enemies) {
+      const mesh = createGuardianModel(addMixer);
       this.entityGroup.add(mesh);
-      this.enemyMeshes.push(mesh);
+      const mover = new Mover(mesh);
+      mover.place(enemy.x * KOM_CELL_SIZE, enemy.y * KOM_CELL_SIZE);
+      this.enemyMovers.push(mover);
     }
+    this.gemKey = '';
+    this.rig?.setMode(this.cameraMode);
+  }
 
-    for (const gem of this.gameState.gems) {
-      const mesh = createGemModel(registerMixer);
+  private moveHero(prev: GameState, next: GameState, walked: boolean): void {
+    const mover = this.heroMover;
+    if (!mover) {
+      return;
+    }
+    const x = next.hero.x * KOM_CELL_SIZE;
+    const z = next.hero.y * KOM_CELL_SIZE;
+    const jumped = next.events.some(
+      (e) => e.type === 'TeleportedThroughLoophole' || e.type === 'LifeLost',
+    );
+    if (walked && !jumped && distance(prev.hero, next.hero) === 1) {
+      const yaw = Math.atan2(next.hero.x - prev.hero.x, next.hero.y - prev.hero.y);
+      mover.start(x, z, this.reducedMotion ? 0 : STEP_MS, yaw);
+    } else {
+      mover.place(x, z);
+    }
+  }
+
+  private moveEnemies(prev: GameState, next: GameState, walked: boolean): void {
+    if (next.enemies.length !== this.enemyMovers.length) {
+      this.rebuildEntities(next);
+      return;
+    }
+    next.enemies.forEach((enemy, i) => {
+      const x = enemy.x * KOM_CELL_SIZE;
+      const z = enemy.y * KOM_CELL_SIZE;
+      if (walked && i < prev.enemies.length && distance(prev.enemies[i], enemy) === 1) {
+        this.enemyMovers[i].start(x, z, this.reducedMotion ? 0 : STEP_MS);
+      } else {
+        this.enemyMovers[i].place(x, z);
+      }
+    });
+  }
+
+  private syncGems(state: GameState): void {
+    const key = state.gems.map((g) => `${g.x},${g.y}`).join(';');
+    if (key === this.gemKey) {
+      return;
+    }
+    this.gemKey = key;
+    this.disposeObjectTree(this.gemGroup);
+    this.gemMeshes.length = 0;
+    this.gemMixers.length = 0;
+    for (const gem of state.gems) {
+      const mesh = createGemModel((mixer) => this.gemMixers.push(mixer));
       mesh.position.set(gem.x * KOM_CELL_SIZE, 0, gem.y * KOM_CELL_SIZE);
-      this.entityGroup.add(mesh);
+      this.gemGroup.add(mesh);
       this.gemMeshes.push(mesh);
     }
   }
@@ -348,19 +400,23 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private startLoop(): void {
     const tick = (): void => {
       this.animationFrameId = requestAnimationFrame(tick);
-      const delta = this.clock.getDelta();
+      const delta = Math.min(this.clock.getDelta(), 0.1);
       const elapsed = this.clock.elapsedTime;
 
-      if (this.reducedMotion) {
-        this.currentFocus.copy(this.targetFocus);
-      } else {
-        this.currentFocus.lerp(this.targetFocus, 0.16);
+      if (this.heroMover?.update(delta * 1000)) {
+        this.input.finish();
+      }
+      for (const mover of this.enemyMovers) {
+        mover.update(delta * 1000);
+      }
+
+      if (!this.reducedMotion) {
         this.lanternLight.intensity = 1.65 + Math.sin(elapsed * 5.5) * 0.1;
-        for (const mixer of this.mixers) {
+        for (const mixer of [...this.mixers, ...this.gemMixers]) {
           mixer.update(delta);
         }
-        this.enemyMeshes.forEach((enemy, idx) => {
-          enemy.position.y = Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
+        this.enemyMovers.forEach((m, idx) => {
+          m.mesh.position.y = Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
         });
         for (const gem of this.gemMeshes) {
           const amulet = gem.children[1];
@@ -371,35 +427,14 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
       }
 
-      if (this.heroMesh) {
-        this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
-        this.heroMesh.rotation.y = this.heroYaw;
+      if (this.heroMover) {
+        const p = this.heroMover.mesh.position;
+        this.lanternLight.position.set(p.x, 1.85, p.z);
       }
-      this.lanternLight.position.set(this.currentFocus.x, 1.85, this.currentFocus.z);
-      this.updateCamera();
+      this.rig?.update(delta);
       this.renderer?.render(this.scene, this.camera);
     };
     tick();
-  }
-
-  private updateCamera(): void {
-    if (this.cameraMode === '1st') {
-      const desired = new THREE.Vector3(this.currentFocus.x, 1.65, this.currentFocus.z);
-      const lookAt = new THREE.Vector3(
-        this.currentFocus.x + Math.sin(this.heroYaw) * 4,
-        1.45,
-        this.currentFocus.z + Math.cos(this.heroYaw) * 4,
-      );
-      if (this.reducedMotion) {
-        this.camera.position.copy(desired);
-      } else {
-        this.camera.position.lerp(desired, 0.12);
-      }
-      this.camera.lookAt(lookAt);
-      return;
-    }
-
-    this.orbitControls?.update();
   }
 
   private disposeObjectTree(root: THREE.Object3D): void {
@@ -417,4 +452,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
     }
   }
+}
+
+function distance(a: Position, b: Position): number {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
