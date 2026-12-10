@@ -90,17 +90,23 @@ function buildSpiralStaircase(wx: number, wz: number, mats: SharedMaterials): TH
   const group = new THREE.Group();
   group.position.set(wx, 0, wz);
 
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 2.5, 20), mats.wall);
-  core.position.y = 1.25;
+  // The staircase hangs in the shaft ABOVE head height. The explorer is lowered into the
+  // open middle of the cell, so the first-person camera never starts inside a column or a step.
+  const clearance = 2.05;
+  const top = KOM_WALL_HEIGHT - 0.1;
+  const coreHeight = top - clearance;
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, coreHeight, 20), mats.wall);
+  core.position.y = clearance + coreHeight / 2;
   core.castShadow = true;
   group.add(core);
 
-  const stepCount = 16;
+  const stepCount = 10;
+  const rise = (top - clearance - 0.1) / (stepCount - 1);
   for (let i = 0; i < stepCount; i++) {
-    const angle = (i / stepCount) * Math.PI * 2.1;
+    const angle = (i / stepCount) * Math.PI * 3;
     const step = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.13, 0.38), mats.trim);
     const radius = 0.74;
-    step.position.set(Math.cos(angle) * radius, 0.08 + i * 0.14, Math.sin(angle) * radius);
+    step.position.set(Math.cos(angle) * radius, clearance + 0.08 + i * rise, Math.sin(angle) * radius);
     step.rotation.y = -angle;
     step.castShadow = true;
     step.receiveShadow = true;
