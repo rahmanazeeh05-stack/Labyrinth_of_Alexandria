@@ -32,12 +32,22 @@ public class GameFacade {
 <span class="fc" id="L32">    }</span>
 
     /**
+     * Lists the ids of the levels a game can be started with, in the order they were
+     * registered. A level added in the configuration shows up here without any change.
+     *
+     * @return the level ids, for example EASY, MEDIUM, HARD
+     */
+    public List&lt;String&gt; listLevels() {
+<span class="fc" id="L41">        return List.copyOf(levels.levelIds());</span>
+    }
+
+    /**
      * Lists the mazes a game can be started on.
      *
      * @return the maze catalogue, never empty
      */
     public List&lt;MazeSummaryDto&gt; listMazes() {
-<span class="fc" id="L40">        return registry.mazes();</span>
+<span class="fc" id="L50">        return registry.mazes();</span>
     }
 
     /**
@@ -52,11 +62,11 @@ public class GameFacade {
      * @throws UnknownLevelException if level is not registered
      */
     public GameStateDto startGame(String player, String mazeId, String level, Long seed) {
-<span class="fc" id="L55">        Maze maze = registry.findMaze(mazeId).orElseThrow(() -&gt; new MazeNotFoundException(mazeId));</span>
-<span class="fc" id="L56">        requireKnownLevel(level);</span>
-<span class="fc" id="L57">        PlayableGame game = new EngineGame(registry.nextGameId(), player, maze, level, seed, levels);</span>
-<span class="fc" id="L58">        registry.put(game);</span>
-<span class="fc" id="L59">        return game.toDto();</span>
+<span class="fc" id="L65">        Maze maze = registry.findMaze(mazeId).orElseThrow(() -&gt; new MazeNotFoundException(mazeId));</span>
+<span class="fc" id="L66">        requireKnownLevel(level);</span>
+<span class="fc" id="L67">        PlayableGame game = new EngineGame(registry.nextGameId(), player, maze, level, seed, levels);</span>
+<span class="fc" id="L68">        registry.put(game);</span>
+<span class="fc" id="L69">        return game.toDto();</span>
     }
 
     /**
@@ -70,9 +80,9 @@ public class GameFacade {
      * @throws IllegalMoveException if the move hits a wall or leaves the grid; the turn is not consumed
      */
     public GameStateDto move(String gameId, Direction d) {
-<span class="fc" id="L73">        PlayableGame game = find(gameId);</span>
-<span class="fc" id="L74">        game.move(d);</span>
-<span class="fc" id="L75">        return game.toDto();</span>
+<span class="fc" id="L83">        PlayableGame game = find(gameId);</span>
+<span class="fc" id="L84">        game.move(d);</span>
+<span class="fc" id="L85">        return game.toDto();</span>
     }
 
     /**
@@ -83,7 +93,7 @@ public class GameFacade {
      * @throws GameNotFoundException if gameId is unknown
      */
     public HudDto getHud(String gameId) {
-<span class="fc" id="L86">        return find(gameId).toHud();</span>
+<span class="fc" id="L96">        return find(gameId).toHud();</span>
     }
 
     /**
@@ -94,9 +104,9 @@ public class GameFacade {
      * @throws GameNotFoundException if gameId is unknown
      */
     public GameStateDto restart(String gameId) {
-<span class="fc" id="L97">        PlayableGame game = find(gameId);</span>
-<span class="fc" id="L98">        game.reset();</span>
-<span class="fc" id="L99">        return game.toDto();</span>
+<span class="fc" id="L107">        PlayableGame game = find(gameId);</span>
+<span class="fc" id="L108">        game.reset();</span>
+<span class="fc" id="L109">        return game.toDto();</span>
     }
 
     /**
@@ -107,7 +117,7 @@ public class GameFacade {
      * @throws GameNotFoundException if gameId is unknown
      */
     public GameStateDto getGame(String gameId) {
-<span class="fc" id="L110">        return find(gameId).toDto();</span>
+<span class="fc" id="L120">        return find(gameId).toDto();</span>
     }
 
     /**
@@ -117,21 +127,21 @@ public class GameFacade {
      * @throws GameNotFoundException if gameId is unknown
      */
     public void delete(String gameId) {
-<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (!registry.remove(gameId)) {</span>
-<span class="fc" id="L121">            throw new GameNotFoundException(gameId);</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">        if (!registry.remove(gameId)) {</span>
+<span class="fc" id="L131">            throw new GameNotFoundException(gameId);</span>
         }
-<span class="fc" id="L123">    }</span>
+<span class="fc" id="L133">    }</span>
 
     private void requireKnownLevel(String level) {
         try {
-<span class="fc" id="L127">            levels.level(level);</span>
-<span class="fc" id="L128">        } catch (IllegalArgumentException e) {</span>
-<span class="fc" id="L129">            throw new UnknownLevelException(level, levels.levelIds());</span>
-<span class="fc" id="L130">        }</span>
-<span class="fc" id="L131">    }</span>
+<span class="fc" id="L137">            levels.level(level);</span>
+<span class="fc" id="L138">        } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L139">            throw new UnknownLevelException(level, levels.levelIds());</span>
+<span class="fc" id="L140">        }</span>
+<span class="fc" id="L141">    }</span>
 
     private PlayableGame find(String gameId) {
-<span class="fc" id="L134">        return registry.find(gameId).orElseThrow(() -&gt; new GameNotFoundException(gameId));</span>
+<span class="fc" id="L144">        return registry.find(gameId).orElseThrow(() -&gt; new GameNotFoundException(gameId));</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
