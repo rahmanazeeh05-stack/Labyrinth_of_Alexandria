@@ -58,17 +58,47 @@ loadScripts(document, 'script');</script>
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Package</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><a href="#labyrinth.domain.engine">labyrinth.domain.engine</a></div>
+<div class="col-first even-row-color"><a href="#labyrinth.domain.creation">labyrinth.domain.creation</a></div>
 <div class="col-last even-row-color">&nbsp;</div>
-<div class="col-first odd-row-color"><a href="#labyrinth.domain.events">labyrinth.domain.events</a></div>
+<div class="col-first odd-row-color"><a href="#labyrinth.domain.engine">labyrinth.domain.engine</a></div>
 <div class="col-last odd-row-color">&nbsp;</div>
-<div class="col-first even-row-color"><a href="#labyrinth.domain.model">labyrinth.domain.model</a></div>
+<div class="col-first even-row-color"><a href="#labyrinth.domain.events">labyrinth.domain.events</a></div>
 <div class="col-last even-row-color">&nbsp;</div>
-<div class="col-first odd-row-color"><a href="#labyrinth.domain.strategy">labyrinth.domain.strategy</a></div>
+<div class="col-first odd-row-color"><a href="#labyrinth.domain.model">labyrinth.domain.model</a></div>
+<div class="col-last odd-row-color">&nbsp;</div>
+<div class="col-first even-row-color"><a href="#labyrinth.domain.strategy">labyrinth.domain.strategy</a></div>
+<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-first odd-row-color"><a href="#labyrinth.facade">labyrinth.facade</a></div>
 <div class="col-last odd-row-color">&nbsp;</div>
 </div>
 <section class="class-uses">
 <ul class="block-list">
+<li>
+<section class="detail" id="labyrinth.domain.creation">
+<h2>Uses of <a href="../Position.html" title="class in labyrinth.domain.model">Position</a> in <a href="../../creation/package-summary.html">labyrinth.domain.creation</a></h2>
+<div class="caption"><span>Methods in <a href="../../creation/package-summary.html">labyrinth.domain.creation</a> with parameters of type <a href="../Position.html" title="class in labyrinth.domain.model">Position</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Method</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code><a href="../Enemy.html" title="class in labyrinth.domain.model">Enemy</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">StandardInhabitantFactory.</span><code><a href="../../creation/StandardInhabitantFactory.html#createEnemy(labyrinth.domain.model.Position)" class="member-name-link">createEnemy</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Makes a normal enemy.</div>
+</div>
+<div class="col-first odd-row-color"><code><a href="../Gem.html" title="class in labyrinth.domain.model">Gem</a></code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">StandardInhabitantFactory.</span><code><a href="../../creation/StandardInhabitantFactory.html#createGem(labyrinth.domain.model.Position)" class="member-name-link">createGem</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Makes a gem.</div>
+</div>
+<div class="col-first even-row-color"><code><a href="../Hero.html" title="class in labyrinth.domain.model">Hero</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">StandardInhabitantFactory.</span><code><a href="../../creation/StandardInhabitantFactory.html#createHero(labyrinth.domain.model.Position)" class="member-name-link">createHero</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Makes a hero with the default 3 lives.</div>
+</div>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="labyrinth.domain.engine">
 <h2>Uses of <a href="../Position.html" title="class in labyrinth.domain.model">Position</a> in <a href="../../engine/package-summary.html">labyrinth.domain.engine</a></h2>
@@ -224,30 +254,50 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><code>boolean</code></div>
-<div class="col-second even-row-color"><span class="type-name-label">Maze.</span><code><a href="../Maze.html#inBounds(labyrinth.domain.model.Position)" class="member-name-link">inBounds</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;p)</code></div>
+<div class="col-first even-row-color"><code><a href="../Enemy.html" title="class in labyrinth.domain.model">Enemy</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">InhabitantFactory.</span><code><a href="../InhabitantFactory.html#createEnemy(labyrinth.domain.model.Position)" class="member-name-link">createEnemy</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
 <div class="col-last even-row-color">
+<div class="block">Makes an enemy.</div>
+</div>
+<div class="col-first odd-row-color"><code><a href="../Gem.html" title="class in labyrinth.domain.model">Gem</a></code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">InhabitantFactory.</span><code><a href="../InhabitantFactory.html#createGem(labyrinth.domain.model.Position)" class="member-name-link">createGem</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Makes a gem.</div>
+</div>
+<div class="col-first even-row-color"><code><a href="../Hero.html" title="class in labyrinth.domain.model">Hero</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">InhabitantFactory.</span><code><a href="../InhabitantFactory.html#createHero(labyrinth.domain.model.Position)" class="member-name-link">createHero</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Makes the hero for a new game.</div>
+</div>
+<div class="col-first odd-row-color"><code>boolean</code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">Maze.</span><code><a href="../Maze.html#inBounds(labyrinth.domain.model.Position)" class="member-name-link">inBounds</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;p)</code></div>
+<div class="col-last odd-row-color">
 <div class="block">Tells if a position is on the grid.</div>
 </div>
-<div class="col-first odd-row-color"><code>int</code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">Position.</span><code><a href="../Position.html#manhattanDistanceTo(labyrinth.domain.model.Position)" class="member-name-link">manhattanDistanceTo</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;other)</code></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><code>int</code></div>
+<div class="col-second even-row-color"><span class="type-name-label">Position.</span><code><a href="../Position.html#manhattanDistanceTo(labyrinth.domain.model.Position)" class="member-name-link">manhattanDistanceTo</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;other)</code></div>
+<div class="col-last even-row-color">
 <div class="block">Counts the up/down/left/right steps between two spots, ignoring walls.</div>
 </div>
-<div class="col-first even-row-color"><code>void</code></div>
-<div class="col-second even-row-color"><span class="type-name-label">Enemy.</span><code><a href="../Enemy.html#moveTo(labyrinth.domain.model.Position)" class="member-name-link">moveTo</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;target)</code></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><code>void</code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">Enemy.</span><code><a href="../Enemy.html#moveTo(labyrinth.domain.model.Position)" class="member-name-link">moveTo</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;target)</code></div>
+<div class="col-last odd-row-color">
 <div class="block">Puts the enemy on a cell.</div>
 </div>
-<div class="col-first odd-row-color"><code>void</code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">Hero.</span><code><a href="../Hero.html#moveTo(labyrinth.domain.model.Position)" class="member-name-link">moveTo</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;target)</code></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><code>void</code></div>
+<div class="col-second even-row-color"><span class="type-name-label">Hero.</span><code><a href="../Hero.html#moveTo(labyrinth.domain.model.Position)" class="member-name-link">moveTo</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;target)</code></div>
+<div class="col-last even-row-color">
 <div class="block">Puts the hero on a cell.</div>
 </div>
-<div class="col-first even-row-color"><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&gt;</code></div>
-<div class="col-second even-row-color"><span class="type-name-label">Maze.</span><code><a href="../Maze.html#neighbours(labyrinth.domain.model.Position)" class="member-name-link">neighbours</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;p)</code></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a><wbr>&lt;<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&gt;</code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">Maze.</span><code><a href="../Maze.html#neighbours(labyrinth.domain.model.Position)" class="member-name-link">neighbours</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;p)</code></div>
+<div class="col-last odd-row-color">
 <div class="block">Gives the cells next to a position, in the fixed order up, down, left, right.</div>
+</div>
+<div class="col-first even-row-color"><code>boolean</code></div>
+<div class="col-second even-row-color"><span class="type-name-label">GameState.</span><code><a href="../GameState.html#removeGemAt(labyrinth.domain.model.Position)" class="member-name-link">removeGemAt</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Takes the gem on a cell off the board, if there is one.</div>
 </div>
 <div class="col-first odd-row-color"><code><a href="../CellType.html" title="enum class in labyrinth.domain.model">CellType</a></code></div>
 <div class="col-second odd-row-color"><span class="type-name-label">Maze.</span><code><a href="../Maze.html#typeAt(labyrinth.domain.model.Position)" class="member-name-link">typeAt</a><wbr>(<a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;p)</code></div>
@@ -369,6 +419,25 @@ loadScripts(document, 'script');</script>
  <a href="../../engine/RandomSource.html" title="interface in labyrinth.domain.engine">RandomSource</a>&nbsp;random)</code></div>
 <div class="col-last odd-row-color">
 <div class="block">Takes the first step of a shortest path to the hero.</div>
+</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="labyrinth.facade">
+<h2>Uses of <a href="../Position.html" title="class in labyrinth.domain.model">Position</a> in <a href="../../../facade/package-summary.html">labyrinth.facade</a></h2>
+<div class="caption"><span>Constructors in <a href="../../../facade/package-summary.html">labyrinth.facade</a> with parameters of type <a href="../Position.html" title="class in labyrinth.domain.model">Position</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier</div>
+<div class="table-header col-second">Constructor</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="../../../facade/HudProjector.html#%3Cinit%3E(labyrinth.domain.model.Maze,java.lang.String,labyrinth.domain.model.Position,int)" class="member-name-link">HudProjector</a><wbr>(<a href="../Maze.html" title="class in labyrinth.domain.model">Maze</a>&nbsp;maze,
+ <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;level,
+ <a href="../Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;start,
+ int&nbsp;lives)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Creates the projector with the values of a game that has just started.</div>
 </div>
 </div>
 </section>

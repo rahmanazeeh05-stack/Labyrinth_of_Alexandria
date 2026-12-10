@@ -69,6 +69,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#getGems()" tabindex="0">getGems()</a></li>
 <li><a href="#addGem(labyrinth.domain.model.Gem)" tabindex="0">addGem(Gem)</a></li>
 <li><a href="#removeGem(labyrinth.domain.model.Gem)" tabindex="0">removeGem(Gem)</a></li>
+<li><a href="#removeGemAt(labyrinth.domain.model.Position)" tabindex="0">removeGemAt(Position)</a></li>
 <li><a href="#getGemsCollected()" tabindex="0">getGemsCollected()</a></li>
 <li><a href="#recordGemCollected()" tabindex="0">recordGemCollected()</a></li>
 <li><a href="#getTurn()" tabindex="0">getTurn()</a></li>
@@ -182,9 +183,14 @@ status. It only holds data. The rules that change it live in the engine.</div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Takes a gem off the board, for example when the hero picks it up.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setStatus(labyrinth.domain.model.GameStatus)" class="member-name-link">setStatus</a><wbr>(<a href="GameStatus.html" title="enum class in labyrinth.domain.model">GameStatus</a>&nbsp;status)</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#removeGemAt(labyrinth.domain.model.Position)" class="member-name-link">removeGemAt</a><wbr>(<a href="Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Takes the gem on a cell off the board, if there is one.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setStatus(labyrinth.domain.model.GameStatus)" class="member-name-link">setStatus</a><wbr>(<a href="GameStatus.html" title="enum class in labyrinth.domain.model">GameStatus</a>&nbsp;status)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Changes the status.</div>
 </div>
 </div>
@@ -313,6 +319,21 @@ G gems), this method does not check them.</div>
 <dd><code>gem</code> - the gem to remove</dd>
 <dt>Returns:</dt>
 <dd>true if the gem was on the board, false if it was not</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="removeGemAt(labyrinth.domain.model.Position)">
+<h3>removeGemAt</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">removeGemAt</span><wbr><span class="parameters">(<a href="Position.html" title="class in labyrinth.domain.model">Position</a>&nbsp;position)</span></div>
+<div class="block">Takes the gem on a cell off the board, if there is one.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>position</code> - the cell to look at</dd>
+<dt>Returns:</dt>
+<dd>true if a gem was there and is now removed, false if the cell had no gem</dd>
 </dl>
 </div>
 </section>
