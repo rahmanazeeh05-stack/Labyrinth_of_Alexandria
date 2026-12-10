@@ -30,7 +30,8 @@ The same `seed` with the same maze, level and moves always replays identically. 
   "enemies": [{"x": 5, "y": 5}],
   "gems": [{"x": 2, "y": 3}],
   "events": [{"type": "LifeLost", "turn": 3}],
-  "hud": {"lives": 3, "x": 1, "y": 1, "turn": 3, "gems": 0, "level": "EASY", "bearingDeg": 123.69}
+  "hud": {"lives": 3, "x": 1, "y": 1, "turn": 3, "gems": 0, "level": "EASY", "bearingDeg": 123.69},
+  "score": null
 }
 ```
 
@@ -39,6 +40,13 @@ The same `seed` with the same maze, level and moves always replays identically. 
 - `events` holds only the events of the most recent turn, in order. Types: `HeroMoved`, `LifeLost`, `GemSpawned`, `GemCollected`, `TeleportedThroughLoophole`, `EnemyMoved`, `GameEnded`. A turn always starts with `HeroMoved` and ends with `GameEnded` when the game finishes. `EnemyMoved` appears only when the level has enemies.
 - `hud.bearingDeg` is computed on the server: straight-line angle from the hero to the nearest exit, degrees clockwise from straight up, in [0, 360). The client only rotates the arrow by this value.
 - `hud.gems` is the number of gems collected so far.
+- `score` is `null` while `status` is `IN_PROGRESS`. Once the game is `WON` or `LOST` it holds the end-of-game score required by the spec (section 2.2), computed on the server:
+
+  ```json
+  {"gemsCollected": 2, "turnsTaken": 41, "livesRemaining": 1, "elapsedSeconds": 87}
+  ```
+
+  `turnsTaken` never counts a refused move. `elapsedSeconds` stops counting at the turn that ended the game. A restart clears the score back to `null`.
 
 ## Error body
 
