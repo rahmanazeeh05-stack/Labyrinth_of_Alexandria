@@ -1,11 +1,14 @@
 package labyrinth.facade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import labyrinth.api.dto.GameStateDto;
+import labyrinth.api.dto.ScoreDto;
 import labyrinth.domain.adapter.TextMazeAdapter;
 import labyrinth.domain.model.Direction;
 import labyrinth.domain.model.Maze;
@@ -177,5 +180,44 @@ class EngineGameTest {
         List<?> before = g.toDto().enemies();
         g.reset();
         assertEquals(before, g.toDto().enemies());
+    }
+
+    @Test
+    void scoreIsNullWhileTheGameIsInProgress() {
+        EngineGame g = game(PLAIN);
+        assertNull(g.toDto().score());
+        g.move(Direction.DOWN);
+        assertNull(g.toDto().score());
+    }
+
+    @Test
+    void wonGameReportsTheFinalScore() {
+        EngineGame g = game(PLAIN);
+        walk(g, Direction.RIGHT, 5);
+        walk(g, Direction.DOWN, 5);
+        ScoreDto score = g.toDto().score();
+        assertNotNull(score);
+        assertEquals(0, score.gemsCollected());
+        assertEquals(10, score.turnsTaken());
+        assertEquals(3, score.livesRemaining());
+        assertTrue(score.elapsedSeconds() >= 0);
+    }
+
+    @Test
+    void lostGameReportsZeroLivesInTheScore() {
+        EngineGame g = game(WELL);
+        walk(g, Direction.RIGHT, 3);
+        ScoreDto score = g.toDto().score();
+        assertNotNull(score);
+        assertEquals(0, score.livesRemaining());
+        assertEquals(3, score.turnsTaken());
+    }
+
+    @Test
+    void restartClearsTheScore() {
+        EngineGame g = game(WELL);
+        walk(g, Direction.RIGHT, 3);
+        g.reset();
+        assertNull(g.toDto().score());
     }
 }

@@ -7,11 +7,14 @@ import labyrinth.api.dto.GameStateDto;
 import labyrinth.api.dto.HeroDto;
 import labyrinth.api.dto.HudDto;
 import labyrinth.api.dto.PositionDto;
+import labyrinth.api.dto.ScoreDto;
 import labyrinth.domain.engine.GameSession;
+import labyrinth.domain.engine.Score;
 import labyrinth.domain.events.GameEvent;
 import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
+import labyrinth.domain.model.GameStatus;
 import labyrinth.domain.model.Gem;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.Position;
@@ -61,7 +64,24 @@ final class GameStateAssembler {
                 enemies,
                 gems,
                 eventDtos,
-                toHud(session));
+                toHud(session),
+                toScore(session));
+    }
+
+    /**
+     * Builds the final score of a session. The score is only meaningful at the
+     * end of a game, so it is reported only once the game is WON or LOST.
+     *
+     * @param session the session to read
+     * @return the score, or {@code null} while the game is still IN_PROGRESS
+     */
+    static ScoreDto toScore(GameSession session) {
+        if (!session.getState().getStatus().isFinished()) {
+            return null;
+        }
+        Score score = session.score();
+        return new ScoreDto(score.gemsCollected(), score.turns(),
+                score.livesRemaining(), score.elapsedSeconds());
     }
 
     /**

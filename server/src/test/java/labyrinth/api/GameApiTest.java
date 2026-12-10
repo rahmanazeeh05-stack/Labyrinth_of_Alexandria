@@ -79,7 +79,8 @@ class GameApiTest {
                 .andExpect(header().string("Location", "/api/games/" + state.gameId()))
                 .andExpect(jsonPath("$.status", is("IN_PROGRESS")))
                 .andExpect(jsonPath("$.hero.lives", is(3)))
-                .andExpect(jsonPath("$.hud.level", is("EASY")));
+                .andExpect(jsonPath("$.hud.level", is("EASY")))
+                .andExpect(jsonPath("$.score").value(org.hamcrest.Matchers.nullValue()));
         Mockito.verify(facade).startGame("jana", "catacombs", "EASY", 7L);
     }
 
