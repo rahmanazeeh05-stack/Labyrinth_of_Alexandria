@@ -4,7 +4,6 @@ import labyrinth.domain.model.Direction;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.GameStatus;
-import labyrinth.domain.model.Gem;
 import labyrinth.domain.model.Hero;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.Position;
@@ -31,12 +30,12 @@ public class TurnEngine extends TurnProcessor {
      * @throws IllegalArgumentException if the maze has no entrance (the hero would have nowhere to return to)
      */
     public TurnEngine(GameState state) {
-<span class="fc" id="L34">        super(state);</span>
-<span class="fc" id="L35">        Maze maze = state.getMaze();</span>
-<span class="fc" id="L36">        this.entrance = maze.entrance()</span>
-<span class="fc" id="L37">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;the maze has no entrance&quot;));</span>
-<span class="fc" id="L38">        this.loopholes = new LoopholePairs(maze);</span>
-<span class="fc" id="L39">    }</span>
+<span class="fc" id="L33">        super(state);</span>
+<span class="fc" id="L34">        Maze maze = state.getMaze();</span>
+<span class="fc" id="L35">        this.entrance = maze.entrance()</span>
+<span class="fc" id="L36">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;the maze has no entrance&quot;));</span>
+<span class="fc" id="L37">        this.loopholes = new LoopholePairs(maze);</span>
+<span class="fc" id="L38">    }</span>
 
     /**
      * Step 1 of the turn. A refused move (wall, off the grid or finished game) changes nothing
@@ -48,20 +47,20 @@ public class TurnEngine extends TurnProcessor {
      */
     @Override
     protected MoveOutcome moveHero(Direction direction) {
-<span class="fc bfc" id="L51" title="All 2 branches covered.">        if (state().getStatus().isFinished()) {</span>
-<span class="fc" id="L52">            return MoveOutcome.GAME_FINISHED;</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">        if (state().getStatus().isFinished()) {</span>
+<span class="fc" id="L51">            return MoveOutcome.GAME_FINISHED;</span>
         }
-<span class="fc" id="L54">        Maze maze = state().getMaze();</span>
-<span class="fc" id="L55">        Position target = state().getHero().getPosition().step(direction);</span>
-<span class="fc bfc" id="L56" title="All 2 branches covered.">        if (!maze.inBounds(target)) {</span>
-<span class="fc" id="L57">            return MoveOutcome.OFF_GRID;</span>
+<span class="fc" id="L53">        Maze maze = state().getMaze();</span>
+<span class="fc" id="L54">        Position target = state().getHero().getPosition().step(direction);</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (!maze.inBounds(target)) {</span>
+<span class="fc" id="L56">            return MoveOutcome.OFF_GRID;</span>
         }
-<span class="fc bfc" id="L59" title="All 2 branches covered.">        if (!maze.typeAt(target).isHeroPassable()) {</span>
-<span class="fc" id="L60">            return MoveOutcome.BLOCKED_BY_WALL;</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (!maze.typeAt(target).isHeroPassable()) {</span>
+<span class="fc" id="L59">            return MoveOutcome.BLOCKED_BY_WALL;</span>
         }
-<span class="fc" id="L62">        state().nextTurn();</span>
-<span class="fc" id="L63">        state().getHero().moveTo(target);</span>
-<span class="fc" id="L64">        return MoveOutcome.MOVED;</span>
+<span class="fc" id="L61">        state().nextTurn();</span>
+<span class="fc" id="L62">        state().getHero().moveTo(target);</span>
+<span class="fc" id="L63">        return MoveOutcome.MOVED;</span>
     }
 
     /**
@@ -72,11 +71,11 @@ public class TurnEngine extends TurnProcessor {
      */
     @Override
     protected void applyCell(List&lt;TurnEffect&gt; effects) {
-<span class="fc" id="L75">        Position cell = state().getHero().getPosition();</span>
-<span class="fc" id="L76">        applyCellType(cell, effects);</span>
-<span class="fc" id="L77">        pickUpGem(effects);</span>
-<span class="fc" id="L78">        checkEnemyContact(effects);</span>
-<span class="fc" id="L79">    }</span>
+<span class="fc" id="L74">        Position cell = state().getHero().getPosition();</span>
+<span class="fc" id="L75">        applyCellType(cell, effects);</span>
+<span class="fc" id="L76">        pickUpGem(effects);</span>
+<span class="fc" id="L77">        checkEnemyContact(effects);</span>
+<span class="fc" id="L78">    }</span>
 
     /**
      * Step 4 of the turn: checks the hero and the enemies again after the enemies moved.
@@ -86,66 +85,65 @@ public class TurnEngine extends TurnProcessor {
      */
     @Override
     protected void recheckCollisions(List&lt;TurnEffect&gt; effects) {
-<span class="fc" id="L89">        checkEnemyContact(effects);</span>
-<span class="fc" id="L90">    }</span>
+<span class="fc" id="L88">        checkEnemyContact(effects);</span>
+<span class="fc" id="L89">    }</span>
 
     private void applyCellType(Position cell, List&lt;TurnEffect&gt; effects) {
-<span class="fc bfc" id="L93" title="All 4 branches covered.">        switch (state().getMaze().typeAt(cell)) {</span>
-<span class="fc" id="L94">            case WELL -&gt; loseLife(TurnEffect.LIFE_LOST_TO_WELL, effects);</span>
-<span class="fc" id="L95">            case LOOPHOLE -&gt; loopholes.partnerOf(cell).ifPresent(partner -&gt; {</span>
+<span class="fc bfc" id="L92" title="All 4 branches covered.">        switch (state().getMaze().typeAt(cell)) {</span>
+<span class="fc" id="L93">            case WELL -&gt; loseLife(TurnEffect.LIFE_LOST_TO_WELL, effects);</span>
+<span class="fc" id="L94">            case LOOPHOLE -&gt; loopholes.partnerOf(cell).ifPresent(partner -&gt; {</span>
                 // She only lands on the partner. Its effect is not applied, so no ping-pong.
-<span class="fc" id="L97">                state().getHero().moveTo(partner);</span>
-<span class="fc" id="L98">                effects.add(TurnEffect.TELEPORTED);</span>
-<span class="fc" id="L99">            });</span>
+<span class="fc" id="L96">                state().getHero().moveTo(partner);</span>
+<span class="fc" id="L97">                effects.add(TurnEffect.TELEPORTED);</span>
+<span class="fc" id="L98">            });</span>
             case EXIT -&gt; {
-<span class="fc" id="L101">                state().setStatus(GameStatus.WON);</span>
-<span class="fc" id="L102">                effects.add(TurnEffect.REACHED_EXIT);</span>
-<span class="fc" id="L103">            }</span>
+<span class="fc" id="L100">                state().setStatus(GameStatus.WON);</span>
+<span class="fc" id="L101">                effects.add(TurnEffect.REACHED_EXIT);</span>
+<span class="fc" id="L102">            }</span>
             default -&gt; { } // floor and entrance do nothing
         }
-<span class="fc" id="L106">    }</span>
+<span class="fc" id="L105">    }</span>
 
     // A gem on her cell is always taken. At 5 lives she gets no extra life, but the gem is gone.
     private void pickUpGem(List&lt;TurnEffect&gt; effects) {
-<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (state().getStatus().isFinished()) {</span>
-<span class="fc" id="L111">            return;</span>
+<span class="fc bfc" id="L109" title="All 2 branches covered.">        if (state().getStatus().isFinished()) {</span>
+<span class="fc" id="L110">            return;</span>
         }
-<span class="fc" id="L113">        Gem gem = new Gem(state().getHero().getPosition());</span>
-<span class="fc bfc" id="L114" title="All 2 branches covered.">        if (state().removeGem(gem)) {</span>
-<span class="fc" id="L115">            state().getHero().gainLife();</span>
-<span class="fc" id="L116">            state().recordGemCollected();</span>
-<span class="fc" id="L117">            effects.add(TurnEffect.GEM_COLLECTED);</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">        if (state().removeGemAt(state().getHero().getPosition())) {</span>
+<span class="fc" id="L113">            state().getHero().gainLife();</span>
+<span class="fc" id="L114">            state().recordGemCollected();</span>
+<span class="fc" id="L115">            effects.add(TurnEffect.GEM_COLLECTED);</span>
         }
-<span class="fc" id="L119">    }</span>
+<span class="fc" id="L117">    }</span>
 
     private void checkEnemyContact(List&lt;TurnEffect&gt; effects) {
-<span class="fc bfc" id="L122" title="All 4 branches covered.">        if (state().getStatus().isFinished() || lostLifeThisTurn(effects)) {</span>
-<span class="fc" id="L123">            return; // the game is over, or she already paid a life this turn</span>
+<span class="fc bfc" id="L120" title="All 4 branches covered.">        if (state().getStatus().isFinished() || lostLifeThisTurn(effects)) {</span>
+<span class="fc" id="L121">            return; // the game is over, or she already paid a life this turn</span>
         }
-<span class="fc" id="L125">        Position heroPosition = state().getHero().getPosition();</span>
-<span class="fc bfc" id="L126" title="All 2 branches covered.">        for (Enemy enemy : state().getEnemies()) {</span>
-<span class="fc bfc" id="L127" title="All 2 branches covered.">            if (enemy.getPosition().equals(heroPosition)) {</span>
-<span class="fc" id="L128">                loseLife(TurnEffect.LIFE_LOST_TO_ENEMY, effects);</span>
-<span class="fc" id="L129">                return;</span>
+<span class="fc" id="L123">        Position heroPosition = state().getHero().getPosition();</span>
+<span class="fc bfc" id="L124" title="All 2 branches covered.">        for (Enemy enemy : state().getEnemies()) {</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">            if (enemy.getPosition().equals(heroPosition)) {</span>
+<span class="fc" id="L126">                loseLife(TurnEffect.LIFE_LOST_TO_ENEMY, effects);</span>
+<span class="fc" id="L127">                return;</span>
             }
-<span class="fc" id="L131">        }</span>
-<span class="fc" id="L132">    }</span>
+<span class="fc" id="L129">        }</span>
+<span class="fc" id="L130">    }</span>
 
     private boolean lostLifeThisTurn(List&lt;TurnEffect&gt; effects) {
-<span class="fc bfc" id="L135" title="All 2 branches covered.">        return effects.contains(TurnEffect.LIFE_LOST_TO_WELL)</span>
-<span class="fc bfc" id="L136" title="All 2 branches covered.">                || effects.contains(TurnEffect.LIFE_LOST_TO_ENEMY);</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        return effects.contains(TurnEffect.LIFE_LOST_TO_WELL)</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">                || effects.contains(TurnEffect.LIFE_LOST_TO_ENEMY);</span>
     }
 
     // Takes a life and sends the hero back to the entrance. At 0 lives the game is lost.
     private void loseLife(TurnEffect reason, List&lt;TurnEffect&gt; effects) {
-<span class="fc" id="L141">        Hero hero = state().getHero();</span>
-<span class="fc" id="L142">        hero.loseLife();</span>
-<span class="fc" id="L143">        hero.moveTo(entrance);</span>
-<span class="fc" id="L144">        effects.add(reason);</span>
-<span class="fc bfc" id="L145" title="All 2 branches covered.">        if (!hero.isAlive()) {</span>
-<span class="fc" id="L146">            state().setStatus(GameStatus.LOST);</span>
-<span class="fc" id="L147">            effects.add(TurnEffect.GAME_LOST);</span>
+<span class="fc" id="L139">        Hero hero = state().getHero();</span>
+<span class="fc" id="L140">        hero.loseLife();</span>
+<span class="fc" id="L141">        hero.moveTo(entrance);</span>
+<span class="fc" id="L142">        effects.add(reason);</span>
+<span class="fc bfc" id="L143" title="All 2 branches covered.">        if (!hero.isAlive()) {</span>
+<span class="fc" id="L144">            state().setStatus(GameStatus.LOST);</span>
+<span class="fc" id="L145">            effects.add(TurnEffect.GAME_LOST);</span>
         }
-<span class="fc" id="L149">    }</span>
+<span class="fc" id="L147">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
