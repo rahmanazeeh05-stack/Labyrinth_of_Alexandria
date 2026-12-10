@@ -301,6 +301,7 @@ function addWallSconce(
   faceDirX: number,
   faceDirZ: number,
   mats: SharedMaterials,
+  lightSpots?: THREE.Vector3[],
 ): void {
   const offset = KOM_CELL_SIZE / 2 + 0.08;
   const rotY = Math.atan2(faceDirX, faceDirZ);
@@ -324,9 +325,21 @@ function addWallSconce(
   wick.position.set(0, 0.16, 0.1);
   sconce.add(wick);
 
-  const light = new THREE.PointLight(0xffa94d, 1.65, 11, 1.35);
-  light.position.set(0, 0.28, 0.58);
-  sconce.add(light);
+  if (lightSpots) {
+    // Real point lights are expensive: every lit pixel pays for every light. The caller owns a
+    // small pool of lights and moves it to the spots nearest to the hero.
+    lightSpots.push(
+      new THREE.Vector3(
+        wallGroup.position.x + faceDirX * (offset + 0.58),
+        1.95 + 0.28,
+        wallGroup.position.z + faceDirZ * (offset + 0.58),
+      ),
+    );
+  } else {
+    const light = new THREE.PointLight(0xffa94d, 1.65, 11, 1.35);
+    light.position.set(0, 0.28, 0.58);
+    sconce.add(light);
+  }
 
   wallGroup.add(sconce);
 }
@@ -337,6 +350,7 @@ export function buildKomElShoqafaScene(
   width: number,
   height: number,
   textures: KomElShoqafaTextureSet,
+  lightSpots?: THREE.Vector3[],
 ): void {
   const mats: SharedMaterials = {
     wall: new THREE.MeshStandardMaterial({
@@ -500,7 +514,7 @@ export function buildKomElShoqafaScene(
             } else if (!isChamberWall && (x + y) % 2 === 0) {
               addLoculiNiches(wallGroup, dx, dz, mats);
             } else if (!placedSconce && (x * 7 + y * 13) % 7 === 0) {
-              addWallSconce(wallGroup, dx, dz, mats);
+              addWallSconce(wallGroup, dx, dz, mats, lightSpots);
               placedSconce = true;
             }
           }
