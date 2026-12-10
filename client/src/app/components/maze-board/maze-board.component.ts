@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  HostListener,
   Input,
   OnChanges,
   OnDestroy,
@@ -13,9 +14,7 @@ import {
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Direction, GameState, Position } from '../../models/game.models';
-import { Mover } from './board-motion';
-import { CameraMode, CameraRig, RigTargets } from './camera-rig';
+import { Direction, GameState } from '../../models/game.models';
 import {
   KOM_CELL_SIZE,
   buildKomElShoqafaScene,
@@ -25,16 +24,47 @@ import {
   createGuardianModel,
   createHeroModel,
 } from './kom-el-shoqafa-entities';
+import { DampedAngle, DampedValue, shortestAngle } from './smooth-motion';
 import {
   KomElShoqafaTextureSet,
   createKomElShoqafaTextures,
 } from './kom-el-shoqafa-textures';
-import { MoveInput, keyToDirection } from './move-input';
 
-export type { CameraMode } from './camera-rig';
+export type CameraMode = '1st' | '3rd' | 'closeup' | 'iso';
 
-/** How long one step of a model takes, in milliseconds. */
-const STEP_MS = 240;
+const KEY_TO_DIRECTION: Readonly<Record<string, Direction>> = {
+  ArrowUp: 'UP',
+  ArrowDown: 'DOWN',
+  ArrowLeft: 'LEFT',
+  ArrowRight: 'RIGHT',
+  w: 'UP',
+  s: 'DOWN',
+  a: 'LEFT',
+  d: 'RIGHT',
+};
+
+/** Roughly how long (seconds) the explorer takes to glide to the next cell. Smaller = snappier. */
+const HERO_SMOOTH_TIME = 0.15;
+/** Guardians are a little heavier than the explorer, so they glide a bit slower. */
+const GUARDIAN_SMOOTH_TIME = 0.18;
+/** Smooth times for turning on the spot (seconds). */
+const HERO_TURN_SMOOTH_TIME = 0.09;
+const GUARDIAN_TURN_SMOOTH_TIME = 0.14;
+/** Speed limits: three cells per second when walking, about 14 radians per second when turning. */
+const MAX_WALK_SPEED = KOM_CELL_SIZE * 3;
+const MAX_TURN_SPEED = 14;
+/** The next step may be requested once the current one is this close to its end (no stop between steps). */
+const CHAIN_DISTANCE = KOM_CELL_SIZE * 0.6;
+/** Minimum time between two 90-degree turns, so a held key does not spin the hero. */
+const TURN_INTERVAL_MS = 150;
+/** A standing hero starts walking once the turn is nearly finished (radians, about 20 degrees). */
+const TURN_BEFORE_WALK = 0.35;
+/** Any jump bigger than this (loophole, respawn, restart) snaps instead of sliding through walls. */
+const SNAP_DISTANCE = KOM_CELL_SIZE * 1.5;
+/** An enemy only changes its heading when it still has at least this far to go. */
+const HEADING_MIN_DISTANCE = 0.08;
+/** Height of the first-person camera bob while walking, in world units (0 switches it off). */
+const HEAD_BOB = 0.035;
 
 @Component({
   selector: 'app-maze-board',
@@ -49,55 +79,61 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   @ViewChild('canvasHost', { static: true }) private readonly canvasHost!: ElementRef<HTMLDivElement>;
 
-  cameraMode: CameraMode = '3rd';
+  cameraMode: CameraMode = '1st';
 
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.25, 110);
   private readonly boardGroup = new THREE.Group();
-  private readonly entityGroup = new THREE.Group();
+  private readonly actorGroup = new THREE.Group();
   private readonly gemGroup = new THREE.Group();
   private readonly fog = new THREE.FogExp2(0x070504, 0.042);
   private readonly hemiLight = new THREE.HemisphereLight(0xd9b88c, 0x1a120b, 0.1);
   private readonly overviewDirLight = new THREE.DirectionalLight(0xf3dfc0, 0.0);
   private readonly lanternLight = new THREE.PointLight(0xffb35c, 1.7, 11, 1.45);
   private readonly clock = new THREE.Clock();
+  private readonly targetFocus = new THREE.Vector3();
+  private readonly currentFocus = new THREE.Vector3();
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  private readonly input = new MoveInput((d) => this.moveRequested.emit(d));
-  private rig: CameraRig | null = null;
-  private heroMover: Mover | null = null;
-  private enemyMovers: Mover[] = [];
+  private heroMesh: THREE.Group | null = null;
+  private readonly enemyMeshes: THREE.Group[] = [];
   private readonly gemMeshes: THREE.Group[] = [];
-  private readonly mixers: THREE.AnimationMixer[] = [];
+  private readonly actorMixers: THREE.AnimationMixer[] = [];
   private readonly gemMixers: THREE.AnimationMixer[] = [];
-  private gemKey = '';
-  private boardKey = '';
-  private previous: GameState | null = null;
+  private readonly enemyTargets: THREE.Vector3[] = [];
+  private readonly lastCameraFocus = new THREE.Vector3();
+  private readonly focusDelta = new THREE.Vector3();
+  private actorsGameId: string | null = null;
+  private gemsKey = '';
+  private displayYaw = 0;
+  private lastCameraYaw = 0;
+  private lastTurnAt = 0;
+  private readonly tmpDir = new THREE.Vector3();
+  private closeUpTarget: 'hero' | 'enemy' | 'gem' = 'hero';
   private textures: KomElShoqafaTextureSet | null = null;
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private orbitControls: OrbitControls | null = null;
   private animationFrameId: number | null = null;
-
-  private readonly rigTargets: RigTargets = {
-    hero: new THREE.Vector3(),
-    heroYaw: 0,
-    enemy: null,
-    gem: null,
-    center: new THREE.Vector3(),
-    span: 20,
-  };
-
-  private readonly readTargets = (): RigTargets => {
-    const t = this.rigTargets;
-    if (this.heroMover) {
-      t.hero.copy(this.heroMover.mesh.position);
-      t.heroYaw = this.heroMover.mesh.rotation.y;
-    }
-    t.enemy = this.enemyMovers.length > 0 ? this.enemyMovers[0].mesh.position : null;
-    t.gem = this.gemMeshes.length > 0 ? this.gemMeshes[0].position : null;
-    return t;
-  };
+  private lastGridKey: string | null = null;
+  private heroYaw = 0;
+  // Smooth motion state: positions and angles are springs, so starts, stops and turns ease in and out.
+  private readonly heroX = new DampedValue();
+  private readonly heroZ = new DampedValue();
+  private readonly heroTurn = new DampedAngle();
+  private readonly enemyX: DampedValue[] = [];
+  private readonly enemyZ: DampedValue[] = [];
+  private readonly enemyTurn: DampedAngle[] = [];
+  private readonly enemyHeading: number[] = [];
+  private readonly enemyPhase: number[] = [];
+  private walkPhase = 0;
+  // A jump of the server position (loophole, respawn, restart) must snap. It is detected when the
+  // new state arrives, by comparing the old and the new cell, never by the distance to the model
+  // (a chained step can legitimately be almost two cells away from it).
+  private heroSnapPending = true;
+  private lastLives = Number.POSITIVE_INFINITY;
+  private readonly enemySnapPending: boolean[] = [];
+  private bobOffset = 0;
 
   private readonly handleResize = (): void => {
     if (!this.renderer) {
@@ -111,38 +147,30 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.renderer.setSize(width, height);
   };
 
-  private readonly handleKey = (event: KeyboardEvent): void => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+  @HostListener('window:keydown', ['$event'])
+  onKeyDown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
-    const tag = (event.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-      return;
-    }
-    const direction = keyToDirection(event.key);
-    if (direction === null) {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const dir = KEY_TO_DIRECTION[key];
+    if (!dir) {
       return;
     }
     event.preventDefault();
-    this.emitMove(direction);
-  };
+    this.emitMove(dir);
+  }
 
   ngAfterViewInit(): void {
     this.initScene();
-    this.applyState();
-    this.rig?.setMode(this.cameraMode);
+    this.syncBoard();
+    this.setCameraMode(this.cameraMode);
     this.startLoop();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (!this.renderer) {
-      return;
-    }
-    if (changes['gameState']) {
-      this.applyState();
-    } else if (changes['isMoving'] && !this.isMoving && !this.heroMover?.moving) {
-      // the request is over and no new state came: the move was rejected
-      this.finishLater();
+    if (changes['gameState'] && this.renderer) {
+      this.syncBoard();
     }
   }
 
@@ -151,48 +179,167 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
-    window.removeEventListener('keydown', this.handleKey);
     this.disposeObjectTree(this.boardGroup);
-    this.disposeObjectTree(this.entityGroup);
+    this.disposeObjectTree(this.actorGroup);
     this.disposeObjectTree(this.gemGroup);
     this.textures?.dispose();
     this.envTarget?.dispose();
     this.orbitControls?.dispose();
-    this.renderer?.domElement.remove();
     this.renderer?.dispose();
   }
 
   get controlsDisabled(): boolean {
-    return this.input.isBusy || this.input.isEnded;
+    return this.isMoving || this.gameState.status !== 'IN_PROGRESS';
   }
 
+  /**
+   * Tank-style controls, relative to the way the hero faces:
+   * UP walks forward, DOWN steps backward, LEFT / RIGHT only turn the body by 90 degrees.
+   * Turning never moves the hero and never costs a turn. Only UP / DOWN ask the server to
+   * play a turn; the server then decides whether it is a wall, a well, and so on.
+   */
   emitMove(direction: Direction): void {
-    this.input.press(direction);
+    if (this.gameState.status !== 'IN_PROGRESS') {
+      return;
+    }
+    if (direction === 'LEFT' || direction === 'RIGHT') {
+      const now = performance.now();
+      if (now - this.lastTurnAt >= TURN_INTERVAL_MS) {
+        this.lastTurnAt = now;
+        this.turnView(direction);
+      }
+      return;
+    }
+    if (this.controlsDisabled || !this.canAcceptStep()) {
+      return;
+    }
+    this.moveRequested.emit(this.resolveDirection(direction));
+  }
+
+  /** Turns the first-person view by 90 degrees without moving (a pure view change). */
+  private turnView(side: 'LEFT' | 'RIGHT'): void {
+    this.heroYaw += side === 'LEFT' ? Math.PI / 2 : -Math.PI / 2;
+  }
+
+  /** The world direction the hero currently faces (the body only ever faces one of the four). */
+  private facingDirection(): Direction {
+    const fx = Math.round(Math.sin(this.heroYaw));
+    const fz = Math.round(Math.cos(this.heroYaw));
+    if (fz > 0) {
+      return 'DOWN';
+    }
+    if (fz < 0) {
+      return 'UP';
+    }
+    return fx > 0 ? 'RIGHT' : 'LEFT';
+  }
+
+  /** UP = the way the hero faces, DOWN = the opposite way. */
+  private resolveDirection(key: Direction): Direction {
+    const facing = this.facingDirection();
+    if (key === 'UP') {
+      return facing;
+    }
+    switch (facing) {
+      case 'UP':
+        return 'DOWN';
+      case 'DOWN':
+        return 'UP';
+      case 'LEFT':
+        return 'RIGHT';
+      default:
+        return 'LEFT';
+    }
+  }
+
+  /** At the start of a game the view faces the first open corridor next to the entrance. */
+  private openFacingYaw(): number {
+    const x = this.gameState.hero.x;
+    const y = this.gameState.hero.y;
+    const order: readonly { d: Direction; dx: number; dy: number }[] = [
+      { d: 'DOWN', dx: 0, dy: 1 },
+      { d: 'RIGHT', dx: 1, dy: 0 },
+      { d: 'UP', dx: 0, dy: -1 },
+      { d: 'LEFT', dx: -1, dy: 0 },
+    ];
+    const open = order.filter((o) => {
+      const cell = this.gameState.cells[y + o.dy]?.[x + o.dx];
+      return !!cell && cell !== 'WALL';
+    });
+    // Prefer a plain corridor over a well or a loophole, so the first view is a safe one.
+    const plain = open.find((o) => {
+      const cell = this.gameState.cells[y + o.dy][x + o.dx];
+      return cell !== 'WELL' && cell !== 'LOOPHOLE';
+    });
+    const chosen = plain ?? open[0];
+    if (chosen) {
+      return this.yawFor(chosen.d);
+    }
+    return 0;
+  }
+
+  private yawFor(direction: Direction): number {
+    switch (direction) {
+      case 'UP':
+        return Math.PI;
+      case 'DOWN':
+        return 0;
+      case 'LEFT':
+        return -Math.PI / 2;
+      default:
+        return Math.PI / 2;
+    }
+  }
+
+  /**
+   * True when the current step is nearly over, for the hero and for every guardian. The next
+   * step may then be requested while the last one is still gliding, so a held key walks on
+   * without stopping at every cell, and no guardian is left more than one cell behind.
+   */
+  private canAcceptStep(): boolean {
+    const heroLeft = Math.hypot(this.targetFocus.x - this.heroX.value, this.targetFocus.z - this.heroZ.value);
+    if (heroLeft > CHAIN_DISTANCE) {
+      return false;
+    }
+    return this.enemyTargets.every((target, idx) => {
+      const x = this.enemyX[idx];
+      const z = this.enemyZ[idx];
+      return !x || !z || Math.hypot(target.x - x.value, target.z - z.value) <= CHAIN_DISTANCE;
+    });
   }
 
   setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
-    this.rig?.setMode(mode);
-    this.afterModeChange();
-  }
-
-  cycleCloseUpTarget(): void {
-    this.cameraMode = 'closeup';
-    this.rig?.nextCloseUp();
-    this.afterModeChange();
-  }
-
-  get closeUpLabel(): string {
-    if (this.rig?.closeUp === 'enemy') return 'Inspect: Anubis';
-    if (this.rig?.closeUp === 'gem') return 'Inspect: Gem';
-    return 'Inspect: Hero';
-  }
-
-  private afterModeChange(): void {
-    if (this.heroMover) {
-      this.heroMover.mesh.visible = this.rig?.heroVisible ?? true;
+    if (this.heroMesh) {
+      this.heroMesh.visible = mode !== '1st';
     }
-    const mode = this.cameraMode;
+    if (this.orbitControls) {
+      this.orbitControls.enabled = mode === 'closeup' || mode === '3rd' || mode === 'iso';
+    }
+    if (mode === 'closeup') {
+      this.focusCloseUpTarget();
+    } else if (mode === '3rd') {
+      this.camera.position.set(
+        this.currentFocus.x - Math.sin(this.displayYaw) * 6.0,
+        5.2,
+        this.currentFocus.z - Math.cos(this.displayYaw) * 6.0,
+      );
+      this.orbitControls?.target.set(this.currentFocus.x, 0.9, this.currentFocus.z);
+      this.orbitControls?.update();
+    } else if (mode === 'iso') {
+      const cx = (this.gameState.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
+      const cz = (this.gameState.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
+      const halfTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+      const halfH = (this.gameState.height * KOM_CELL_SIZE) / 2;
+      const halfW = (this.gameState.width * KOM_CELL_SIZE) / 2;
+      // Distance at which the whole maze fits on screen, looking almost straight down.
+      const dist = Math.max(halfH / halfTan, halfW / (halfTan * this.camera.aspect)) * 1.2;
+      this.camera.position.set(cx, dist, cz + dist * 0.22);
+      this.orbitControls?.target.set(cx, 0, cz);
+      this.orbitControls?.update();
+    }
+    this.lastCameraFocus.copy(this.currentFocus);
+    this.lastCameraYaw = this.displayYaw;
     if (mode === 'iso') {
       this.fog.density = 0.005;
       this.hemiLight.intensity = 0.55;
@@ -211,9 +358,32 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
-  // Ends the move after the current change detection, so a queued move can start safely.
-  private finishLater(): void {
-    Promise.resolve().then(() => this.input.finish());
+  cycleCloseUpTarget(): void {
+    const order: readonly ('hero' | 'enemy' | 'gem')[] = ['hero', 'enemy', 'gem'];
+    const nextIdx = (order.indexOf(this.closeUpTarget) + 1) % order.length;
+    this.closeUpTarget = order[nextIdx];
+    this.setCameraMode('closeup');
+  }
+
+  get closeUpLabel(): string {
+    if (this.closeUpTarget === 'enemy') return 'Inspect: Anubis';
+    if (this.closeUpTarget === 'gem') return 'Inspect: Gem';
+    return 'Inspect: Hero';
+  }
+
+  private focusCloseUpTarget(): void {
+    let tx = this.currentFocus.x;
+    let tz = this.currentFocus.z;
+    if (this.closeUpTarget === 'enemy' && this.gameState.enemies.length > 0) {
+      tx = this.gameState.enemies[0].x * KOM_CELL_SIZE;
+      tz = this.gameState.enemies[0].y * KOM_CELL_SIZE;
+    } else if (this.closeUpTarget === 'gem' && this.gameState.gems.length > 0) {
+      tx = this.gameState.gems[0].x * KOM_CELL_SIZE;
+      tz = this.gameState.gems[0].y * KOM_CELL_SIZE;
+    }
+    this.camera.position.set(tx + 0.4, 1.45, tz + 2.2);
+    this.orbitControls?.target.set(tx, 0.95, tz);
+    this.orbitControls?.update();
   }
 
   private initScene(): void {
@@ -261,7 +431,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lanternLight.shadow.bias = -0.001;
     this.scene.add(this.lanternLight);
     this.scene.add(this.boardGroup);
-    this.scene.add(this.entityGroup);
+    this.scene.add(this.actorGroup);
     this.scene.add(this.gemGroup);
 
     this.orbitControls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -271,126 +441,142 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.orbitControls.maxDistance = 45;
     this.orbitControls.maxPolarAngle = Math.PI / 2 - 0.05;
 
-    this.rig = new CameraRig(this.camera, this.orbitControls, this.readTargets);
-    this.rig.smoothFollow = !this.reducedMotion;
-
     this.textures = createKomElShoqafaTextures();
     window.addEventListener('resize', this.handleResize);
-    window.addEventListener('keydown', this.handleKey);
   }
 
-  // Takes what the server sent and puts the models on it. The server is always right.
-  private applyState(): void {
-    const next = this.gameState;
-    const prev = this.previous;
-    const sameGame = prev !== null && prev.gameId === next.gameId;
-    if (!sameGame) {
-      this.input.reset();
-    }
-    this.input.setEnded(next.status !== 'IN_PROGRESS');
-    this.syncBoard(next);
-
-    const walked = sameGame && prev !== null && next.turn === prev.turn + 1;
-    if (!sameGame || !this.heroMover) {
-      this.rebuildEntities(next);
-    } else {
-      this.moveHero(prev, next, walked);
-      this.moveEnemies(prev, next, walked);
-    }
-    this.syncGems(next);
-    this.previous = next;
-
-    if (!this.heroMover?.moving) {
-      this.finishLater();
-    }
-  }
-
-  private syncBoard(state: GameState): void {
-    if (!this.textures || this.boardKey === state.gameId) {
+  private syncBoard(): void {
+    if (!this.gameState || !this.textures) {
       return;
     }
-    this.disposeObjectTree(this.boardGroup);
-    buildKomElShoqafaScene(this.boardGroup, state.cells, state.width, state.height, this.textures);
-    this.boardKey = state.gameId;
+    const gridKey = this.gameState.cells.map((row) => row.join(',')).join('|');
+    if (this.lastGridKey !== gridKey) {
+      this.disposeObjectTree(this.boardGroup);
+      buildKomElShoqafaScene(
+        this.boardGroup,
+        this.gameState.cells,
+        this.gameState.width,
+        this.gameState.height,
+        this.textures,
+      );
+      this.lastGridKey = gridKey;
+    }
 
-    const cx = (state.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
-    const cz = (state.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
-    this.rigTargets.center.set(cx, 0, cz);
-    this.rigTargets.span = Math.max(state.width, state.height) * KOM_CELL_SIZE;
+    const hx = this.gameState.hero.x * KOM_CELL_SIZE;
+    const hz = this.gameState.hero.y * KOM_CELL_SIZE;
+    if (Math.hypot(hx - this.targetFocus.x, hz - this.targetFocus.z) > SNAP_DISTANCE) {
+      this.heroSnapPending = true;
+    }
+    // After a lost life the hero is back on the entrance: put her there at once, facing the corridor.
+    const lives = this.gameState.hero.lives;
+    const onEntrance = this.gameState.cells[this.gameState.hero.y]?.[this.gameState.hero.x] === 'ENTRANCE';
+    if (lives < this.lastLives && onEntrance && this.gameState.turn > 0) {
+      this.heroSnapPending = true;
+      this.heroYaw = this.openFacingYaw();
+      this.displayYaw = this.heroYaw;
+      this.heroTurn.snap(this.heroYaw);
+    }
+    this.lastLives = lives;
+    this.targetFocus.set(hx, 0, hz);
+    const cx = (this.gameState.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
+    const cz = (this.gameState.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
     this.overviewDirLight.target.position.set(cx, 0, cz);
     this.overviewDirLight.position.set(cx + 12, 42, cz + 18);
+    if (this.currentFocus.lengthSq() === 0) {
+      this.currentFocus.copy(this.targetFocus);
+      this.heroX.snap(hx);
+      this.heroZ.snap(hz);
+      this.lastCameraFocus.copy(this.currentFocus);
+      this.camera.position.set(hx, 5.2, hz + 6.0);
+      this.orbitControls?.target.set(hx, 0.9, hz);
+      this.orbitControls?.update();
+    }
+
+    if (this.gameState.turn === 0) {
+      this.heroYaw = this.openFacingYaw();
+      this.displayYaw = this.heroYaw;
+      this.heroTurn.snap(this.heroYaw);
+    }
+
+    this.syncEntities();
   }
 
-  private rebuildEntities(state: GameState): void {
-    this.disposeObjectTree(this.entityGroup);
-    this.mixers.length = 0;
-    const addMixer = (mixer: THREE.AnimationMixer): void => {
-      this.mixers.push(mixer);
+  private syncEntities(): void {
+    const needsActors =
+      this.actorsGameId !== this.gameState.gameId ||
+      !this.heroMesh ||
+      this.enemyMeshes.length !== this.gameState.enemies.length;
+    if (needsActors) {
+      this.buildActors();
+    }
+    // Enemies are NOT recreated on every turn: they keep their mesh and glide to the new cell.
+    this.gameState.enemies.forEach((enemy, idx) => {
+      const nx = enemy.x * KOM_CELL_SIZE;
+      const nz = enemy.y * KOM_CELL_SIZE;
+      if (Math.hypot(nx - this.enemyTargets[idx].x, nz - this.enemyTargets[idx].z) > SNAP_DISTANCE) {
+        this.enemySnapPending[idx] = true;
+      }
+      this.enemyTargets[idx].set(nx, 0, nz);
+    });
+    this.syncGems();
+  }
+
+  private buildActors(): void {
+    this.disposeObjectTree(this.actorGroup);
+    this.enemyMeshes.length = 0;
+    this.enemyTargets.length = 0;
+    this.enemyX.length = 0;
+    this.enemyZ.length = 0;
+    this.enemyTurn.length = 0;
+    this.enemyHeading.length = 0;
+    this.enemyPhase.length = 0;
+    this.enemySnapPending.length = 0;
+    this.actorMixers.length = 0;
+    this.heroX.snap(this.currentFocus.x);
+    this.heroZ.snap(this.currentFocus.z);
+    this.heroTurn.snap(this.displayYaw);
+    const registerMixer = (mixer: THREE.AnimationMixer): void => {
+      this.actorMixers.push(mixer);
     };
 
-    const hero = createHeroModel(addMixer);
-    hero.visible = this.rig?.heroVisible ?? true;
-    this.entityGroup.add(hero);
-    this.heroMover = new Mover(hero);
-    this.heroMover.place(state.hero.x * KOM_CELL_SIZE, state.hero.y * KOM_CELL_SIZE, 0);
+    this.heroMesh = createHeroModel(registerMixer);
+    this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+    this.heroMesh.rotation.y = this.displayYaw;
+    this.heroMesh.visible = this.cameraMode !== '1st';
+    this.actorGroup.add(this.heroMesh);
 
-    this.enemyMovers = [];
-    for (const enemy of state.enemies) {
-      const mesh = createGuardianModel(addMixer);
-      this.entityGroup.add(mesh);
-      const mover = new Mover(mesh);
-      mover.place(enemy.x * KOM_CELL_SIZE, enemy.y * KOM_CELL_SIZE);
-      this.enemyMovers.push(mover);
+    let idx0 = 0;
+    for (const enemy of this.gameState.enemies) {
+      const mesh = createGuardianModel(registerMixer);
+      mesh.position.set(enemy.x * KOM_CELL_SIZE, 0, enemy.y * KOM_CELL_SIZE);
+      this.actorGroup.add(mesh);
+      this.enemyMeshes.push(mesh);
+      idx0++;
+      this.enemyTargets.push(new THREE.Vector3(enemy.x * KOM_CELL_SIZE, 0, enemy.y * KOM_CELL_SIZE));
+      this.enemyX.push(new DampedValue(enemy.x * KOM_CELL_SIZE));
+      this.enemyZ.push(new DampedValue(enemy.y * KOM_CELL_SIZE));
+      this.enemyTurn.push(new DampedAngle(0));
+      this.enemyHeading.push(0);
+      this.enemySnapPending.push(false);
+      this.enemyPhase.push(idx0 * 1.3);
     }
-    this.gemKey = '';
-    this.rig?.setMode(this.cameraMode);
+    this.actorsGameId = this.gameState.gameId;
   }
 
-  private moveHero(prev: GameState, next: GameState, walked: boolean): void {
-    const mover = this.heroMover;
-    if (!mover) {
+  private syncGems(): void {
+    const key = this.gameState.gems.map((g) => `${g.x},${g.y}`).join('|');
+    if (key === this.gemsKey) {
       return;
     }
-    const x = next.hero.x * KOM_CELL_SIZE;
-    const z = next.hero.y * KOM_CELL_SIZE;
-    const jumped = next.events.some(
-      (e) => e.type === 'TeleportedThroughLoophole' || e.type === 'LifeLost',
-    );
-    if (walked && !jumped && distance(prev.hero, next.hero) === 1) {
-      const yaw = Math.atan2(next.hero.x - prev.hero.x, next.hero.y - prev.hero.y);
-      mover.start(x, z, this.reducedMotion ? 0 : STEP_MS, yaw);
-    } else {
-      mover.place(x, z);
-    }
-  }
-
-  private moveEnemies(prev: GameState, next: GameState, walked: boolean): void {
-    if (next.enemies.length !== this.enemyMovers.length) {
-      this.rebuildEntities(next);
-      return;
-    }
-    next.enemies.forEach((enemy, i) => {
-      const x = enemy.x * KOM_CELL_SIZE;
-      const z = enemy.y * KOM_CELL_SIZE;
-      if (walked && i < prev.enemies.length && distance(prev.enemies[i], enemy) === 1) {
-        this.enemyMovers[i].start(x, z, this.reducedMotion ? 0 : STEP_MS);
-      } else {
-        this.enemyMovers[i].place(x, z);
-      }
-    });
-  }
-
-  private syncGems(state: GameState): void {
-    const key = state.gems.map((g) => `${g.x},${g.y}`).join(';');
-    if (key === this.gemKey) {
-      return;
-    }
-    this.gemKey = key;
+    this.gemsKey = key;
     this.disposeObjectTree(this.gemGroup);
     this.gemMeshes.length = 0;
     this.gemMixers.length = 0;
-    for (const gem of state.gems) {
-      const mesh = createGemModel((mixer) => this.gemMixers.push(mixer));
+    const registerMixer = (mixer: THREE.AnimationMixer): void => {
+      this.gemMixers.push(mixer);
+    };
+    for (const gem of this.gameState.gems) {
+      const mesh = createGemModel(registerMixer);
       mesh.position.set(gem.x * KOM_CELL_SIZE, 0, gem.y * KOM_CELL_SIZE);
       this.gemGroup.add(mesh);
       this.gemMeshes.push(mesh);
@@ -403,21 +589,17 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const delta = Math.min(this.clock.getDelta(), 0.1);
       const elapsed = this.clock.elapsedTime;
 
-      if (this.heroMover?.update(delta * 1000)) {
-        this.input.finish();
-      }
-      for (const mover of this.enemyMovers) {
-        mover.update(delta * 1000);
-      }
+      this.updateHero(delta);
+      this.updateGuardians(delta, elapsed);
 
       if (!this.reducedMotion) {
         this.lanternLight.intensity = 1.65 + Math.sin(elapsed * 5.5) * 0.1;
-        for (const mixer of [...this.mixers, ...this.gemMixers]) {
+        for (const mixer of this.actorMixers) {
           mixer.update(delta);
         }
-        this.enemyMovers.forEach((m, idx) => {
-          m.mesh.position.y = Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
-        });
+        for (const mixer of this.gemMixers) {
+          mixer.update(delta);
+        }
         for (const gem of this.gemMeshes) {
           const amulet = gem.children[1];
           if (amulet) {
@@ -427,14 +609,134 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
       }
 
-      if (this.heroMover) {
-        const p = this.heroMover.mesh.position;
-        this.lanternLight.position.set(p.x, 1.85, p.z);
-      }
-      this.rig?.update(delta);
+      this.lanternLight.position.set(this.currentFocus.x, 1.85, this.currentFocus.z);
+      this.updateCamera();
       this.renderer?.render(this.scene, this.camera);
     };
     tick();
+  }
+
+  /** Moves and turns the explorer for one frame. Position and facing follow springs, not straight lines. */
+  private updateHero(delta: number): void {
+    if (this.reducedMotion) {
+      this.heroTurn.snap(this.heroYaw);
+    } else {
+      this.heroTurn.update(this.heroYaw, HERO_TURN_SMOOTH_TIME, delta, MAX_TURN_SPEED);
+      // Finish the last hair of a turn exactly, so the body never keeps creeping while it walks.
+      const left = shortestAngle(this.heroTurn.value, this.heroYaw);
+      if (Math.abs(left) < 0.002 && Math.abs(this.heroTurn.velocity) < 0.05) {
+        this.heroTurn.snap(this.heroTurn.value + left);
+      }
+    }
+    this.displayYaw = this.heroTurn.value;
+
+    const speed = Math.hypot(this.heroX.velocity, this.heroZ.velocity);
+    // A hero that stands still first turns to face the new direction, then walks (no sideways
+    // sliding). A hero that is already walking just keeps going and turns on the way, like a car.
+    const turnError = Math.abs(shortestAngle(this.displayYaw, this.heroYaw));
+    const waitForTurn = !this.reducedMotion && speed < 0.3 && turnError > TURN_BEFORE_WALK;
+
+    if (this.reducedMotion || this.heroSnapPending) {
+      // teleport / respawn / restart: no sliding through walls
+      this.heroSnapPending = false;
+      this.heroX.snap(this.targetFocus.x);
+      this.heroZ.snap(this.targetFocus.z);
+    } else if (!waitForTurn) {
+      this.heroX.update(this.targetFocus.x, HERO_SMOOTH_TIME, delta, MAX_WALK_SPEED);
+      this.heroZ.update(this.targetFocus.z, HERO_SMOOTH_TIME, delta, MAX_WALK_SPEED);
+    }
+    this.currentFocus.set(this.heroX.value, 0, this.heroZ.value);
+
+    // Walking rhythm: one stride per cell, strength follows the real speed (zero when standing).
+    const moving = this.reducedMotion ? 0 : Math.hypot(this.heroX.velocity, this.heroZ.velocity);
+    const amount = Math.min(1, moving / MAX_WALK_SPEED);
+    this.walkPhase += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
+    this.bobOffset = Math.sin(this.walkPhase * 2) * HEAD_BOB * amount;
+    if (this.heroMesh) {
+      this.heroMesh.position.set(this.currentFocus.x, Math.abs(Math.sin(this.walkPhase * 2)) * 0.06 * amount, this.currentFocus.z);
+      this.heroMesh.rotation.y = this.displayYaw;
+      this.heroMesh.rotation.z = Math.sin(this.walkPhase) * 0.05 * amount;
+    }
+  }
+
+  /**
+   * Moves the guardians for one frame. The server decides every cell (Easy, Medium or Hard
+   * strategy); here each guardian only glides to the cell it was given and faces the way it
+   * walks. A guardian that stands still keeps its last heading.
+   */
+  private updateGuardians(delta: number, elapsed: number): void {
+    this.enemyMeshes.forEach((mesh, idx) => {
+      const target = this.enemyTargets[idx];
+      const x = this.enemyX[idx];
+      const z = this.enemyZ[idx];
+      const turn = this.enemyTurn[idx];
+      if (!target || !x || !z || !turn) {
+        return;
+      }
+      const dx = target.x - x.value;
+      const dz = target.z - z.value;
+      const distance = Math.hypot(dx, dz);
+      if (this.reducedMotion || this.enemySnapPending[idx]) {
+        this.enemySnapPending[idx] = false;
+        x.snap(target.x);
+        z.snap(target.z);
+      } else {
+        x.update(target.x, GUARDIAN_SMOOTH_TIME, delta, MAX_WALK_SPEED);
+        z.update(target.z, GUARDIAN_SMOOTH_TIME, delta, MAX_WALK_SPEED);
+        if (distance > HEADING_MIN_DISTANCE) {
+          this.enemyHeading[idx] = Math.atan2(dx, dz);
+        }
+      }
+      if (this.reducedMotion) {
+        turn.snap(this.enemyHeading[idx]);
+      } else {
+        turn.update(this.enemyHeading[idx], GUARDIAN_TURN_SMOOTH_TIME, delta, MAX_TURN_SPEED);
+      }
+
+      const moving = this.reducedMotion ? 0 : Math.hypot(x.velocity, z.velocity);
+      const amount = Math.min(1, moving / MAX_WALK_SPEED);
+      this.enemyPhase[idx] += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
+      const phase = this.enemyPhase[idx];
+      const idleFloat = this.reducedMotion ? 0 : Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
+      mesh.position.set(x.value, idleFloat + Math.abs(Math.sin(phase * 2)) * 0.06 * amount, z.value);
+      mesh.rotation.y = turn.value;
+      mesh.rotation.z = Math.sin(phase) * 0.05 * amount;
+    });
+  }
+
+  private updateCamera(): void {
+    if (this.cameraMode === '1st') {
+      this.camera.position.set(this.currentFocus.x, 1.65 + this.bobOffset, this.currentFocus.z);
+      this.camera.lookAt(
+        this.currentFocus.x + Math.sin(this.displayYaw) * 4,
+        1.45,
+        this.currentFocus.z + Math.cos(this.displayYaw) * 4,
+      );
+      this.lastCameraFocus.copy(this.currentFocus);
+      this.lastCameraYaw = this.displayYaw;
+      return;
+    }
+
+    // The orbit camera must travel with the hero, otherwise the hero walks out of view.
+    if (this.cameraMode === '3rd' || (this.cameraMode === 'closeup' && this.closeUpTarget === 'hero')) {
+      this.focusDelta.copy(this.currentFocus).sub(this.lastCameraFocus);
+      this.camera.position.add(this.focusDelta);
+      this.orbitControls?.target.add(this.focusDelta);
+
+      // When the hero turns, the camera swings round with it so it stays behind the hero.
+      const dyaw = this.displayYaw - this.lastCameraYaw;
+      if (dyaw !== 0) {
+        const ox = this.camera.position.x - this.currentFocus.x;
+        const oz = this.camera.position.z - this.currentFocus.z;
+        const c = Math.cos(dyaw);
+        const sn = Math.sin(dyaw);
+        this.camera.position.x = this.currentFocus.x + ox * c + oz * sn;
+        this.camera.position.z = this.currentFocus.z - ox * sn + oz * c;
+      }
+    }
+    this.lastCameraFocus.copy(this.currentFocus);
+    this.lastCameraYaw = this.displayYaw;
+    this.orbitControls?.update();
   }
 
   private disposeObjectTree(root: THREE.Object3D): void {
@@ -452,8 +754,4 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
     }
   }
-}
-
-function distance(a: Position, b: Position): number {
-  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }

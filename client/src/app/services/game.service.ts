@@ -73,8 +73,10 @@ export class GameService {
 
   private handleError(error: unknown): Observable<never> {
     let friendly = 'Unable to reach the Labyrinth server. Please verify it is running.';
+    let code: string | undefined;
     if (error instanceof HttpErrorResponse) {
       const apiErr = error.error as Partial<ApiError> | null;
+      code = typeof apiErr?.error === 'string' ? apiErr.error : undefined;
       if (apiErr && typeof apiErr.message === 'string' && apiErr.message.trim().length > 0) {
         friendly = apiErr.message;
       } else if (error.status === 0) {
@@ -83,6 +85,7 @@ export class GameService {
         friendly = `Server error (${error.status}): ${error.statusText || 'Request failed'}`;
       }
     }
-    return throwError(() => new Error(friendly));
+    // The server's error code (for example ILLEGAL_MOVE) travels with the message.
+    return throwError(() => Object.assign(new Error(friendly), { code }));
   }
 }

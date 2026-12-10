@@ -37,6 +37,9 @@ export class HudComponent implements OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((hud) => {
         this.hud = hud;
+        if (hud.turn === 0) {
+          this.lastEvent = null; // fresh game or restart: forget the previous game's last event
+        }
       });
 
     this.eventService.events$
