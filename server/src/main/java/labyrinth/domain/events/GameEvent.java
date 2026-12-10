@@ -30,7 +30,12 @@ public sealed interface GameEvent {
     }
 
     /** Why a life was lost. */
-    enum LifeLossCause { WELL, ENEMY }
+    enum LifeLossCause {
+        /** The hero stepped into a well. */
+        WELL,
+        /** An enemy reached the hero. */
+        ENEMY
+    }
 
     /**
      * The hero ended the turn on a cell.
