@@ -25,6 +25,17 @@ Requirements: Java 17+, Maven 3.9+, Node 20+. The Angular dev server forwards `/
 - Fog-of-war: not implemented as a game rule. The server always sends the full grid and the client shows it all. The 3D client uses atmospheric distance fog purely as a visual effect; it hides nothing from the player in game terms.
 - Score: shown on the end screen once the game is WON or LOST, computed only on the server (`score` in the GameState, `null` while in progress). Elapsed time stops at the turn that ended the game.
 
+## Controls
+
+- Move: arrow keys or W A S D, or the on-screen arrows. One key press is one step. While a step is running (server answer and walk animation) one more press waits in line, the others are ignored. Holding a key does not repeat.
+- Moves into a wall are refused by the server, nothing is animated. After WON or LOST no key works.
+- Camera buttons: 1st-Person (eye height, looks the way the explorer faces), 3rd-Person (follows the explorer), Close-Up (click again to switch between explorer, guardian and gem), 3D Top-Down.
+- Mouse: drag to turn the camera around its target, wheel to zoom. The mouse never moves the explorer. In first person the mouse is off.
+
+## Levels
+
+The start screen shows the levels the server sends with `GET /api/levels`. A new level is one strategy class and one `register(...)` line in `config/RegistryConfig`, nothing else changes.
+
 ## API
 
 See [docs/api.md](docs/api.md). Mazes: `catacombs` (text) and `hall` (JSON). Errors are structured JSON with no stack trace.
