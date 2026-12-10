@@ -20,7 +20,7 @@
     <properties>
         <java.version>17</java.version>
         <jacoco.version>0.8.12</jacoco.version>
-        <jacoco.line.minimum>0.80</jacoco.line.minimum>
+        <jacoco.line.minimum>0.80</jacoco.line.minimum>        <byte-buddy.version>1.17.7</byte-buddy.version>
     </properties>
 
     <dependencies>
