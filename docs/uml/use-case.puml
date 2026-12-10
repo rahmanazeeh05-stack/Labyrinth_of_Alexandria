@@ -1,0 +1,58 @@
+@startuml
+title Use cases of the Labyrinth of Alexandria
+left to right direction
+skinparam packageStyle rectangle
+
+actor Player
+
+rectangle "Labyrinth of Alexandria" {
+  usecase "Start Game" as UC_Start
+  usecase "Choose Maze and Level" as UC_Choose
+  usecase "Move Hero" as UC_Move
+  usecase "View HUD" as UC_Hud
+  usecase "Restart Game" as UC_Restart
+  usecase "Delete Game" as UC_Delete
+
+  usecase "Validate Move" as UC_Validate
+  usecase "Apply Cell Effects" as UC_Effects
+  usecase "Move Enemies" as UC_Enemies
+  usecase "Update HUD from Events" as UC_Events
+
+  usecase "Collect Gem" as UC_Gem
+  usecase "Lose Life" as UC_Life
+  usecase "Teleport Through Loophole" as UC_Loop
+  usecase "Win Game" as UC_Win
+  usecase "Lose Game" as UC_Lose
+}
+
+Player --> UC_Start
+Player --> UC_Move
+Player --> UC_Hud
+Player --> UC_Restart
+Player --> UC_Delete
+
+UC_Start .> UC_Choose : <<include>>
+
+UC_Move .> UC_Validate : <<include>>
+UC_Move .> UC_Effects : <<include>>
+UC_Move .> UC_Enemies : <<include>>
+UC_Move .> UC_Events : <<include>>
+
+UC_Gem .> UC_Move : <<extend>>
+UC_Life .> UC_Move : <<extend>>
+UC_Loop .> UC_Move : <<extend>>
+UC_Win .> UC_Move : <<extend>>
+UC_Lose .> UC_Life : <<extend>>
+
+UC_Hud .> UC_Events : <<include>>
+
+note right of UC_Life
+  Extension points: stepping into a well,
+  an enemy meeting the hero, or the hero
+  walking into an enemy.
+end note
+note bottom of UC_Validate
+  Wall or off-grid: move rejected,
+  no turn consumed (alternative flow A1).
+end note
+@enduml
