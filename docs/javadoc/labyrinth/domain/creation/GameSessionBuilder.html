@@ -81,6 +81,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#clock(java.time.Clock)" tabindex="0">clock(Clock)</a></li>
 <li><a href="#enemyMover(labyrinth.domain.engine.EnemyMover)" tabindex="0">enemyMover(EnemyMover)</a></li>
 <li><a href="#eventPublisher(labyrinth.domain.events.GameEventPublisher)" tabindex="0">eventPublisher(GameEventPublisher)</a></li>
+<li><a href="#inhabitants(labyrinth.domain.model.InhabitantFactory)" tabindex="0">inhabitants(InhabitantFactory)</a></li>
 <li><a href="#build()" tabindex="0">build()</a></li>
 </ol>
 </li>
@@ -196,23 +197,28 @@ on random floor cells and creates the engine.</div>
 <div class="block">Sets the chance of a gem appearing each turn.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#level(java.lang.String)" class="member-name-link">level</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;level)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#inhabitants(labyrinth.domain.model.InhabitantFactory)" class="member-name-link">inhabitants</a><wbr>(<a href="../model/InhabitantFactory.html" title="interface in labyrinth.domain.model">InhabitantFactory</a>&nbsp;factory)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Sets the factory that makes the hero, the enemies and the gems (Abstract Factory).</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#level(java.lang.String)" class="member-name-link">level</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;level)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Sets the level id.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#maxGems(int)" class="member-name-link">maxGems</a><wbr>(int&nbsp;maxGems)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#maxGems(int)" class="member-name-link">maxGems</a><wbr>(int&nbsp;maxGems)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Sets the most gems that can lie on the board at the same time.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#maze(labyrinth.domain.model.Maze)" class="member-name-link">maze</a><wbr>(<a href="../model/Maze.html" title="class in labyrinth.domain.model">Maze</a>&nbsp;maze)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#maze(labyrinth.domain.model.Maze)" class="member-name-link">maze</a><wbr>(<a href="../model/Maze.html" title="class in labyrinth.domain.model">Maze</a>&nbsp;maze)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Sets the maze to play in.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#seed(long)" class="member-name-link">seed</a><wbr>(long&nbsp;seed)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#seed(long)" class="member-name-link">seed</a><wbr>(long&nbsp;seed)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Sets the seed.</div>
 </div>
 </div>
@@ -477,6 +483,24 @@ so the listeners stay subscribed.</div>
 <dd>this builder, so calls can be chained</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if eventPublisher is null</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="inhabitants(labyrinth.domain.model.InhabitantFactory)">
+<h3>inhabitants</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="GameSessionBuilder.html" title="class in labyrinth.domain.creation">GameSessionBuilder</a></span>&nbsp;<span class="element-name">inhabitants</span><wbr><span class="parameters">(<a href="../model/InhabitantFactory.html" title="interface in labyrinth.domain.model">InhabitantFactory</a>&nbsp;factory)</span></div>
+<div class="block">Sets the factory that makes the hero, the enemies and the gems (Abstract Factory). If you
+never call it, StandardInhabitantFactory is used.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>factory</code> - the factory</dd>
+<dt>Returns:</dt>
+<dd>this builder</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if factory is null</dd>
 </dl>
 </div>
 </section>

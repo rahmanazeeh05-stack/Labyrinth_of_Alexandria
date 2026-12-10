@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>HudProjector.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.facade</a> &gt; <span class="el_source">HudProjector.java</span></div><h1>HudProjector.java</h1><pre class="source lang-java linenums">package labyrinth.facade;
+
+import labyrinth.api.dto.HudDto;
+import labyrinth.domain.events.GameEvent;
+import labyrinth.domain.events.GameEventListener;
+import labyrinth.domain.model.CellType;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.Position;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Observer that builds the HUD. It never looks at the game: lives, position, turn and gems
+ * come only from the events it receives. The maze is read once, in the constructor, to know
+ * where the exits are for the compass.
+ */
+public final class HudProjector implements GameEventListener {
+
+    private final String level;
+    private final List&lt;Position&gt; exits;
+    private int lives;
+    private int x;
+    private int y;
+    private int turn;
+    private int gems;
+
+    /**
+     * Creates the projector with the values of a game that has just started.
+     *
+     * @param maze the maze, only used to find the exits
+     * @param level the level id shown in the HUD
+     * @param start the cell the hero starts on
+     * @param lives the lives the hero starts with
+     * @throws NullPointerException if maze, level or start is null
+     */
+<span class="fc" id="L37">    public HudProjector(Maze maze, String level, Position start, int lives) {</span>
+<span class="fc" id="L38">        this.level = Objects.requireNonNull(level);</span>
+<span class="fc" id="L39">        this.exits = maze.positionsOf(CellType.EXIT);</span>
+<span class="fc" id="L40">        this.x = start.x();</span>
+<span class="fc" id="L41">        this.y = start.y();</span>
+<span class="fc" id="L42">        this.lives = lives;</span>
+<span class="fc" id="L43">    }</span>
+
+    /**
+     * Updates the HUD values from one event. The turn is taken from every event.
+     *
+     * @param event the event of the engine
+     * @throws NullPointerException if event is null
+     */
+    @Override
+    public void onEvent(GameEvent event) {
+<span class="fc" id="L53">        turn = event.turn();</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (event instanceof GameEvent.HeroMoved moved) {</span>
+<span class="fc" id="L55">            x = moved.position().x();</span>
+<span class="fc" id="L56">            y = moved.position().y();</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        } else if (event instanceof GameEvent.LifeLost lost) {</span>
+<span class="fc" id="L58">            lives = lost.livesLeft();</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        } else if (event instanceof GameEvent.GemCollected gem) {</span>
+<span class="fc" id="L60">            gems = gem.gemsCollected();</span>
+<span class="fc" id="L61">            lives = gem.livesLeft();</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        } else if (event instanceof GameEvent.TeleportedThroughLoophole tele) {</span>
+<span class="fc" id="L63">            x = tele.destination().x();</span>
+<span class="fc" id="L64">            y = tele.destination().y();</span>
+        }
+<span class="fc" id="L66">    }</span>
+
+    /**
+     * Gives the HUD as it is after the last event.
+     *
+     * @return lives, position, turn, gems, level and the bearing to the nearest exit
+     */
+    public HudDto hud() {
+<span class="fc" id="L74">        return new HudDto(lives, x, y, turn, gems, level, bearingToNearestExit());</span>
+    }
+
+    // straight line to the closest exit, walls are ignored
+    private double bearingToNearestExit() {
+<span class="fc" id="L79">        Position nearest = null;</span>
+<span class="fc" id="L80">        long best = Long.MAX_VALUE;</span>
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        for (Position exit : exits) {</span>
+<span class="fc" id="L82">            long dx = exit.x() - x;</span>
+<span class="fc" id="L83">            long dy = exit.y() - y;</span>
+<span class="fc" id="L84">            long squared = dx * dx + dy * dy;</span>
+<span class="pc bpc" id="L85" title="1 of 2 branches missed.">            if (squared &lt; best) {</span>
+<span class="fc" id="L86">                best = squared;</span>
+<span class="fc" id="L87">                nearest = exit;</span>
+            }
+<span class="fc" id="L89">        }</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">        return nearest == null ? 0.0 : Bearing.degrees(x, y, nearest.x(), nearest.y());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

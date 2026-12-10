@@ -60,7 +60,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
-<li><a href="#%3Cinit%3E(int,int)" tabindex="0">GemCollected(int, int)</a></li>
+<li><a href="#%3Cinit%3E(int,int,int)" tabindex="0">GemCollected(int, int, int)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
@@ -70,6 +70,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#equals(java.lang.Object)" tabindex="0">equals(Object)</a></li>
 <li><a href="#turn()" tabindex="0">turn()</a></li>
 <li><a href="#gemsCollected()" tabindex="0">gemsCollected()</a></li>
+<li><a href="#livesLeft()" tabindex="0">livesLeft()</a></li>
 </ol>
 </li>
 </ol>
@@ -89,6 +90,7 @@ loadScripts(document, 'script');</script>
 <dt>Record Components:</dt>
 <dd><code><span id="param-turn">turn</span></code> - the turn number</dd>
 <dd><code><span id="param-gemsCollected">gemsCollected</span></code> - how many gems she has collected so far, this one included</dd>
+<dd><code><span id="param-livesLeft">livesLeft</span></code> - how many lives she has at the end of the turn</dd>
 </dl>
 <dl class="notes">
 <dt>All Implemented Interfaces:</dt>
@@ -100,7 +102,7 @@ loadScripts(document, 'script');</script>
 </dl>
 <hr>
 <div class="horizontal-scroll">
-<div class="type-signature"><span class="modifiers">public static record </span><span class="element-name type-name-label">GameEvent.GemCollected</span>(int&nbsp;turn, int&nbsp;gemsCollected)
+<div class="type-signature"><span class="modifiers">public static record </span><span class="element-name type-name-label">GameEvent.GemCollected</span>(int&nbsp;turn, int&nbsp;gemsCollected, int&nbsp;livesLeft)
 <span class="extends-implements">extends <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/Record.html" title="class or interface in java.lang" class="external-link">Record</a>
 implements <a href="GameEvent.html" title="interface in labyrinth.domain.events">GameEvent</a></span></div>
 <div class="block">The hero picked up a gem.</div>
@@ -125,8 +127,9 @@ implements <a href="GameEvent.html" title="interface in labyrinth.domain.events"
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Constructor</div>
 <div class="table-header col-last">Description</div>
-<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(int,int)" class="member-name-link">GemCollected</a><wbr>(int&nbsp;turn,
- int&nbsp;gemsCollected)</code></div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(int,int,int)" class="member-name-link">GemCollected</a><wbr>(int&nbsp;turn,
+ int&nbsp;gemsCollected,
+ int&nbsp;livesLeft)</code></div>
 <div class="col-last even-row-color">
 <div class="block">Creates an instance of a <code>GemCollected</code> record class.</div>
 </div>
@@ -159,14 +162,19 @@ implements <a href="GameEvent.html" title="interface in labyrinth.domain.events"
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns a hash code value for this object.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toString()" class="member-name-link">toString</a>()</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#livesLeft()" class="member-name-link">livesLeft</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the value of the <a href="#param-livesLeft"><code>livesLeft</code></a> record component.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final <a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#toString()" class="member-name-link">toString</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns a string representation of this record class.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#turn()" class="member-name-link">turn</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#turn()" class="member-name-link">turn</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the value of the <a href="#param-turn"><code>turn</code></a> record component.</div>
 </div>
 </div>
@@ -190,16 +198,18 @@ implements <a href="GameEvent.html" title="interface in labyrinth.domain.events"
 <h2>Constructor Details</h2>
 <ul class="member-list">
 <li>
-<section class="detail" id="&lt;init&gt;(int,int)">
+<section class="detail" id="&lt;init&gt;(int,int,int)">
 <h3>GemCollected</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">GemCollected</span><wbr><span class="parameters">(int&nbsp;turn,
- int&nbsp;gemsCollected)</span></div>
+ int&nbsp;gemsCollected,
+ int&nbsp;livesLeft)</span></div>
 <div class="block">Creates an instance of a <code>GemCollected</code> record class.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>turn</code> - the value for the <a href="#param-turn"><code>turn</code></a> record component</dd>
 <dd><code>gemsCollected</code> - the value for the <a href="#param-gemsCollected"><code>gemsCollected</code></a> record component</dd>
+<dd><code>livesLeft</code> - the value for the <a href="#param-livesLeft"><code>livesLeft</code></a> record component</dd>
 </dl>
 </div>
 </section>
@@ -283,6 +293,19 @@ implements <a href="GameEvent.html" title="interface in labyrinth.domain.events"
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>the value of the <a href="#param-gemsCollected"><code>gemsCollected</code></a> record component</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="livesLeft()">
+<h3>livesLeft</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">livesLeft</span>()</div>
+<div class="block">Returns the value of the <a href="#param-livesLeft"><code>livesLeft</code></a> record component.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the value of the <a href="#param-livesLeft"><code>livesLeft</code></a> record component</dd>
 </dl>
 </div>
 </section>

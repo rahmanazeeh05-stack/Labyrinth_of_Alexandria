@@ -4,6 +4,7 @@ import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.Gem;
+import labyrinth.domain.model.InhabitantFactory;
 import labyrinth.domain.model.Position;
 
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.Set;
 public final class GemSpawner {
 
     private final RandomSource random;
+    private final InhabitantFactory factory;
     private final double probability;
     private final int maxGems;
 
@@ -24,22 +26,24 @@ public final class GemSpawner {
      * Creates a spawner.
      *
      * @param random where the random numbers come from
+     * @param factory makes the gems
      * @param probability the chance of a new gem each turn, from 0 (never) to 1 (every turn)
      * @param maxGems the most gems allowed on the board at the same time, 0 means none ever
      * @throws IllegalArgumentException if probability is outside 0 to 1, or maxGems is negative
-     * @throws NullPointerException if random is null
+     * @throws NullPointerException if random or factory is null
      */
-<span class="fc" id="L32">    public GemSpawner(RandomSource random, double probability, int maxGems) {</span>
-<span class="fc bfc" id="L33" title="All 4 branches covered.">        if (probability &lt; 0 || probability &gt; 1) {</span>
-<span class="fc" id="L34">            throw new IllegalArgumentException(&quot;probability must be between 0 and 1&quot;);</span>
+<span class="fc" id="L35">    public GemSpawner(RandomSource random, InhabitantFactory factory, double probability, int maxGems) {</span>
+<span class="fc bfc" id="L36" title="All 4 branches covered.">        if (probability &lt; 0 || probability &gt; 1) {</span>
+<span class="fc" id="L37">            throw new IllegalArgumentException(&quot;probability must be between 0 and 1&quot;);</span>
         }
-<span class="fc bfc" id="L36" title="All 2 branches covered.">        if (maxGems &lt; 0) {</span>
-<span class="fc" id="L37">            throw new IllegalArgumentException(&quot;maxGems must not be negative&quot;);</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        if (maxGems &lt; 0) {</span>
+<span class="fc" id="L40">            throw new IllegalArgumentException(&quot;maxGems must not be negative&quot;);</span>
         }
-<span class="fc" id="L39">        this.random = Objects.requireNonNull(random);</span>
-<span class="fc" id="L40">        this.probability = probability;</span>
-<span class="fc" id="L41">        this.maxGems = maxGems;</span>
-<span class="fc" id="L42">    }</span>
+<span class="fc" id="L42">        this.random = Objects.requireNonNull(random);</span>
+<span class="fc" id="L43">        this.factory = Objects.requireNonNull(factory);</span>
+<span class="fc" id="L44">        this.probability = probability;</span>
+<span class="fc" id="L45">        this.maxGems = maxGems;</span>
+<span class="fc" id="L46">    }</span>
 
     /**
      * Maybe puts one gem on the board. A gem only lands on a free FLOOR cell: not on the
@@ -52,37 +56,37 @@ public final class GemSpawner {
      * @throws NullPointerException if state is null
      */
     public Optional&lt;Gem&gt; maybeSpawn(GameState state) {
-<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (state.getGems().size() &gt;= maxGems) {</span>
-<span class="fc" id="L56">            return Optional.empty();</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        if (state.getGems().size() &gt;= maxGems) {</span>
+<span class="fc" id="L60">            return Optional.empty();</span>
         }
-<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (random.nextDouble() &gt;= probability) {</span>
-<span class="fc" id="L59">            return Optional.empty();</span>
-        }
-<span class="fc" id="L61">        List&lt;Position&gt; free = freeFloorCells(state);</span>
-<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (free.isEmpty()) {</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">        if (random.nextDouble() &gt;= probability) {</span>
 <span class="fc" id="L63">            return Optional.empty();</span>
         }
-<span class="fc" id="L65">        Gem gem = new Gem(free.get(random.nextInt(free.size())));</span>
-<span class="fc" id="L66">        state.addGem(gem);</span>
-<span class="fc" id="L67">        return Optional.of(gem);</span>
+<span class="fc" id="L65">        List&lt;Position&gt; free = freeFloorCells(state);</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (free.isEmpty()) {</span>
+<span class="fc" id="L67">            return Optional.empty();</span>
+        }
+<span class="fc" id="L69">        Gem gem = factory.createGem(free.get(random.nextInt(free.size())));</span>
+<span class="fc" id="L70">        state.addGem(gem);</span>
+<span class="fc" id="L71">        return Optional.of(gem);</span>
     }
 
     private List&lt;Position&gt; freeFloorCells(GameState state) {
-<span class="fc" id="L71">        Set&lt;Position&gt; taken = new HashSet&lt;&gt;();</span>
-<span class="fc" id="L72">        taken.add(state.getHero().getPosition());</span>
-<span class="fc bfc" id="L73" title="All 2 branches covered.">        for (Enemy enemy : state.getEnemies()) {</span>
-<span class="fc" id="L74">            taken.add(enemy.getPosition());</span>
-<span class="fc" id="L75">        }</span>
-<span class="fc bfc" id="L76" title="All 2 branches covered.">        for (Gem gem : state.getGems()) {</span>
-<span class="fc" id="L77">            taken.add(gem.position());</span>
-<span class="fc" id="L78">        }</span>
-<span class="fc" id="L79">        List&lt;Position&gt; free = new ArrayList&lt;&gt;();</span>
-<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (Position p : state.getMaze().positionsOf(CellType.FLOOR)) {</span>
-<span class="fc bfc" id="L81" title="All 2 branches covered.">            if (!taken.contains(p)) {</span>
-<span class="fc" id="L82">                free.add(p);</span>
+<span class="fc" id="L75">        Set&lt;Position&gt; taken = new HashSet&lt;&gt;();</span>
+<span class="fc" id="L76">        taken.add(state.getHero().getPosition());</span>
+<span class="fc bfc" id="L77" title="All 2 branches covered.">        for (Enemy enemy : state.getEnemies()) {</span>
+<span class="fc" id="L78">            taken.add(enemy.getPosition());</span>
+<span class="fc" id="L79">        }</span>
+<span class="fc bfc" id="L80" title="All 2 branches covered.">        for (Gem gem : state.getGems()) {</span>
+<span class="fc" id="L81">            taken.add(gem.position());</span>
+<span class="fc" id="L82">        }</span>
+<span class="fc" id="L83">        List&lt;Position&gt; free = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">        for (Position p : state.getMaze().positionsOf(CellType.FLOOR)) {</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">            if (!taken.contains(p)) {</span>
+<span class="fc" id="L86">                free.add(p);</span>
             }
-<span class="fc" id="L84">        }</span>
-<span class="fc" id="L85">        return free;</span>
+<span class="fc" id="L88">        }</span>
+<span class="fc" id="L89">        return free;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
