@@ -13,12 +13,16 @@ describe('DampedValue', () => {
 
   it('starts and stops softly instead of at full speed', () => {
     const v = new DampedValue(0);
-    v.update(3, 0.15, 1 / 60);
-    const firstSpeed = Math.abs(v.velocity);
-    for (let i = 0; i < 25; i++) {
+    const speeds: number[] = [];
+    for (let i = 0; i < 40; i++) {
       v.update(3, 0.15, 1 / 60);
+      speeds.push(Math.abs(v.velocity));
     }
-    expect(firstSpeed).toBeLessThan(Math.abs(v.velocity));
+    const peak = Math.max(...speeds);
+    // Soft start: the first frame is slower than the top speed reached a little later.
+    expect(speeds[0]).toBeLessThan(peak);
+    // Soft stop: near the end it has slowed down again, well below the top speed.
+    expect(speeds[speeds.length - 1]).toBeLessThan(peak);
   });
 
   it('keeps its speed when the target moves on (chained steps)', () => {
