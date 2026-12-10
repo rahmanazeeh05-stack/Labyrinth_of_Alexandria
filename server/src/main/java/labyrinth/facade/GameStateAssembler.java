@@ -14,7 +14,6 @@ import labyrinth.domain.events.GameEvent;
 import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
-import labyrinth.domain.model.GameStatus;
 import labyrinth.domain.model.Gem;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.Position;
