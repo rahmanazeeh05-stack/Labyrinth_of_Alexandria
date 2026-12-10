@@ -95,7 +95,7 @@ export class AppComponent implements OnInit {
   }
 
   onMoveRequested(direction: Direction): void {
-    if (!this.gameState || this.isMoving) {
+    if (!this.gameState || this.isMoving || this.gameState.status !== 'IN_PROGRESS') {
       return;
     }
     if (this.isOfflinePreview) {
