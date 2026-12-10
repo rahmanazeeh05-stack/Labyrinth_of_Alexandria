@@ -47,6 +47,15 @@ describe('GameService', () => {
     httpMock.verify();
   });
 
+  it('gets the level ids from the server', () => {
+    let result: readonly string[] = [];
+    service.getLevels().subscribe((l) => (result = l));
+    const req = httpMock.expectOne('/api/levels');
+    expect(req.request.method).toBe('GET');
+    req.flush(['EASY', 'MEDIUM', 'HARD', 'NIGHTMARE']);
+    expect(result).toEqual(['EASY', 'MEDIUM', 'HARD', 'NIGHTMARE']);
+  });
+
   it('should fetch available mazes via GET /api/mazes', () => {
     const mazes: MazeSummary[] = [
       { id: 'kom-el-shoqafa', name: 'Kom El-Shoqafa', width: 14, height: 14 },

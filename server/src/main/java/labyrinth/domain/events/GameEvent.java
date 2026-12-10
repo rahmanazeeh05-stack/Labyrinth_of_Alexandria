@@ -50,8 +50,9 @@ public sealed interface GameEvent {
      *
      * @param turn the turn number
      * @param cause a well or an enemy
+     * @param livesLeft how many lives she has at the end of the turn
      */
-    record LifeLost(int turn, LifeLossCause cause) implements GameEvent {
+    record LifeLost(int turn, LifeLossCause cause, int livesLeft) implements GameEvent {
         /** Checks the cause is given. */
         public LifeLost {
             Objects.requireNonNull(cause);
@@ -76,8 +77,9 @@ public sealed interface GameEvent {
      *
      * @param turn the turn number
      * @param gemsCollected how many gems she has collected so far, this one included
+     * @param livesLeft how many lives she has at the end of the turn
      */
-    record GemCollected(int turn, int gemsCollected) implements GameEvent {
+    record GemCollected(int turn, int gemsCollected, int livesLeft) implements GameEvent {
     }
 
     /**

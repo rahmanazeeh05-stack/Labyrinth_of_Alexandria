@@ -11,7 +11,6 @@ import labyrinth.api.dto.ScoreDto;
 import labyrinth.domain.engine.GameSession;
 import labyrinth.domain.engine.Score;
 import labyrinth.domain.events.GameEvent;
-import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.Gem;
@@ -33,9 +32,10 @@ final class GameStateAssembler {
      * @param id the game id to report
      * @param session the session to read
      * @param events the events of the most recent turn
+     * @param hud the HUD built from the events, it is not computed here
      * @return the snapshot sent to the client
      */
-    static GameStateDto toDto(String id, GameSession session, List<GameEvent> events) {
+    static GameStateDto toDto(String id, GameSession session, List<GameEvent> events, HudDto hud) {
         GameState state = session.getState();
         Maze maze = state.getMaze();
         List<PositionDto> enemies = new ArrayList<>();
@@ -63,7 +63,7 @@ final class GameStateAssembler {
                 enemies,
                 gems,
                 eventDtos,
-                toHud(session),
+                hud,
                 toScore(session));
     }
 
@@ -83,26 +83,6 @@ final class GameStateAssembler {
                 score.livesRemaining(), score.elapsedSeconds());
     }
 
-    /**
-     * Builds the HUD values of a session. The bearing points at the nearest
-     * exit in a straight line and ignores walls.
-     *
-     * @param session the session to read
-     * @return lives, position, turn, gems, level and bearing
-     */
-    static HudDto toHud(GameSession session) {
-        GameState state = session.getState();
-        Position hero = state.getHero().getPosition();
-        return new HudDto(
-                state.getHero().getLives(),
-                hero.x(),
-                hero.y(),
-                state.getTurn(),
-                state.getGemsCollected(),
-                session.getLevel(),
-                bearingToNearestExit(state.getMaze(), hero));
-    }
-
     private static List<List<String>> cells(Maze maze) {
         List<List<String>> rows = new ArrayList<>();
         for (int y = 0; y < maze.getHeight(); y++) {
@@ -113,21 +93,6 @@ final class GameStateAssembler {
             rows.add(row);
         }
         return rows;
-    }
-
-    private static double bearingToNearestExit(Maze maze, Position from) {
-        Position nearest = null;
-        long best = Long.MAX_VALUE;
-        for (Position exit : maze.positionsOf(CellType.EXIT)) {
-            long dx = exit.x() - from.x();
-            long dy = exit.y() - from.y();
-            long squared = dx * dx + dy * dy;
-            if (squared < best) {
-                best = squared;
-                nearest = exit;
-            }
-        }
-        return nearest == null ? 0.0 : Bearing.degrees(from.x(), from.y(), nearest.x(), nearest.y());
     }
 
     private static PositionDto position(Position p) {

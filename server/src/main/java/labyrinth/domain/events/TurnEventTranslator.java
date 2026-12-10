@@ -38,15 +38,16 @@ public final class TurnEventTranslator {
         Objects.requireNonNull(effects);
         int turn = state.getTurn();
         Position hero = state.getHero().getPosition();
+        int lives = state.getHero().getLives();
 
         List<GameEvent> events = new ArrayList<>();
         events.add(new GameEvent.HeroMoved(turn, hero));
         for (TurnEffect effect : effects) {
             switch (effect) {
-                case LIFE_LOST_TO_WELL -> events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.WELL));
-                case LIFE_LOST_TO_ENEMY -> events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.ENEMY));
+                case LIFE_LOST_TO_WELL -> events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.WELL, lives));
+                case LIFE_LOST_TO_ENEMY -> events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.ENEMY, lives));
                 case TELEPORTED -> events.add(new GameEvent.TeleportedThroughLoophole(turn, hero));
-                case GEM_COLLECTED -> events.add(new GameEvent.GemCollected(turn, state.getGemsCollected()));
+                case GEM_COLLECTED -> events.add(new GameEvent.GemCollected(turn, state.getGemsCollected(), lives));
                 case GEM_SPAWNED -> events.add(new GameEvent.GemSpawned(turn, newestGem(state)));
                 case REACHED_EXIT, GAME_LOST -> { } // GameEnded below says it
             }
