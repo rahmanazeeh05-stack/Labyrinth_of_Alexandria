@@ -58,7 +58,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#method-summary" tabindex="0">Method Summary</a></li>
 <li><a href="#constructor-detail" tabindex="0">Constructor Details</a>
 <ol class="toc-list">
-<li><a href="#%3Cinit%3E(labyrinth.domain.engine.RandomSource,double,int)" tabindex="0">GemSpawner(RandomSource, double, int)</a></li>
+<li><a href="#%3Cinit%3E(labyrinth.domain.engine.RandomSource,labyrinth.domain.model.InhabitantFactory,double,int)" tabindex="0">GemSpawner(RandomSource, InhabitantFactory, double, int)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
@@ -94,7 +94,8 @@ loadScripts(document, 'script');</script>
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Constructor</div>
 <div class="table-header col-last">Description</div>
-<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(labyrinth.domain.engine.RandomSource,double,int)" class="member-name-link">GemSpawner</a><wbr>(<a href="RandomSource.html" title="interface in labyrinth.domain.engine">RandomSource</a>&nbsp;random,
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(labyrinth.domain.engine.RandomSource,labyrinth.domain.model.InhabitantFactory,double,int)" class="member-name-link">GemSpawner</a><wbr>(<a href="RandomSource.html" title="interface in labyrinth.domain.engine">RandomSource</a>&nbsp;random,
+ <a href="../model/InhabitantFactory.html" title="interface in labyrinth.domain.model">InhabitantFactory</a>&nbsp;factory,
  double&nbsp;probability,
  int&nbsp;maxGems)</code></div>
 <div class="col-last even-row-color">
@@ -137,21 +138,23 @@ loadScripts(document, 'script');</script>
 <h2>Constructor Details</h2>
 <ul class="member-list">
 <li>
-<section class="detail" id="&lt;init&gt;(labyrinth.domain.engine.RandomSource,double,int)">
+<section class="detail" id="&lt;init&gt;(labyrinth.domain.engine.RandomSource,labyrinth.domain.model.InhabitantFactory,double,int)">
 <h3>GemSpawner</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">GemSpawner</span><wbr><span class="parameters">(<a href="RandomSource.html" title="interface in labyrinth.domain.engine">RandomSource</a>&nbsp;random,
+ <a href="../model/InhabitantFactory.html" title="interface in labyrinth.domain.model">InhabitantFactory</a>&nbsp;factory,
  double&nbsp;probability,
  int&nbsp;maxGems)</span></div>
 <div class="block">Creates a spawner.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>random</code> - where the random numbers come from</dd>
+<dd><code>factory</code> - makes the gems</dd>
 <dd><code>probability</code> - the chance of a new gem each turn, from 0 (never) to 1 (every turn)</dd>
 <dd><code>maxGems</code> - the most gems allowed on the board at the same time, 0 means none ever</dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link">IllegalArgumentException</a></code> - if probability is outside 0 to 1, or maxGems is negative</dd>
-<dd><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if random is null</dd>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if random or factory is null</dd>
 </dl>
 </div>
 </section>

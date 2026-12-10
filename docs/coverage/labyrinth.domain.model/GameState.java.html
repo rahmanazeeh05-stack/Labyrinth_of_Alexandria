@@ -94,18 +94,28 @@ public final class GameState {
     }
 
     /**
+     * Takes the gem on a cell off the board, if there is one.
+     *
+     * @param position the cell to look at
+     * @return true if a gem was there and is now removed, false if the cell had no gem
+     */
+    public boolean removeGemAt(Position position) {
+<span class="fc" id="L103">        return gems.removeIf(g -&gt; g.position().equals(position));</span>
+    }
+
+    /**
      * Says how many gems the hero picked up so far, also those she picked up at 5 lives.
      *
      * @return the number of gems collected, 0 for a new game
      */
     public int getGemsCollected() {
-<span class="fc" id="L102">        return gemsCollected;</span>
+<span class="fc" id="L112">        return gemsCollected;</span>
     }
 
     /** Adds one to the gems collected. The engine calls it each time the hero picks up a gem. */
     public void recordGemCollected() {
-<span class="fc" id="L107">        gemsCollected++;</span>
-<span class="fc" id="L108">    }</span>
+<span class="fc" id="L117">        gemsCollected++;</span>
+<span class="fc" id="L118">    }</span>
 
     /**
      * Says how many turns were played. Only moves that were accepted count, a move into a
@@ -114,13 +124,13 @@ public final class GameState {
      * @return the turn number, 0 for a new game
      */
     public int getTurn() {
-<span class="fc" id="L117">        return turn;</span>
+<span class="fc" id="L127">        return turn;</span>
     }
 
     /** Adds one to the turn counter. The engine calls it once for each accepted move. */
     public void nextTurn() {
-<span class="fc" id="L122">        turn++;</span>
-<span class="fc" id="L123">    }</span>
+<span class="fc" id="L132">        turn++;</span>
+<span class="fc" id="L133">    }</span>
 
     /**
      * Says if the game is running, won or lost.
@@ -128,7 +138,7 @@ public final class GameState {
      * @return the current status
      */
     public GameStatus getStatus() {
-<span class="fc" id="L131">        return status;</span>
+<span class="fc" id="L141">        return status;</span>
     }
 
     /**
@@ -139,7 +149,7 @@ public final class GameState {
      * @throws NullPointerException if status is null
      */
     public void setStatus(GameStatus status) {
-<span class="fc" id="L142">        this.status = Objects.requireNonNull(status);</span>
-<span class="fc" id="L143">    }</span>
+<span class="fc" id="L152">        this.status = Objects.requireNonNull(status);</span>
+<span class="fc" id="L153">    }</span>
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

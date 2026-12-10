@@ -12,6 +12,7 @@ import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.Hero;
+import labyrinth.domain.model.InhabitantFactory;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.MazeValidator;
 import labyrinth.domain.model.Position;
@@ -39,17 +40,18 @@ public final class GameSessionBuilder {
 
     private Maze maze;
     private Long seed;
-<span class="fc" id="L42">    private double gemProbability = DEFAULT_GEM_PROBABILITY;</span>
-<span class="fc" id="L43">    private int maxGems = DEFAULT_MAX_GEMS;</span>
-<span class="fc" id="L44">    private int enemyCount = DEFAULT_ENEMY_COUNT;</span>
-<span class="fc" id="L45">    private String level = &quot;EASY&quot;;</span>
-<span class="fc" id="L46">    private Clock clock = Clock.systemUTC();</span>
-<span class="fc" id="L47">    private EnemyMover enemyMover = EnemyMover.STAND_STILL;</span>
+<span class="fc" id="L43">    private double gemProbability = DEFAULT_GEM_PROBABILITY;</span>
+<span class="fc" id="L44">    private int maxGems = DEFAULT_MAX_GEMS;</span>
+<span class="fc" id="L45">    private int enemyCount = DEFAULT_ENEMY_COUNT;</span>
+<span class="fc" id="L46">    private String level = &quot;EASY&quot;;</span>
+<span class="fc" id="L47">    private Clock clock = Clock.systemUTC();</span>
+<span class="fc" id="L48">    private EnemyMover enemyMover = EnemyMover.STAND_STILL;</span>
     private GameEventPublisher eventPublisher;
+<span class="fc" id="L50">    private InhabitantFactory inhabitants = new StandardInhabitantFactory();</span>
 
     /** Creates a builder with all the default settings. Only the maze is still missing. */
-<span class="fc" id="L51">    public GameSessionBuilder() {</span>
-<span class="fc" id="L52">    }</span>
+<span class="fc" id="L53">    public GameSessionBuilder() {</span>
+<span class="fc" id="L54">    }</span>
 
     /**
      * Sets the maze to play in. It is checked by MazeValidator when build() runs.
@@ -59,8 +61,8 @@ public final class GameSessionBuilder {
      * @throws NullPointerException if maze is null
      */
     public GameSessionBuilder maze(Maze maze) {
-<span class="fc" id="L62">        this.maze = Objects.requireNonNull(maze);</span>
-<span class="fc" id="L63">        return this;</span>
+<span class="fc" id="L64">        this.maze = Objects.requireNonNull(maze);</span>
+<span class="fc" id="L65">        return this;</span>
     }
 
     /**
@@ -71,8 +73,8 @@ public final class GameSessionBuilder {
      * @return this builder
      */
     public GameSessionBuilder seed(long seed) {
-<span class="fc" id="L74">        this.seed = seed;</span>
-<span class="fc" id="L75">        return this;</span>
+<span class="fc" id="L76">        this.seed = seed;</span>
+<span class="fc" id="L77">        return this;</span>
     }
 
     /**
@@ -83,11 +85,11 @@ public final class GameSessionBuilder {
      * @throws IllegalArgumentException if it is outside 0 to 1
      */
     public GameSessionBuilder gemProbability(double probability) {
-<span class="fc bfc" id="L86" title="All 4 branches covered.">        if (probability &lt; 0 || probability &gt; 1) {</span>
-<span class="fc" id="L87">            throw new IllegalArgumentException(&quot;gem probability must be between 0 and 1&quot;);</span>
+<span class="fc bfc" id="L88" title="All 4 branches covered.">        if (probability &lt; 0 || probability &gt; 1) {</span>
+<span class="fc" id="L89">            throw new IllegalArgumentException(&quot;gem probability must be between 0 and 1&quot;);</span>
         }
-<span class="fc" id="L89">        this.gemProbability = probability;</span>
-<span class="fc" id="L90">        return this;</span>
+<span class="fc" id="L91">        this.gemProbability = probability;</span>
+<span class="fc" id="L92">        return this;</span>
     }
 
     /**
@@ -98,11 +100,11 @@ public final class GameSessionBuilder {
      * @throws IllegalArgumentException if it is negative
      */
     public GameSessionBuilder maxGems(int maxGems) {
-<span class="fc bfc" id="L101" title="All 2 branches covered.">        if (maxGems &lt; 0) {</span>
-<span class="fc" id="L102">            throw new IllegalArgumentException(&quot;max gems must not be negative&quot;);</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">        if (maxGems &lt; 0) {</span>
+<span class="fc" id="L104">            throw new IllegalArgumentException(&quot;max gems must not be negative&quot;);</span>
         }
-<span class="fc" id="L104">        this.maxGems = maxGems;</span>
-<span class="fc" id="L105">        return this;</span>
+<span class="fc" id="L106">        this.maxGems = maxGems;</span>
+<span class="fc" id="L107">        return this;</span>
     }
 
     /**
@@ -114,11 +116,11 @@ public final class GameSessionBuilder {
      * @throws IllegalArgumentException if it is negative
      */
     public GameSessionBuilder enemyCount(int enemyCount) {
-<span class="fc bfc" id="L117" title="All 2 branches covered.">        if (enemyCount &lt; 0) {</span>
-<span class="fc" id="L118">            throw new IllegalArgumentException(&quot;enemy count must not be negative&quot;);</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (enemyCount &lt; 0) {</span>
+<span class="fc" id="L120">            throw new IllegalArgumentException(&quot;enemy count must not be negative&quot;);</span>
         }
-<span class="fc" id="L120">        this.enemyCount = enemyCount;</span>
-<span class="fc" id="L121">        return this;</span>
+<span class="fc" id="L122">        this.enemyCount = enemyCount;</span>
+<span class="fc" id="L123">        return this;</span>
     }
 
     /**
@@ -130,8 +132,8 @@ public final class GameSessionBuilder {
      * @throws NullPointerException if level is null
      */
     public GameSessionBuilder level(String level) {
-<span class="fc" id="L133">        this.level = Objects.requireNonNull(level);</span>
-<span class="fc" id="L134">        return this;</span>
+<span class="fc" id="L135">        this.level = Objects.requireNonNull(level);</span>
+<span class="fc" id="L136">        return this;</span>
     }
 
     /**
@@ -142,8 +144,8 @@ public final class GameSessionBuilder {
      * @throws NullPointerException if clock is null
      */
     public GameSessionBuilder clock(Clock clock) {
-<span class="fc" id="L145">        this.clock = Objects.requireNonNull(clock);</span>
-<span class="fc" id="L146">        return this;</span>
+<span class="fc" id="L147">        this.clock = Objects.requireNonNull(clock);</span>
+<span class="fc" id="L148">        return this;</span>
     }
 
     /**
@@ -154,8 +156,8 @@ public final class GameSessionBuilder {
      * @throws NullPointerException if enemyMover is null
      */
     public GameSessionBuilder enemyMover(EnemyMover enemyMover) {
-<span class="fc" id="L157">        this.enemyMover = Objects.requireNonNull(enemyMover);</span>
-<span class="fc" id="L158">        return this;</span>
+<span class="fc" id="L159">        this.enemyMover = Objects.requireNonNull(enemyMover);</span>
+<span class="fc" id="L160">        return this;</span>
     }
 
     /**
@@ -168,8 +170,21 @@ public final class GameSessionBuilder {
      * @throws NullPointerException if eventPublisher is null
      */
     public GameSessionBuilder eventPublisher(GameEventPublisher eventPublisher) {
-<span class="fc" id="L171">        this.eventPublisher = Objects.requireNonNull(eventPublisher);</span>
-<span class="fc" id="L172">        return this;</span>
+<span class="fc" id="L173">        this.eventPublisher = Objects.requireNonNull(eventPublisher);</span>
+<span class="fc" id="L174">        return this;</span>
+    }
+
+    /**
+     * Sets the factory that makes the hero, the enemies and the gems (Abstract Factory). If you
+     * never call it, StandardInhabitantFactory is used.
+     *
+     * @param factory the factory
+     * @return this builder
+     * @throws NullPointerException if factory is null
+     */
+    public GameSessionBuilder inhabitants(InhabitantFactory factory) {
+<span class="fc" id="L186">        this.inhabitants = Objects.requireNonNull(factory);</span>
+<span class="fc" id="L187">        return this;</span>
     }
 
     /**
@@ -182,40 +197,40 @@ public final class GameSessionBuilder {
      * @throws IllegalArgumentException if there are not enough floor cells for the enemies
      */
     public GameSession build() {
-<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (maze == null) {</span>
-<span class="fc" id="L186">            throw new IllegalStateException(&quot;a maze is needed: call maze(...) first&quot;);</span>
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        if (maze == null) {</span>
+<span class="fc" id="L201">            throw new IllegalStateException(&quot;a maze is needed: call maze(...) first&quot;);</span>
         }
-<span class="fc" id="L188">        new MazeValidator().validate(maze);</span>
+<span class="fc" id="L203">        new MazeValidator().validate(maze);</span>
 
-<span class="fc bfc" id="L190" title="All 2 branches covered.">        long usedSeed = seed != null ? seed : System.nanoTime();</span>
-<span class="fc" id="L191">        RandomSource random = new SeededRandom(usedSeed);</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        long usedSeed = seed != null ? seed : System.nanoTime();</span>
+<span class="fc" id="L206">        RandomSource random = new SeededRandom(usedSeed);</span>
 
-<span class="fc" id="L193">        Hero hero = new Hero(maze.entrance().get());</span>
-<span class="fc" id="L194">        GameState state = new GameState(maze, hero, placeEnemies(random), List.of());</span>
-<span class="fc" id="L195">        GemSpawner spawner = new GemSpawner(random, gemProbability, maxGems);</span>
-<span class="fc bfc" id="L196" title="All 2 branches covered.">        GameEngine engine = eventPublisher == null</span>
-<span class="fc" id="L197">                ? new GameEngine(state, spawner, enemyMover, random)</span>
-<span class="fc" id="L198">                : new ObservableGameEngine(state, spawner, enemyMover, random, eventPublisher);</span>
-<span class="fc" id="L199">        return new GameSession(state, engine, clock, usedSeed, level);</span>
+<span class="fc" id="L208">        Hero hero = inhabitants.createHero(maze.entrance().get());</span>
+<span class="fc" id="L209">        GameState state = new GameState(maze, hero, placeEnemies(random), List.of());</span>
+<span class="fc" id="L210">        GemSpawner spawner = new GemSpawner(random, inhabitants, gemProbability, maxGems);</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        GameEngine engine = eventPublisher == null</span>
+<span class="fc" id="L212">                ? new GameEngine(state, spawner, enemyMover, random)</span>
+<span class="fc" id="L213">                : new ObservableGameEngine(state, spawner, enemyMover, random, eventPublisher);</span>
+<span class="fc" id="L214">        return new GameSession(state, engine, clock, usedSeed, level);</span>
     }
 
     private List&lt;Enemy&gt; placeEnemies(RandomSource random) {
-<span class="fc" id="L203">        Position entrance = maze.entrance().get();</span>
-<span class="fc" id="L204">        List&lt;Position&gt; candidates = new ArrayList&lt;&gt;();</span>
-<span class="fc bfc" id="L205" title="All 2 branches covered.">        for (Position p : maze.positionsOf(CellType.FLOOR)) {</span>
-<span class="fc bfc" id="L206" title="All 2 branches covered.">            if (p.manhattanDistanceTo(entrance) &gt;= MIN_ENEMY_DISTANCE) {</span>
-<span class="fc" id="L207">                candidates.add(p);</span>
+<span class="fc" id="L218">        Position entrance = maze.entrance().get();</span>
+<span class="fc" id="L219">        List&lt;Position&gt; candidates = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L220" title="All 2 branches covered.">        for (Position p : maze.positionsOf(CellType.FLOOR)) {</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">            if (p.manhattanDistanceTo(entrance) &gt;= MIN_ENEMY_DISTANCE) {</span>
+<span class="fc" id="L222">                candidates.add(p);</span>
             }
-<span class="fc" id="L209">        }</span>
-<span class="fc bfc" id="L210" title="All 2 branches covered.">        if (enemyCount &gt; candidates.size()) {</span>
-<span class="fc" id="L211">            throw new IllegalArgumentException(&quot;not enough floor cells for &quot; + enemyCount + &quot; enemies&quot;);</span>
+<span class="fc" id="L224">        }</span>
+<span class="fc bfc" id="L225" title="All 2 branches covered.">        if (enemyCount &gt; candidates.size()) {</span>
+<span class="fc" id="L226">            throw new IllegalArgumentException(&quot;not enough floor cells for &quot; + enemyCount + &quot; enemies&quot;);</span>
         }
-<span class="fc" id="L213">        List&lt;Enemy&gt; enemies = new ArrayList&lt;&gt;();</span>
-<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (int i = 0; i &lt; enemyCount; i++) {</span>
-<span class="fc" id="L215">            Position chosen = candidates.remove(random.nextInt(candidates.size()));</span>
-<span class="fc" id="L216">            enemies.add(new Enemy(chosen));</span>
+<span class="fc" id="L228">        List&lt;Enemy&gt; enemies = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">        for (int i = 0; i &lt; enemyCount; i++) {</span>
+<span class="fc" id="L230">            Position chosen = candidates.remove(random.nextInt(candidates.size()));</span>
+<span class="fc" id="L231">            enemies.add(inhabitants.createEnemy(chosen));</span>
         }
-<span class="fc" id="L218">        return enemies;</span>
+<span class="fc" id="L233">        return enemies;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
