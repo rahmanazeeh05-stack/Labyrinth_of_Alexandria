@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MazeValidator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.model</a> &gt; <span class="el_source">MazeValidator.java</span></div><h1>MazeValidator.java</h1><pre class="source lang-java linenums">package labyrinth.domain.model;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Queue;
+import java.util.Set;
+
+/**
+ * Checks that a maze can really be played.
+ *
+ * &lt;p&gt;Rules: size from 8 to 40 in both directions, exactly one entrance, at least one exit,
+ * every exit reachable from the entrance, and an even number of loopholes (they come in pairs).
+ * To check reachability we walk through every cell except walls (BFS).
+ */
+public final class MazeValidator {
+
+    /** Creates a validator. It keeps no data, so one instance can check any number of mazes. */
+<span class="fc" id="L20">    public MazeValidator() {</span>
+<span class="fc" id="L21">    }</span>
+
+    /** Smallest allowed width and height. */
+    public static final int MIN_SIZE = 8;
+    /** Biggest allowed width and height. */
+    public static final int MAX_SIZE = 40;
+
+    /**
+     * Checks the maze and throws if it is not playable.
+     *
+     * @param maze the maze to check
+     * @throws InvalidMazeException if at least one rule is broken
+     */
+    public void validate(Maze maze) {
+<span class="fc" id="L35">        List&lt;String&gt; problems = findProblems(maze);</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">        if (!problems.isEmpty()) {</span>
+<span class="fc" id="L37">            throw new InvalidMazeException(problems);</span>
+        }
+<span class="fc" id="L39">    }</span>
+
+    /**
+     * Finds every broken rule without throwing.
+     *
+     * @param maze the maze to check
+     * @return one text per problem, empty if the maze is fine
+     */
+    public List&lt;String&gt; findProblems(Maze maze) {
+<span class="fc" id="L48">        List&lt;String&gt; problems = new ArrayList&lt;&gt;();</span>
+
+<span class="fc" id="L50">        checkSize(maze, problems);</span>
+
+<span class="fc" id="L52">        List&lt;Position&gt; entrances = maze.positionsOf(CellType.ENTRANCE);</span>
+<span class="fc" id="L53">        List&lt;Position&gt; exits = maze.positionsOf(CellType.EXIT);</span>
+
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (entrances.size() != 1) {</span>
+<span class="fc" id="L56">            problems.add(&quot;maze needs exactly one entrance but has &quot; + entrances.size());</span>
+        }
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (exits.isEmpty()) {</span>
+<span class="fc" id="L59">            problems.add(&quot;maze needs at least one exit&quot;);</span>
+        }
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (entrances.size() == 1) {</span>
+<span class="fc" id="L62">            checkExitsReachable(maze, entrances.get(0), exits, problems);</span>
+        }
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (maze.positionsOf(CellType.LOOPHOLE).size() % 2 != 0) {</span>
+<span class="fc" id="L65">            problems.add(&quot;loopholes come in pairs but the maze has an odd number&quot;);</span>
+        }
+<span class="fc" id="L67">        return problems;</span>
+    }
+
+    private void checkSize(Maze maze, List&lt;String&gt; problems) {
+<span class="fc bfc" id="L71" title="All 4 branches covered.">        if (maze.getWidth() &lt; MIN_SIZE || maze.getWidth() &gt; MAX_SIZE) {</span>
+<span class="fc" id="L72">            problems.add(&quot;width must be between &quot; + MIN_SIZE + &quot; and &quot; + MAX_SIZE</span>
+<span class="fc" id="L73">                    + &quot; but is &quot; + maze.getWidth());</span>
+        }
+<span class="fc bfc" id="L75" title="All 4 branches covered.">        if (maze.getHeight() &lt; MIN_SIZE || maze.getHeight() &gt; MAX_SIZE) {</span>
+<span class="fc" id="L76">            problems.add(&quot;height must be between &quot; + MIN_SIZE + &quot; and &quot; + MAX_SIZE</span>
+<span class="fc" id="L77">                    + &quot; but is &quot; + maze.getHeight());</span>
+        }
+<span class="fc" id="L79">    }</span>
+
+    private void checkExitsReachable(Maze maze, Position entrance, List&lt;Position&gt; exits,
+                                     List&lt;String&gt; problems) {
+<span class="fc" id="L83">        Set&lt;Position&gt; reachable = reachableFrom(maze, entrance);</span>
+<span class="fc bfc" id="L84" title="All 2 branches covered.">        for (Position exit : exits) {</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">            if (!reachable.contains(exit)) {</span>
+<span class="fc" id="L86">                problems.add(&quot;exit at (&quot; + exit.x() + &quot;,&quot; + exit.y() + &quot;) cannot be reached&quot;);</span>
+            }
+<span class="fc" id="L88">        }</span>
+<span class="fc" id="L89">    }</span>
+
+    /** Breadth-first search: visits every cell the hero could walk to from the start. */
+    private Set&lt;Position&gt; reachableFrom(Maze maze, Position start) {
+<span class="fc" id="L93">        Set&lt;Position&gt; visited = new HashSet&lt;&gt;();</span>
+<span class="fc" id="L94">        Queue&lt;Position&gt; toVisit = new ArrayDeque&lt;&gt;();</span>
+<span class="fc" id="L95">        visited.add(start);</span>
+<span class="fc" id="L96">        toVisit.add(start);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        while (!toVisit.isEmpty()) {</span>
+<span class="fc" id="L98">            Position current = toVisit.remove();</span>
+<span class="fc bfc" id="L99" title="All 2 branches covered.">            for (Position next : maze.neighbours(current)) {</span>
+<span class="fc" id="L100">                boolean walkable = maze.typeAt(next).isHeroPassable();</span>
+<span class="fc bfc" id="L101" title="All 4 branches covered.">                if (walkable &amp;&amp; visited.add(next)) {</span>
+<span class="fc" id="L102">                    toVisit.add(next);</span>
+                }
+<span class="fc" id="L104">            }</span>
+<span class="fc" id="L105">        }</span>
+<span class="fc" id="L106">        return visited;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

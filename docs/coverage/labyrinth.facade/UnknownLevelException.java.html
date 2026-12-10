@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UnknownLevelException.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.facade</a> &gt; <span class="el_source">UnknownLevelException.java</span></div><h1>UnknownLevelException.java</h1><pre class="source lang-java linenums">package labyrinth.facade;
+
+import java.util.Set;
+
+/** Thrown when a game is started with a level that is not registered. Mapped to HTTP 400. */
+public class UnknownLevelException extends RuntimeException {
+
+    /**
+     * Creates the exception for an unknown level.
+     *
+     * @param level the level that was requested
+     * @param known the registered level ids
+     */
+    public UnknownLevelException(String level, Set&lt;String&gt; known) {
+<span class="fc" id="L15">        super(&quot;Unknown level '&quot; + level + &quot;', known levels: &quot; + known);</span>
+<span class="fc" id="L16">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

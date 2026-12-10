@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ScoreDto.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.api.dto</a> &gt; <span class="el_source">ScoreDto.java</span></div><h1>ScoreDto.java</h1><pre class="source lang-java linenums">package labyrinth.api.dto;
+
+/**
+ * The end-of-game score the spec requires (section 2.2): gems collected,
+ * turns taken, lives remaining and elapsed time. The server is the only
+ * source of these numbers; the client displays them as given.
+ *
+ * @param gemsCollected  gems the hero picked up during the whole game, including
+ *                       gems picked up while already at the 5-life cap
+ * @param turnsTaken     turns played; a refused move into a wall or off the grid
+ *                       is not counted
+ * @param livesRemaining lives left when the game ended, 0 for a LOST game
+ * @param elapsedSeconds whole seconds from the start of the game to the turn that
+ *                       ended it; the clock stops when the game ends
+ */
+<span class="fc" id="L16">public record ScoreDto(int gemsCollected, int turnsTaken, int livesRemaining, long elapsedSeconds) {</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

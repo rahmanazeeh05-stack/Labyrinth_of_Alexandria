@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EventLogListener.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.events</a> &gt; <span class="el_source">EventLogListener.java</span></div><h1>EventLogListener.java</h1><pre class="source lang-java linenums">package labyrinth.domain.events;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A listener that remembers every event. The facade uses drain() after a move to put &quot;the
+ * events of this turn&quot; in the response, and tests use events() to check what was published.
+ */
+public final class EventLogListener implements GameEventListener {
+
+<span class="fc" id="L13">    private final List&lt;GameEvent&gt; all = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L14">    private int drained = 0;</span>
+
+    /**
+     * Creates an empty log.
+     */
+<span class="fc" id="L19">    public EventLogListener() {</span>
+<span class="fc" id="L20">    }</span>
+
+    @Override
+    public synchronized void onEvent(GameEvent event) {
+<span class="fc" id="L24">        all.add(Objects.requireNonNull(event));</span>
+<span class="fc" id="L25">    }</span>
+
+    /**
+     * Gives every event received so far.
+     *
+     * @return a copy of the whole history, oldest first
+     */
+    public synchronized List&lt;GameEvent&gt; events() {
+<span class="fc" id="L33">        return List.copyOf(all);</span>
+    }
+
+    /**
+     * Gives the events that arrived since the last call and marks them as taken. The history
+     * returned by events() is not changed.
+     *
+     * @return the new events, oldest first, empty if nothing happened since the last call
+     */
+    public synchronized List&lt;GameEvent&gt; drain() {
+<span class="fc" id="L43">        List&lt;GameEvent&gt; fresh = List.copyOf(all.subList(drained, all.size()));</span>
+<span class="fc" id="L44">        drained = all.size();</span>
+<span class="fc" id="L45">        return fresh;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

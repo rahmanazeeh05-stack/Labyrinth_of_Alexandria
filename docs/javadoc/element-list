@@ -1,0 +1,12 @@
+labyrinth
+labyrinth.api
+labyrinth.api.dto
+labyrinth.config
+labyrinth.domain.adapter
+labyrinth.domain.creation
+labyrinth.domain.engine
+labyrinth.domain.events
+labyrinth.domain.model
+labyrinth.domain.strategy
+labyrinth.facade
+labyrinth.repository

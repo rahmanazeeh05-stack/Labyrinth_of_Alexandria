@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameSessionBuilder.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.creation</a> &gt; <span class="el_source">GameSessionBuilder.java</span></div><h1>GameSessionBuilder.java</h1><pre class="source lang-java linenums">package labyrinth.domain.creation;
+
+import labyrinth.domain.engine.EnemyMover;
+import labyrinth.domain.engine.GameEngine;
+import labyrinth.domain.engine.GameSession;
+import labyrinth.domain.engine.GemSpawner;
+import labyrinth.domain.engine.RandomSource;
+import labyrinth.domain.engine.SeededRandom;
+import labyrinth.domain.events.GameEventPublisher;
+import labyrinth.domain.events.ObservableGameEngine;
+import labyrinth.domain.model.CellType;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.GameState;
+import labyrinth.domain.model.Hero;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.MazeValidator;
+import labyrinth.domain.model.Position;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Builder pattern: puts a GameSession together from many settings, most of them optional.
+ * Only the maze is required. Calling build() again with the same settings and the same seed
+ * gives a new game that is identical to the first one, which is how a restart works.
+ */
+public final class GameSessionBuilder {
+
+    /** Chance of a gem per turn when nothing else is set. */
+    public static final double DEFAULT_GEM_PROBABILITY = 0.15;
+    /** Most gems on the board at once when nothing else is set. */
+    public static final int DEFAULT_MAX_GEMS = 3;
+    /** Number of enemies when nothing else is set. */
+    public static final int DEFAULT_ENEMY_COUNT = 2;
+    /** Enemies never start closer than this many steps to the entrance. */
+    public static final int MIN_ENEMY_DISTANCE = 3;
+
+    private Maze maze;
+    private Long seed;
+<span class="fc" id="L42">    private double gemProbability = DEFAULT_GEM_PROBABILITY;</span>
+<span class="fc" id="L43">    private int maxGems = DEFAULT_MAX_GEMS;</span>
+<span class="fc" id="L44">    private int enemyCount = DEFAULT_ENEMY_COUNT;</span>
+<span class="fc" id="L45">    private String level = &quot;EASY&quot;;</span>
+<span class="fc" id="L46">    private Clock clock = Clock.systemUTC();</span>
+<span class="fc" id="L47">    private EnemyMover enemyMover = EnemyMover.STAND_STILL;</span>
+    private GameEventPublisher eventPublisher;
+
+    /** Creates a builder with all the default settings. Only the maze is still missing. */
+<span class="fc" id="L51">    public GameSessionBuilder() {</span>
+<span class="fc" id="L52">    }</span>
+
+    /**
+     * Sets the maze to play in. It is checked by MazeValidator when build() runs.
+     *
+     * @param maze the maze
+     * @return this builder, so calls can be chained
+     * @throws NullPointerException if maze is null
+     */
+    public GameSessionBuilder maze(Maze maze) {
+<span class="fc" id="L62">        this.maze = Objects.requireNonNull(maze);</span>
+<span class="fc" id="L63">        return this;</span>
+    }
+
+    /**
+     * Sets the seed. Same seed and same settings means the same game. If you never call it,
+     * a seed is taken from the system clock, and the session keeps it in getSeed().
+     *
+     * @param seed any number
+     * @return this builder
+     */
+    public GameSessionBuilder seed(long seed) {
+<span class="fc" id="L74">        this.seed = seed;</span>
+<span class="fc" id="L75">        return this;</span>
+    }
+
+    /**
+     * Sets the chance of a gem appearing each turn.
+     *
+     * @param probability from 0 (never) to 1 (every turn)
+     * @return this builder
+     * @throws IllegalArgumentException if it is outside 0 to 1
+     */
+    public GameSessionBuilder gemProbability(double probability) {
+<span class="fc bfc" id="L86" title="All 4 branches covered.">        if (probability &lt; 0 || probability &gt; 1) {</span>
+<span class="fc" id="L87">            throw new IllegalArgumentException(&quot;gem probability must be between 0 and 1&quot;);</span>
+        }
+<span class="fc" id="L89">        this.gemProbability = probability;</span>
+<span class="fc" id="L90">        return this;</span>
+    }
+
+    /**
+     * Sets the most gems that can lie on the board at the same time.
+     *
+     * @param maxGems 0 or more, 0 means no gems at all
+     * @return this builder
+     * @throws IllegalArgumentException if it is negative
+     */
+    public GameSessionBuilder maxGems(int maxGems) {
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        if (maxGems &lt; 0) {</span>
+<span class="fc" id="L102">            throw new IllegalArgumentException(&quot;max gems must not be negative&quot;);</span>
+        }
+<span class="fc" id="L104">        this.maxGems = maxGems;</span>
+<span class="fc" id="L105">        return this;</span>
+    }
+
+    /**
+     * Sets how many enemies start in the maze. The spec asks for at least two in a real game,
+     * but tests may use 0.
+     *
+     * @param enemyCount 0 or more
+     * @return this builder
+     * @throws IllegalArgumentException if it is negative
+     */
+    public GameSessionBuilder enemyCount(int enemyCount) {
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        if (enemyCount &lt; 0) {</span>
+<span class="fc" id="L118">            throw new IllegalArgumentException(&quot;enemy count must not be negative&quot;);</span>
+        }
+<span class="fc" id="L120">        this.enemyCount = enemyCount;</span>
+<span class="fc" id="L121">        return this;</span>
+    }
+
+    /**
+     * Sets the level id. The builder only stores it for the HUD: the level decides how enemies
+     * move, and that is chosen outside this class, so a new level needs no change here.
+     *
+     * @param level the level id, for example EASY, MEDIUM or HARD
+     * @return this builder
+     * @throws NullPointerException if level is null
+     */
+    public GameSessionBuilder level(String level) {
+<span class="fc" id="L133">        this.level = Objects.requireNonNull(level);</span>
+<span class="fc" id="L134">        return this;</span>
+    }
+
+    /**
+     * Sets the clock used for the elapsed time. Tests give a fixed clock.
+     *
+     * @param clock the clock
+     * @return this builder
+     * @throws NullPointerException if clock is null
+     */
+    public GameSessionBuilder clock(Clock clock) {
+<span class="fc" id="L145">        this.clock = Objects.requireNonNull(clock);</span>
+<span class="fc" id="L146">        return this;</span>
+    }
+
+    /**
+     * Sets how the enemies move. If you never call it they stand still.
+     *
+     * @param enemyMover the movement logic, for example the strategy of the chosen level
+     * @return this builder
+     * @throws NullPointerException if enemyMover is null
+     */
+    public GameSessionBuilder enemyMover(EnemyMover enemyMover) {
+<span class="fc" id="L157">        this.enemyMover = Objects.requireNonNull(enemyMover);</span>
+<span class="fc" id="L158">        return this;</span>
+    }
+
+    /**
+     * Sets where the events of each turn are sent (Observer pattern). Without it the game
+     * still works and nobody is told. The same publisher can be used again after a restart,
+     * so the listeners stay subscribed.
+     *
+     * @param eventPublisher the publisher, listeners subscribe to it
+     * @return this builder, so calls can be chained
+     * @throws NullPointerException if eventPublisher is null
+     */
+    public GameSessionBuilder eventPublisher(GameEventPublisher eventPublisher) {
+<span class="fc" id="L171">        this.eventPublisher = Objects.requireNonNull(eventPublisher);</span>
+<span class="fc" id="L172">        return this;</span>
+    }
+
+    /**
+     * Builds a new game: checks the maze, puts the hero on the entrance, places the enemies
+     * on random floor cells and creates the engine. Each call gives a fresh game.
+     *
+     * @return the new session, status IN_PROGRESS, turn 0
+     * @throws IllegalStateException if the maze was never set
+     * @throws labyrinth.domain.model.InvalidMazeException if the maze breaks a rule (size, entrance, exits, loopholes)
+     * @throws IllegalArgumentException if there are not enough floor cells for the enemies
+     */
+    public GameSession build() {
+<span class="fc bfc" id="L185" title="All 2 branches covered.">        if (maze == null) {</span>
+<span class="fc" id="L186">            throw new IllegalStateException(&quot;a maze is needed: call maze(...) first&quot;);</span>
+        }
+<span class="fc" id="L188">        new MazeValidator().validate(maze);</span>
+
+<span class="fc bfc" id="L190" title="All 2 branches covered.">        long usedSeed = seed != null ? seed : System.nanoTime();</span>
+<span class="fc" id="L191">        RandomSource random = new SeededRandom(usedSeed);</span>
+
+<span class="fc" id="L193">        Hero hero = new Hero(maze.entrance().get());</span>
+<span class="fc" id="L194">        GameState state = new GameState(maze, hero, placeEnemies(random), List.of());</span>
+<span class="fc" id="L195">        GemSpawner spawner = new GemSpawner(random, gemProbability, maxGems);</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">        GameEngine engine = eventPublisher == null</span>
+<span class="fc" id="L197">                ? new GameEngine(state, spawner, enemyMover, random)</span>
+<span class="fc" id="L198">                : new ObservableGameEngine(state, spawner, enemyMover, random, eventPublisher);</span>
+<span class="fc" id="L199">        return new GameSession(state, engine, clock, usedSeed, level);</span>
+    }
+
+    private List&lt;Enemy&gt; placeEnemies(RandomSource random) {
+<span class="fc" id="L203">        Position entrance = maze.entrance().get();</span>
+<span class="fc" id="L204">        List&lt;Position&gt; candidates = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L205" title="All 2 branches covered.">        for (Position p : maze.positionsOf(CellType.FLOOR)) {</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            if (p.manhattanDistanceTo(entrance) &gt;= MIN_ENEMY_DISTANCE) {</span>
+<span class="fc" id="L207">                candidates.add(p);</span>
+            }
+<span class="fc" id="L209">        }</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">        if (enemyCount &gt; candidates.size()) {</span>
+<span class="fc" id="L211">            throw new IllegalArgumentException(&quot;not enough floor cells for &quot; + enemyCount + &quot; enemies&quot;);</span>
+        }
+<span class="fc" id="L213">        List&lt;Enemy&gt; enemies = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        for (int i = 0; i &lt; enemyCount; i++) {</span>
+<span class="fc" id="L215">            Position chosen = candidates.remove(random.nextInt(candidates.size()));</span>
+<span class="fc" id="L216">            enemies.add(new Enemy(chosen));</span>
+        }
+<span class="fc" id="L218">        return enemies;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

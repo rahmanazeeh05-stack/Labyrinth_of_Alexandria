@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameSession.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.engine</a> &gt; <span class="el_source">GameSession.java</span></div><h1>GameSession.java</h1><pre class="source lang-java linenums">package labyrinth.domain.engine;
+
+import labyrinth.domain.model.Direction;
+import labyrinth.domain.model.GameState;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Objects;
+
+/**
+ * One game being played: its state, its engine, its clock and the settings it was made with.
+ * It is the object the facade will hold for each game id. Build it with GameSessionBuilder.
+ */
+public final class GameSession {
+
+    private final GameState state;
+    private final GameEngine engine;
+    private final Clock clock;
+    private final long seed;
+    private final String level;
+    private final Instant startedAt;
+    private Instant finishedAt;
+    private SessionState current;
+
+    /**
+     * Creates a session. Normally GameSessionBuilder does this.
+     *
+     * @param state the game data
+     * @param engine the engine that plays on that state
+     * @param clock where the time comes from (a fixed clock in tests)
+     * @param seed the seed this game was made with, kept so the game can be replayed
+     * @param level the id of the level, for example EASY
+     * @throws NullPointerException if any argument is null
+     */
+<span class="fc" id="L36">    public GameSession(GameState state, GameEngine engine, Clock clock, long seed, String level) {</span>
+<span class="fc" id="L37">        this.state = Objects.requireNonNull(state);</span>
+<span class="fc" id="L38">        this.engine = Objects.requireNonNull(engine);</span>
+<span class="fc" id="L39">        this.clock = Objects.requireNonNull(clock);</span>
+<span class="fc" id="L40">        this.seed = seed;</span>
+<span class="fc" id="L41">        this.level = Objects.requireNonNull(level);</span>
+<span class="fc" id="L42">        this.startedAt = clock.instant();</span>
+<span class="fc" id="L43">        this.current = SessionState.of(state.getStatus());</span>
+<span class="fc" id="L44">    }</span>
+
+    /**
+     * Plays one move. A move after the game ended is refused with GAME_FINISHED.
+     *
+     * @param direction which way the hero tries to go
+     * @return what happened
+     * @throws NullPointerException if direction is null
+     */
+    public TurnResult move(Direction direction) {
+<span class="fc" id="L54">        Objects.requireNonNull(direction);</span>
+<span class="fc" id="L55">        TurnResult result = current.move(this, direction);</span>
+<span class="fc" id="L56">        current = SessionState.of(state.getStatus());</span>
+<span class="fc bfc" id="L57" title="All 4 branches covered.">        if (state.getStatus().isFinished() &amp;&amp; finishedAt == null) {</span>
+<span class="fc" id="L58">            finishedAt = clock.instant();</span>
+        }
+<span class="fc" id="L60">        return result;</span>
+    }
+
+    /**
+     * Gives the game data to read (hero, enemies, gems, turn, status).
+     *
+     * @return the live state of this game
+     */
+    public GameState getState() {
+<span class="fc" id="L69">        return state;</span>
+    }
+
+    /**
+     * Gives the score now. The time stops counting when the game ends.
+     *
+     * @return gems collected, turns, lives remaining and elapsed seconds
+     */
+    public Score score() {
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        Instant end = finishedAt != null ? finishedAt : clock.instant();</span>
+<span class="fc" id="L79">        long seconds = Duration.between(startedAt, end).getSeconds();</span>
+<span class="fc" id="L80">        return new Score(state.getGemsCollected(), state.getTurn(), state.getHero().getLives(), seconds);</span>
+    }
+
+    /**
+     * Gives the seed of this game. Building a new session with the same seed and settings
+     * and playing the same moves gives exactly the same game.
+     *
+     * @return the seed
+     */
+    public long getSeed() {
+<span class="fc" id="L90">        return seed;</span>
+    }
+
+    /**
+     * Gives the level id the game was started with.
+     *
+     * @return the level, for example EASY
+     */
+    public String getLevel() {
+<span class="fc" id="L99">        return level;</span>
+    }
+
+    GameEngine engine() {
+<span class="fc" id="L103">        return engine;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

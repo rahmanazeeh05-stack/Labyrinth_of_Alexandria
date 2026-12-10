@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TurnEventTranslator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.events</a> &gt; <span class="el_source">TurnEventTranslator.java</span></div><h1>TurnEventTranslator.java</h1><pre class="source lang-java linenums">package labyrinth.domain.events;
+
+import labyrinth.domain.engine.TurnEffect;
+import labyrinth.domain.model.GameState;
+import labyrinth.domain.model.Gem;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.Position;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Turns what the engine reports (the TurnEffect list of Student 1) into domain events with
+ * data. It reads the game at the end of the turn, so positions are final positions. It keeps
+ * no state and has no side effect, which makes it easy to test alone.
+ */
+public final class TurnEventTranslator {
+
+    /**
+     * Creates the translator.
+     */
+<span class="fc" id="L23">    public TurnEventTranslator() {</span>
+<span class="fc" id="L24">    }</span>
+
+    /**
+     * Builds the events of one played turn, in this order: HeroMoved, one event per effect (in
+     * the order the effects happened), EnemyMoved if the game has enemies, and GameEnded if
+     * the game is over. REACHED_EXIT and GAME_LOST give no event of their own, GameEnded covers them.
+     *
+     * @param state the game as it is at the end of the turn
+     * @param effects what happened in the turn, see TurnEffect
+     * @return the events, never empty (HeroMoved is always there)
+     * @throws NullPointerException if an argument is null
+     */
+    public List&lt;GameEvent&gt; translate(GameState state, List&lt;TurnEffect&gt; effects) {
+<span class="fc" id="L37">        Objects.requireNonNull(state);</span>
+<span class="fc" id="L38">        Objects.requireNonNull(effects);</span>
+<span class="fc" id="L39">        int turn = state.getTurn();</span>
+<span class="fc" id="L40">        Position hero = state.getHero().getPosition();</span>
+
+<span class="fc" id="L42">        List&lt;GameEvent&gt; events = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L43">        events.add(new GameEvent.HeroMoved(turn, hero));</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        for (TurnEffect effect : effects) {</span>
+<span class="fc bfc" id="L45" title="All 6 branches covered.">            switch (effect) {</span>
+<span class="fc" id="L46">                case LIFE_LOST_TO_WELL -&gt; events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.WELL));</span>
+<span class="fc" id="L47">                case LIFE_LOST_TO_ENEMY -&gt; events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.ENEMY));</span>
+<span class="fc" id="L48">                case TELEPORTED -&gt; events.add(new GameEvent.TeleportedThroughLoophole(turn, hero));</span>
+<span class="fc" id="L49">                case GEM_COLLECTED -&gt; events.add(new GameEvent.GemCollected(turn, state.getGemsCollected()));</span>
+<span class="fc" id="L50">                case GEM_SPAWNED -&gt; events.add(new GameEvent.GemSpawned(turn, newestGem(state)));</span>
+                case REACHED_EXIT, GAME_LOST -&gt; { } // GameEnded below says it
+            }
+<span class="fc" id="L53">        }</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">        if (!state.getEnemies().isEmpty()) {</span>
+<span class="fc" id="L55">            events.add(new GameEvent.EnemyMoved(turn, enemyPositions(state)));</span>
+        }
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        if (state.getStatus().isFinished()) {</span>
+<span class="fc" id="L58">            events.add(new GameEvent.GameEnded(turn, state.getStatus()));</span>
+        }
+<span class="fc" id="L60">        return events;</span>
+    }
+
+    // The spawner adds a gem as the last step of the turn, so the new gem is the last in the list.
+    private Position newestGem(GameState state) {
+<span class="fc" id="L65">        List&lt;Gem&gt; gems = state.getGems();</span>
+<span class="fc" id="L66">        return gems.get(gems.size() - 1).position();</span>
+    }
+
+    private List&lt;Position&gt; enemyPositions(GameState state) {
+<span class="fc" id="L70">        List&lt;Position&gt; positions = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        for (Enemy enemy : state.getEnemies()) {</span>
+<span class="fc" id="L72">            positions.add(enemy.getPosition());</span>
+<span class="fc" id="L73">        }</span>
+<span class="fc" id="L74">        return positions;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

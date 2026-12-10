@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Maze.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.model</a> &gt; <span class="el_source">Maze.java</span></div><h1>Maze.java</h1><pre class="source lang-java linenums">package labyrinth.domain.model;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The grid of cells. It cannot be changed after it is created, so many games can share the
+ * same maze safely. A maze can be built even if it is not playable (two entrances, no exit...);
+ * MazeValidator is the class that checks the game rules.
+ */
+public final class Maze {
+
+    private final CellType[][] cells; // cells[y][x]
+    private final int width;
+    private final int height;
+
+    /**
+     * Creates a maze from rows of cells. The array is copied, so changing it afterwards does
+     * not change the maze.
+     *
+     * @param rows the grid written as rows[y][x]
+     * @throws IllegalArgumentException if there are no rows, or a row is empty or shorter or longer than the first
+     * @throws NullPointerException if rows, or any cell inside it, is null
+     */
+<span class="fc" id="L27">    public Maze(CellType[][] rows) {</span>
+<span class="fc" id="L28">        Objects.requireNonNull(rows);</span>
+<span class="fc bfc" id="L29" title="All 4 branches covered.">        if (rows.length == 0 || rows[0].length == 0) {</span>
+<span class="fc" id="L30">            throw new IllegalArgumentException(&quot;maze must have at least one cell&quot;);</span>
+        }
+<span class="fc" id="L32">        height = rows.length;</span>
+<span class="fc" id="L33">        width = rows[0].length;</span>
+<span class="fc" id="L34">        cells = new CellType[height][width];</span>
+<span class="fc bfc" id="L35" title="All 2 branches covered.">        for (int y = 0; y &lt; height; y++) {</span>
+<span class="fc bfc" id="L36" title="All 2 branches covered.">            if (rows[y].length != width) {</span>
+<span class="fc" id="L37">                throw new IllegalArgumentException(&quot;row &quot; + y + &quot; has a different length&quot;);</span>
+            }
+<span class="fc bfc" id="L39" title="All 2 branches covered.">            for (int x = 0; x &lt; width; x++) {</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">                if (rows[y][x] == null) {</span>
+<span class="fc" id="L41">                    throw new NullPointerException(&quot;cell (&quot; + x + &quot;,&quot; + y + &quot;) is null&quot;);</span>
+                }
+<span class="fc" id="L43">                cells[y][x] = rows[y][x];</span>
+            }
+        }
+<span class="fc" id="L46">    }</span>
+
+    /**
+     * Says how many columns the maze has. The game rules allow 8 to 40 (see MazeValidator).
+     *
+     * @return the number of columns, at least 1
+     */
+    public int getWidth() {
+<span class="fc" id="L54">        return width;</span>
+    }
+
+    /**
+     * Says how many rows the maze has. The game rules allow 8 to 40 (see MazeValidator).
+     *
+     * @return the number of rows, at least 1
+     */
+    public int getHeight() {
+<span class="fc" id="L63">        return height;</span>
+    }
+
+    /**
+     * Tells if a position is on the grid. The engine uses it to reject moves off the edge.
+     *
+     * @param p the position to check
+     * @return true if x is from 0 to width-1 and y is from 0 to height-1
+     * @throws NullPointerException if p is null
+     */
+    public boolean inBounds(Position p) {
+<span class="fc bfc" id="L74" title="All 8 branches covered.">        return p.x() &gt;= 0 &amp;&amp; p.x() &lt; width &amp;&amp; p.y() &gt;= 0 &amp;&amp; p.y() &lt; height;</span>
+    }
+
+    /**
+     * Gives the kind of cell at a position.
+     *
+     * @param p a position that is inside the maze, check with inBounds first
+     * @return the cell type
+     * @throws IndexOutOfBoundsException if p is outside the maze
+     * @throws NullPointerException if p is null
+     */
+    public CellType typeAt(Position p) {
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (!inBounds(p)) {</span>
+<span class="fc" id="L87">            throw new IndexOutOfBoundsException(&quot;outside the maze: &quot; + p);</span>
+        }
+<span class="fc" id="L89">        return cells[p.y()][p.x()];</span>
+    }
+
+    /**
+     * Finds every cell of one type. The order is fixed: row by row from the top, left to
+     * right. Because of that, the same maze always gives the same list.
+     *
+     * @param type the kind of cell to look for
+     * @return the positions found, an empty list if there are none
+     */
+    public List&lt;Position&gt; positionsOf(CellType type) {
+<span class="fc" id="L100">        List&lt;Position&gt; found = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">        for (int y = 0; y &lt; height; y++) {</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">            for (int x = 0; x &lt; width; x++) {</span>
+<span class="fc bfc" id="L103" title="All 2 branches covered.">                if (cells[y][x] == type) {</span>
+<span class="fc" id="L104">                    found.add(new Position(x, y));</span>
+                }
+            }
+        }
+<span class="fc" id="L108">        return found;</span>
+    }
+
+    /**
+     * Finds the entrance. A playable maze has exactly one (MazeValidator checks it); if the
+     * maze breaks that rule, this gives the first one in reading order.
+     *
+     * @return the entrance, or empty if the maze has none
+     */
+    public Optional&lt;Position&gt; entrance() {
+<span class="fc" id="L118">        List&lt;Position&gt; entrances = positionsOf(CellType.ENTRANCE);</span>
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        if (entrances.isEmpty()) {</span>
+<span class="fc" id="L120">            return Optional.empty();</span>
+        }
+<span class="fc" id="L122">        return Optional.of(entrances.get(0));</span>
+    }
+
+    /**
+     * Gives the cells next to a position, in the fixed order up, down, left, right. Walls are
+     * included, so callers filter with CellType.isHeroPassable or isEnemyPassable.
+     *
+     * @param p the centre position
+     * @return the neighbours that are inside the maze: 4, or fewer next to an edge
+     * @throws NullPointerException if p is null
+     */
+    public List&lt;Position&gt; neighbours(Position p) {
+<span class="fc" id="L134">        List&lt;Position&gt; result = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        for (Direction d : Direction.values()) {</span>
+<span class="fc" id="L136">            Position next = p.step(d);</span>
+<span class="fc bfc" id="L137" title="All 2 branches covered.">            if (inBounds(next)) {</span>
+<span class="fc" id="L138">                result.add(next);</span>
+            }
+        }
+<span class="fc" id="L141">        return result;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

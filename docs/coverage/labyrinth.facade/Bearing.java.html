@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>Bearing.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.facade</a> &gt; <span class="el_source">Bearing.java</span></div><h1>Bearing.java</h1><pre class="source lang-java linenums">package labyrinth.facade;
+
+/** Computes the compass bearing shown on the HUD. */
+public final class Bearing {
+
+    private Bearing() {
+    }
+
+    /**
+     * Straight-line bearing from one cell to another, ignoring walls.
+     *
+     * @param fromX column of the start cell
+     * @param fromY row of the start cell
+     * @param toX column of the target cell
+     * @param toY row of the target cell
+     * @return degrees clockwise from straight up, in [0, 360); 0 when both cells coincide
+     */
+    public static double degrees(int fromX, int fromY, int toX, int toY) {
+<span class="fc" id="L19">        int dx = toX - fromX;</span>
+<span class="fc" id="L20">        int dy = toY - fromY;</span>
+<span class="fc bfc" id="L21" title="All 4 branches covered.">        if (dx == 0 &amp;&amp; dy == 0) {</span>
+<span class="fc" id="L22">            return 0.0;</span>
+        }
+<span class="fc" id="L24">        double deg = Math.toDegrees(Math.atan2(dx, -dy));</span>
+<span class="fc bfc" id="L25" title="All 2 branches covered.">        return deg &lt; 0 ? deg + 360.0 : deg;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

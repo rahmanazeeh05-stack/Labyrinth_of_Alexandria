@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LevelStrategyFactory.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.strategy</a> &gt; <span class="el_source">LevelStrategyFactory.java</span></div><h1>LevelStrategyFactory.java</h1><pre class="source lang-java linenums">package labyrinth.domain.strategy;
+
+import labyrinth.domain.creation.GameSessionBuilder;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Knows the difficulty levels: for each level id, how many enemies there are and which
+ * strategy moves them (Factory + Strategy). It configures Student 1's GameSessionBuilder, so
+ * the builder and the engine never learn the names of the levels.
+ * &lt;p&gt;
+ * Adding a fourth level = one new EnemyMovementStrategy class and one register(...) call.
+ */
+public final class LevelStrategyFactory {
+
+    /**
+     * One difficulty level.
+     *
+     * @param id the level name in upper case, for example EASY
+     * @param enemyCount how many enemies the level has
+     * @param strategy how its enemies move
+     */
+<span class="fc" id="L28">    public record Level(String id, int enemyCount, EnemyMovementStrategy strategy) {</span>
+    }
+
+<span class="fc" id="L31">    private final Map&lt;String, Level&gt; levels = new LinkedHashMap&lt;&gt;();</span>
+
+    /**
+     * Creates a factory with no levels. Most callers want withDefaultLevels().
+     */
+<span class="fc" id="L36">    public LevelStrategyFactory() {</span>
+<span class="fc" id="L37">    }</span>
+
+    /**
+     * Creates a factory with the three levels of the project: EASY (2 enemies, random walk),
+     * MEDIUM (3 enemies, greedy chase) and HARD (4 enemies, shortest path chase).
+     *
+     * @return a new factory with those levels registered
+     */
+    public static LevelStrategyFactory withDefaultLevels() {
+<span class="fc" id="L46">        return new LevelStrategyFactory()</span>
+<span class="fc" id="L47">                .register(&quot;EASY&quot;, 2, new RandomWalkStrategy())</span>
+<span class="fc" id="L48">                .register(&quot;MEDIUM&quot;, 3, new GreedyChaseStrategy())</span>
+<span class="fc" id="L49">                .register(&quot;HARD&quot;, 4, new ShortestPathChaseStrategy());</span>
+    }
+
+    /**
+     * Adds a level.
+     *
+     * @param id the level name, not blank, stored in upper case
+     * @param enemyCount how many enemies, zero or more
+     * @param strategy how the enemies move
+     * @return this factory, so calls can be chained
+     * @throws IllegalArgumentException if id is blank, enemyCount is negative or the level exists
+     * @throws NullPointerException if id or strategy is null
+     */
+    public LevelStrategyFactory register(String id, int enemyCount, EnemyMovementStrategy strategy) {
+<span class="fc" id="L63">        Objects.requireNonNull(id);</span>
+<span class="fc" id="L64">        Objects.requireNonNull(strategy);</span>
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (id.isBlank()) {</span>
+<span class="fc" id="L66">            throw new IllegalArgumentException(&quot;level id must not be blank&quot;);</span>
+        }
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        if (enemyCount &lt; 0) {</span>
+<span class="fc" id="L69">            throw new IllegalArgumentException(&quot;enemy count must not be negative&quot;);</span>
+        }
+<span class="fc" id="L71">        String key = normalise(id);</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (levels.containsKey(key)) {</span>
+<span class="fc" id="L73">            throw new IllegalArgumentException(&quot;level already registered: &quot; + key);</span>
+        }
+<span class="fc" id="L75">        levels.put(key, new Level(key, enemyCount, strategy));</span>
+<span class="fc" id="L76">        return this;</span>
+    }
+
+    /**
+     * Looks a level up.
+     *
+     * @param id the level name, upper or lower case
+     * @return the level
+     * @throws IllegalArgumentException if no level has that id (the message lists the known ones)
+     * @throws NullPointerException if id is null
+     */
+    public Level level(String id) {
+<span class="fc" id="L88">        Level level = levels.get(normalise(Objects.requireNonNull(id)));</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">        if (level == null) {</span>
+<span class="fc" id="L90">            throw new IllegalArgumentException(&quot;unknown level '&quot; + id + &quot;', known levels: &quot; + levels.keySet());</span>
+        }
+<span class="fc" id="L92">        return level;</span>
+    }
+
+    /**
+     * Lists the ids of the registered levels, in the order they were registered.
+     *
+     * @return the level ids, never null
+     */
+    public Set&lt;String&gt; levelIds() {
+<span class="fc" id="L101">        return Collections.unmodifiableSet(levels.keySet());</span>
+    }
+
+    /**
+     * Sets the level, the enemy count and the enemy movement on a builder.
+     *
+     * @param builder the builder to configure
+     * @param id the level name
+     * @return the same builder, so the call can be chained
+     * @throws IllegalArgumentException if the level is unknown
+     * @throws NullPointerException if builder or id is null
+     */
+    public GameSessionBuilder configure(GameSessionBuilder builder, String id) {
+<span class="fc" id="L114">        Objects.requireNonNull(builder);</span>
+<span class="fc" id="L115">        Level level = level(id);</span>
+<span class="fc" id="L116">        return builder.level(level.id())</span>
+<span class="fc" id="L117">                .enemyCount(level.enemyCount())</span>
+<span class="fc" id="L118">                .enemyMover(new StrategyEnemyMover(level.strategy()));</span>
+    }
+
+    private static String normalise(String id) {
+<span class="fc" id="L122">        return id.trim().toUpperCase(Locale.ROOT);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

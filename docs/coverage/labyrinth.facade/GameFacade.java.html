@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameFacade.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.facade</a> &gt; <span class="el_source">GameFacade.java</span></div><h1>GameFacade.java</h1><pre class="source lang-java linenums">package labyrinth.facade;
+
+import java.util.List;
+import labyrinth.api.dto.GameStateDto;
+import labyrinth.api.dto.HudDto;
+import labyrinth.api.dto.MazeSummaryDto;
+import labyrinth.domain.model.Direction;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.strategy.LevelStrategyFactory;
+import org.springframework.stereotype.Service;
+
+/**
+ * The single entry point from the REST layer into the game. Controllers call
+ * only this class. It keeps games in the registry, creates them on the real
+ * engine and delegates play to the {@link PlayableGame} it finds there.
+ */
+@Service
+public class GameFacade {
+
+    private final GameRegistry registry;
+    private final LevelStrategyFactory levels;
+
+    /**
+     * Creates the facade.
+     *
+     * @param registry the store of live games and the maze catalogue
+     * @param levels the registered difficulty levels
+     */
+<span class="fc" id="L29">    public GameFacade(GameRegistry registry, LevelStrategyFactory levels) {</span>
+<span class="fc" id="L30">        this.registry = registry;</span>
+<span class="fc" id="L31">        this.levels = levels;</span>
+<span class="fc" id="L32">    }</span>
+
+    /**
+     * Lists the mazes a game can be started on.
+     *
+     * @return the maze catalogue, never empty
+     */
+    public List&lt;MazeSummaryDto&gt; listMazes() {
+<span class="fc" id="L40">        return registry.mazes();</span>
+    }
+
+    /**
+     * Creates a game with the hero on the entrance, full starting lives and turn 0.
+     *
+     * @param player name of the player
+     * @param mazeId id of a maze from {@link #listMazes()}
+     * @param level a registered level, case-insensitive
+     * @param seed optional seed; the same seed and moves replay identically, may be null
+     * @return the initial state of the new game, including its id
+     * @throws MazeNotFoundException if mazeId is not in the catalogue
+     * @throws UnknownLevelException if level is not registered
+     */
+    public GameStateDto startGame(String player, String mazeId, String level, Long seed) {
+<span class="fc" id="L55">        Maze maze = registry.findMaze(mazeId).orElseThrow(() -&gt; new MazeNotFoundException(mazeId));</span>
+<span class="fc" id="L56">        requireKnownLevel(level);</span>
+<span class="fc" id="L57">        PlayableGame game = new EngineGame(registry.nextGameId(), player, maze, level, seed, levels);</span>
+<span class="fc" id="L58">        registry.put(game);</span>
+<span class="fc" id="L59">        return game.toDto();</span>
+    }
+
+    /**
+     * Plays one turn.
+     *
+     * @param gameId id of the game
+     * @param d direction the hero tries to move
+     * @return the state after the turn, with the events the turn produced
+     * @throws GameNotFoundException if gameId is unknown
+     * @throws GameFinishedException if the game is already WON or LOST
+     * @throws IllegalMoveException if the move hits a wall or leaves the grid; the turn is not consumed
+     */
+    public GameStateDto move(String gameId, Direction d) {
+<span class="fc" id="L73">        PlayableGame game = find(gameId);</span>
+<span class="fc" id="L74">        game.move(d);</span>
+<span class="fc" id="L75">        return game.toDto();</span>
+    }
+
+    /**
+     * Reads the HUD values of a game.
+     *
+     * @param gameId id of the game
+     * @return lives, position, turn, gems, level and compass bearing
+     * @throws GameNotFoundException if gameId is unknown
+     */
+    public HudDto getHud(String gameId) {
+<span class="fc" id="L86">        return find(gameId).toHud();</span>
+    }
+
+    /**
+     * Resets a game to its initial state while keeping its id, maze, level and seed.
+     *
+     * @param gameId id of the game
+     * @return the fresh initial state
+     * @throws GameNotFoundException if gameId is unknown
+     */
+    public GameStateDto restart(String gameId) {
+<span class="fc" id="L97">        PlayableGame game = find(gameId);</span>
+<span class="fc" id="L98">        game.reset();</span>
+<span class="fc" id="L99">        return game.toDto();</span>
+    }
+
+    /**
+     * Reads the current state of a game without changing it.
+     *
+     * @param gameId id of the game
+     * @return the current state
+     * @throws GameNotFoundException if gameId is unknown
+     */
+    public GameStateDto getGame(String gameId) {
+<span class="fc" id="L110">        return find(gameId).toDto();</span>
+    }
+
+    /**
+     * Removes a game.
+     *
+     * @param gameId id of the game
+     * @throws GameNotFoundException if gameId is unknown
+     */
+    public void delete(String gameId) {
+<span class="fc bfc" id="L120" title="All 2 branches covered.">        if (!registry.remove(gameId)) {</span>
+<span class="fc" id="L121">            throw new GameNotFoundException(gameId);</span>
+        }
+<span class="fc" id="L123">    }</span>
+
+    private void requireKnownLevel(String level) {
+        try {
+<span class="fc" id="L127">            levels.level(level);</span>
+<span class="fc" id="L128">        } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L129">            throw new UnknownLevelException(level, levels.levelIds());</span>
+<span class="fc" id="L130">        }</span>
+<span class="fc" id="L131">    }</span>
+
+    private PlayableGame find(String gameId) {
+<span class="fc" id="L134">        return registry.find(gameId).orElseThrow(() -&gt; new GameNotFoundException(gameId));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

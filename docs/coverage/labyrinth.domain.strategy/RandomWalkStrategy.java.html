@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RandomWalkStrategy.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.strategy</a> &gt; <span class="el_source">RandomWalkStrategy.java</span></div><h1>RandomWalkStrategy.java</h1><pre class="source lang-java linenums">package labyrinth.domain.strategy;
+
+import labyrinth.domain.engine.RandomSource;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.Hero;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.Position;
+
+import java.util.List;
+
+/** Easy level: the enemy wanders to a random legal neighbour and ignores the hero. */
+public final class RandomWalkStrategy implements EnemyMovementStrategy {
+
+    /**
+     * Creates the strategy. It keeps no state.
+     */
+<span class="fc" id="L17">    public RandomWalkStrategy() {</span>
+<span class="fc" id="L18">    }</span>
+
+    /**
+     * Picks a random legal neighbour.
+     *
+     * @param enemy the enemy that moves
+     * @param hero not used, this strategy ignores the hero
+     * @param maze the maze
+     * @param blocked cells the enemy must not enter
+     * @param random the random numbers of the game
+     * @return a random legal neighbour, or the enemy's own cell if it is boxed in
+     */
+    @Override
+    public Position next(Enemy enemy, Hero hero, Maze maze, List&lt;Position&gt; blocked, RandomSource random) {
+<span class="fc" id="L32">        return EnemyMoves.randomStep(enemy, maze, blocked, random);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
