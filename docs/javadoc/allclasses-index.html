@@ -216,9 +216,17 @@ status.</div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab4">
 <div class="block">Everything the HUD displays.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab5"><a href="labyrinth/facade/IllegalMoveException.html" title="class in labyrinth.facade">IllegalMoveException</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab5">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/facade/HudProjector.html" title="class in labyrinth.facade">HudProjector</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="block">Observer that builds the HUD.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab5"><a href="labyrinth/facade/IllegalMoveException.html" title="class in labyrinth.facade">IllegalMoveException</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab5">
 <div class="block">Thrown when a move runs into a wall or off the grid.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/domain/model/InhabitantFactory.html" title="interface in labyrinth.domain.model">InhabitantFactory</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab1">
+<div class="block">Abstract Factory for the things that live in the maze.</div>
 </div>
 <div class="col-first even-row-color all-classes-table all-classes-table-tab5"><a href="labyrinth/domain/model/InvalidMazeException.html" title="class in labyrinth.domain.model">InvalidMazeException</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab5">
@@ -232,107 +240,115 @@ status.</div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Entry point of the Spring Boot server.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/strategy/LevelStrategyFactory.html" title="class in labyrinth.domain.strategy">LevelStrategyFactory</a></div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/api/LevelController.html" title="class in labyrinth.api">LevelController</a></div>
 <div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="block">REST endpoint for the available levels.</div>
+</div>
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/strategy/LevelStrategyFactory.html" title="class in labyrinth.domain.strategy">LevelStrategyFactory</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Knows the difficulty levels: for each level id, how many enemies there are and which
 strategy moves them (Factory + Strategy).</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/domain/strategy/LevelStrategyFactory.Level.html" title="class in labyrinth.domain.strategy">LevelStrategyFactory.Level</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/domain/strategy/LevelStrategyFactory.Level.html" title="class in labyrinth.domain.strategy">LevelStrategyFactory.Level</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
 <div class="block">One difficulty level.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/engine/LoopholePairs.html" title="class in labyrinth.domain.engine">LoopholePairs</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/engine/LoopholePairs.html" title="class in labyrinth.domain.engine">LoopholePairs</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Decides which loophole leads to which.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/model/Maze.html" title="class in labyrinth.domain.model">Maze</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/model/Maze.html" title="class in labyrinth.domain.model">Maze</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">The grid of cells.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/api/MazeController.html" title="class in labyrinth.api">MazeController</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/api/MazeController.html" title="class in labyrinth.api">MazeController</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">REST endpoint for the maze catalogue.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/repository/MazeEntry.html" title="class in labyrinth.repository">MazeEntry</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/repository/MazeEntry.html" title="class in labyrinth.repository">MazeEntry</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
 <div class="block">One maze in the catalogue.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab5"><a href="labyrinth/facade/MazeNotFoundException.html" title="class in labyrinth.facade">MazeNotFoundException</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab5">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab5"><a href="labyrinth/facade/MazeNotFoundException.html" title="class in labyrinth.facade">MazeNotFoundException</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab5">
 <div class="block">Thrown when a game is started with a maze id that is not in the catalogue.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/repository/MazeRepository.html" title="interface in labyrinth.repository">MazeRepository</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab1">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/repository/MazeRepository.html" title="interface in labyrinth.repository">MazeRepository</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab1">
 <div class="block">Read-only source of the mazes a game can be played on.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/domain/adapter/MazeSource.html" title="interface in labyrinth.domain.adapter">MazeSource</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab1">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/domain/adapter/MazeSource.html" title="interface in labyrinth.domain.adapter">MazeSource</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab1">
 <div class="block">Anything that can give a Maze (Adapter pattern: the target interface).</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/MazeSummaryDto.html" title="class in labyrinth.api.dto">MazeSummaryDto</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/MazeSummaryDto.html" title="class in labyrinth.api.dto">MazeSummaryDto</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
 <div class="block">One entry of the maze catalogue shown on the start screen.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/model/MazeValidator.html" title="class in labyrinth.domain.model">MazeValidator</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/model/MazeValidator.html" title="class in labyrinth.domain.model">MazeValidator</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Checks that a maze can really be played.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab3"><a href="labyrinth/domain/engine/MoveOutcome.html" title="enum class in labyrinth.domain.engine">MoveOutcome</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab3">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab3"><a href="labyrinth/domain/engine/MoveOutcome.html" title="enum class in labyrinth.domain.engine">MoveOutcome</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab3">
 <div class="block">What happened to a move request.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/MoveRequest.html" title="class in labyrinth.api.dto">MoveRequest</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/MoveRequest.html" title="class in labyrinth.api.dto">MoveRequest</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
 <div class="block">Body of POST /api/games/{id}/moves.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/events/ObservableGameEngine.html" title="class in labyrinth.domain.events">ObservableGameEngine</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/events/ObservableGameEngine.html" title="class in labyrinth.domain.events">ObservableGameEngine</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Fills the last empty hook of the turn (step 6, notify).</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/facade/PlayableGame.html" title="interface in labyrinth.facade">PlayableGame</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab1">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/facade/PlayableGame.html" title="interface in labyrinth.facade">PlayableGame</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab1">
 <div class="block">What the facade and registry need from one live game.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/domain/model/Position.html" title="class in labyrinth.domain.model">Position</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/domain/model/Position.html" title="class in labyrinth.domain.model">Position</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
 <div class="block">A spot on the maze grid.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/PositionDto.html" title="class in labyrinth.api.dto">PositionDto</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/PositionDto.html" title="class in labyrinth.api.dto">PositionDto</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
 <div class="block">A grid coordinate as sent to the client.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/domain/engine/RandomSource.html" title="interface in labyrinth.domain.engine">RandomSource</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab1">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab1"><a href="labyrinth/domain/engine/RandomSource.html" title="interface in labyrinth.domain.engine">RandomSource</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab1">
 <div class="block">The only place the game gets random numbers from.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/strategy/RandomWalkStrategy.html" title="class in labyrinth.domain.strategy">RandomWalkStrategy</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/strategy/RandomWalkStrategy.html" title="class in labyrinth.domain.strategy">RandomWalkStrategy</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Easy level: the enemy wanders to a random legal neighbour and ignores the hero.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/config/RegistryConfig.html" title="class in labyrinth.config">RegistryConfig</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/config/RegistryConfig.html" title="class in labyrinth.config">RegistryConfig</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Exposes the GoF singleton registry and the registered levels to Spring so they can be injected.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/domain/engine/Score.html" title="class in labyrinth.domain.engine">Score</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/domain/engine/Score.html" title="class in labyrinth.domain.engine">Score</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
 <div class="block">The numbers shown at the end of a game.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/ScoreDto.html" title="class in labyrinth.api.dto">ScoreDto</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab4">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/ScoreDto.html" title="class in labyrinth.api.dto">ScoreDto</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab4">
 <div class="block">The end-of-game score the spec requires (section 2.2): gems collected,
 turns taken, lives remaining and elapsed time.</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/engine/SeededRandom.html" title="class in labyrinth.domain.engine">SeededRandom</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/engine/SeededRandom.html" title="class in labyrinth.domain.engine">SeededRandom</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">A RandomSource that starts from a seed.</div>
 </div>
-<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/strategy/ShortestPathChaseStrategy.html" title="class in labyrinth.domain.strategy">ShortestPathChaseStrategy</a></div>
-<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/strategy/ShortestPathChaseStrategy.html" title="class in labyrinth.domain.strategy">ShortestPathChaseStrategy</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
 <div class="block">Hard level (spec 2.3: "hunts you through the maze").</div>
 </div>
-<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/events/SimpleEventPublisher.html" title="class in labyrinth.domain.events">SimpleEventPublisher</a></div>
-<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="col-first even-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/events/SimpleEventPublisher.html" title="class in labyrinth.domain.events">SimpleEventPublisher</a></div>
+<div class="col-last even-row-color all-classes-table all-classes-table-tab2">
 <div class="block">The normal publisher.</div>
+</div>
+<div class="col-first odd-row-color all-classes-table all-classes-table-tab2"><a href="labyrinth/domain/creation/StandardInhabitantFactory.html" title="class in labyrinth.domain.creation">StandardInhabitantFactory</a></div>
+<div class="col-last odd-row-color all-classes-table all-classes-table-tab2">
+<div class="block">The normal inhabitants of the game.</div>
 </div>
 <div class="col-first even-row-color all-classes-table all-classes-table-tab4"><a href="labyrinth/api/dto/StartGameRequest.html" title="class in labyrinth.api.dto">StartGameRequest</a></div>
 <div class="col-last even-row-color all-classes-table all-classes-table-tab4">
