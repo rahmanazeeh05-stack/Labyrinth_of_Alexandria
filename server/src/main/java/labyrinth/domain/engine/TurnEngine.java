@@ -4,7 +4,6 @@ import labyrinth.domain.model.Direction;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.GameStatus;
-import labyrinth.domain.model.Gem;
 import labyrinth.domain.model.Hero;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.Position;
@@ -110,8 +109,7 @@ public class TurnEngine extends TurnProcessor {
         if (state().getStatus().isFinished()) {
             return;
         }
-        Gem gem = new Gem(state().getHero().getPosition());
-        if (state().removeGem(gem)) {
+        if (state().removeGemAt(state().getHero().getPosition())) {
             state().getHero().gainLife();
             state().recordGemCollected();
             effects.add(TurnEffect.GEM_COLLECTED);

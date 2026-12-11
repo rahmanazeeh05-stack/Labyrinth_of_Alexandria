@@ -37,13 +37,13 @@ class TurnEventTranslatorTest {
     @Test
     void aWellGivesALifeLostEventWithItsCause() {
         List<GameEvent> events = translator.translate(state(List.of(), List.of()), List.of(TurnEffect.LIFE_LOST_TO_WELL));
-        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.WELL), events.get(1));
+        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.WELL, 3), events.get(1));
     }
 
     @Test
     void anEnemyGivesALifeLostEventWithItsCause() {
         List<GameEvent> events = translator.translate(state(List.of(), List.of()), List.of(TurnEffect.LIFE_LOST_TO_ENEMY));
-        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.ENEMY), events.get(1));
+        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.ENEMY, 3), events.get(1));
     }
 
     @Test
@@ -65,7 +65,7 @@ class TurnEventTranslatorTest {
         state.recordGemCollected();
         state.recordGemCollected();
         List<GameEvent> events = translator.translate(state, List.of(TurnEffect.GEM_COLLECTED));
-        assertEquals(new GameEvent.GemCollected(3, 2), events.get(1));
+        assertEquals(new GameEvent.GemCollected(3, 2, 3), events.get(1));
     }
 
     @Test

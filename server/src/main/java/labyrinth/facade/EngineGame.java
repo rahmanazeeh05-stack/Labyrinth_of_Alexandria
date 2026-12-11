@@ -32,6 +32,7 @@ final class EngineGame implements PlayableGame {
 
     private GameSession session;
     private EventLogListener log;
+    private HudProjector hud;
     private List<GameEvent> lastEvents = List.of();
 
     /**
@@ -104,12 +105,12 @@ final class EngineGame implements PlayableGame {
 
     @Override
     public synchronized GameStateDto toDto() {
-        return GameStateAssembler.toDto(id, session, lastEvents);
+        return GameStateAssembler.toDto(id, session, lastEvents, hud.hud());
     }
 
     @Override
     public synchronized HudDto toHud() {
-        return GameStateAssembler.toHud(session);
+        return hud.hud();
     }
 
     private void newSession() {
@@ -119,6 +120,9 @@ final class EngineGame implements PlayableGame {
         GameSessionBuilder builder = levels.configure(new GameSessionBuilder().maze(maze).seed(seed), level)
                 .eventPublisher(publisher);
         session = tuning.apply(builder).build();
+        hud = new HudProjector(maze, session.getLevel(),
+                session.getState().getHero().getPosition(), session.getState().getHero().getLives());
+        publisher.subscribe(hud);
         log = listener;
         lastEvents = List.of();
     }

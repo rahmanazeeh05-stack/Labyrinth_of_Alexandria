@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameState.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.model</a> &gt; <span class="el_source">GameState.java</span></div><h1>GameState.java</h1><pre class="source lang-java linenums">package labyrinth.domain.model;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Everything that describes one game right now: maze, hero, enemies, gems, turn number and
+ * status. It only holds data. The rules that change it live in the engine.
+ */
+public final class GameState {
+
+    private final Maze maze;
+    private final Hero hero;
+    private final List&lt;Enemy&gt; enemies;
+    private final List&lt;Gem&gt; gems;
+<span class="fc" id="L18">    private int turn = 0;</span>
+<span class="fc" id="L19">    private int gemsCollected = 0;</span>
+<span class="fc" id="L20">    private GameStatus status = GameStatus.IN_PROGRESS;</span>
+
+    /**
+     * Creates the state of a new game: turn 0 and status IN_PROGRESS. The two lists are copied.
+     *
+     * @param maze the maze to play in
+     * @param hero the hero, already placed on the entrance
+     * @param enemies the enemies at the start
+     * @param gems the gems at the start, usually none
+     * @throws NullPointerException if any argument is null
+     */
+<span class="fc" id="L31">    public GameState(Maze maze, Hero hero, List&lt;Enemy&gt; enemies, List&lt;Gem&gt; gems) {</span>
+<span class="fc" id="L32">        this.maze = Objects.requireNonNull(maze);</span>
+<span class="fc" id="L33">        this.hero = Objects.requireNonNull(hero);</span>
+<span class="fc" id="L34">        this.enemies = new ArrayList&lt;&gt;(enemies);</span>
+<span class="fc" id="L35">        this.gems = new ArrayList&lt;&gt;(gems);</span>
+<span class="fc" id="L36">    }</span>
+
+    /**
+     * Gives the maze of this game.
+     *
+     * @return the maze, which never changes
+     */
+    public Maze getMaze() {
+<span class="fc" id="L44">        return maze;</span>
+    }
+
+    /**
+     * Gives the hero of this game.
+     *
+     * @return the hero, whose lives and position change as the game goes on
+     */
+    public Hero getHero() {
+<span class="fc" id="L53">        return hero;</span>
+    }
+
+    /**
+     * Gives the enemies. The list cannot be changed (no adding or removing), but each enemy
+     * can still be moved.
+     *
+     * @return a read-only list, in the same order for the whole game
+     */
+    public List&lt;Enemy&gt; getEnemies() {
+<span class="fc" id="L63">        return Collections.unmodifiableList(enemies);</span>
+    }
+
+    /**
+     * Gives the gems that are lying on the board right now.
+     *
+     * @return a read-only list, use addGem and removeGem to change it
+     */
+    public List&lt;Gem&gt; getGems() {
+<span class="fc" id="L72">        return Collections.unmodifiableList(gems);</span>
+    }
+
+    /**
+     * Puts a gem on the board. The spawner is responsible for the rules (free floor cell, at most
+     * G gems), this method does not check them.
+     *
+     * @param gem the gem to add
+     * @throws NullPointerException if gem is null
+     */
+    public void addGem(Gem gem) {
+<span class="fc" id="L83">        gems.add(Objects.requireNonNull(gem));</span>
+<span class="fc" id="L84">    }</span>
+
+    /**
+     * Takes a gem off the board, for example when the hero picks it up.
+     *
+     * @param gem the gem to remove
+     * @return true if the gem was on the board, false if it was not
+     */
+    public boolean removeGem(Gem gem) {
+<span class="fc" id="L93">        return gems.remove(gem);</span>
+    }
+
+    /**
+     * Takes the gem on a cell off the board, if there is one.
+     *
+     * @param position the cell to look at
+     * @return true if a gem was there and is now removed, false if the cell had no gem
+     */
+    public boolean removeGemAt(Position position) {
+<span class="fc" id="L103">        return gems.removeIf(g -&gt; g.position().equals(position));</span>
+    }
+
+    /**
+     * Says how many gems the hero picked up so far, also those she picked up at 5 lives.
+     *
+     * @return the number of gems collected, 0 for a new game
+     */
+    public int getGemsCollected() {
+<span class="fc" id="L112">        return gemsCollected;</span>
+    }
+
+    /** Adds one to the gems collected. The engine calls it each time the hero picks up a gem. */
+    public void recordGemCollected() {
+<span class="fc" id="L117">        gemsCollected++;</span>
+<span class="fc" id="L118">    }</span>
+
+    /**
+     * Says how many turns were played. Only moves that were accepted count, a move into a
+     * wall does not.
+     *
+     * @return the turn number, 0 for a new game
+     */
+    public int getTurn() {
+<span class="fc" id="L127">        return turn;</span>
+    }
+
+    /** Adds one to the turn counter. The engine calls it once for each accepted move. */
+    public void nextTurn() {
+<span class="fc" id="L132">        turn++;</span>
+<span class="fc" id="L133">    }</span>
+
+    /**
+     * Says if the game is running, won or lost.
+     *
+     * @return the current status
+     */
+    public GameStatus getStatus() {
+<span class="fc" id="L141">        return status;</span>
+    }
+
+    /**
+     * Changes the status. Only the engine should call this. Nothing stops you from setting a
+     * finished game back to IN_PROGRESS, so the engine must never do it.
+     *
+     * @param status the new status
+     * @throws NullPointerException if status is null
+     */
+    public void setStatus(GameStatus status) {
+<span class="fc" id="L152">        this.status = Objects.requireNonNull(status);</span>
+<span class="fc" id="L153">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

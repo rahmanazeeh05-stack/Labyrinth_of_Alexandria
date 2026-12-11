@@ -50,7 +50,7 @@ class ObserverAndStrategySwapTest {
         publisher.subscribe(a);
         publisher.subscribe(a);
         publisher.subscribe(second::add);
-        GameEvent event = new GameEvent.GemCollected(1, 1);
+        GameEvent event = new GameEvent.GemCollected(1, 1, 3);
         publisher.publish(event);
         assertEquals(List.of(event), first);
         assertEquals(List.of(event), second);
@@ -63,18 +63,18 @@ class ObserverAndStrategySwapTest {
     @Test
     void drainReturnsOnlyEventsSinceTheLastDrain() {
         EventLogListener log = new EventLogListener();
-        log.onEvent(new GameEvent.GemCollected(1, 1));
+        log.onEvent(new GameEvent.GemCollected(1, 1, 3));
         assertEquals(1, log.drain().size());
         assertTrue(log.drain().isEmpty());
-        log.onEvent(new GameEvent.GemCollected(2, 2));
-        assertEquals(List.of(new GameEvent.GemCollected(2, 2)), log.drain());
+        log.onEvent(new GameEvent.GemCollected(2, 2, 3));
+        assertEquals(List.of(new GameEvent.GemCollected(2, 2, 3)), log.drain());
         assertEquals(2, log.events().size());
     }
 
     @Test
     void everyEventReportsItsClassNameAsType() {
         assertEquals("HeroMoved", new GameEvent.HeroMoved(1, new Position(1, 1)).type());
-        assertEquals("LifeLost", new GameEvent.LifeLost(1, GameEvent.LifeLossCause.WELL).type());
+        assertEquals("LifeLost", new GameEvent.LifeLost(1, GameEvent.LifeLossCause.WELL, 2).type());
         assertEquals("GemSpawned", new GameEvent.GemSpawned(1, new Position(1, 1)).type());
         assertEquals("TeleportedThroughLoophole",
                 new GameEvent.TeleportedThroughLoophole(1, new Position(1, 1)).type());

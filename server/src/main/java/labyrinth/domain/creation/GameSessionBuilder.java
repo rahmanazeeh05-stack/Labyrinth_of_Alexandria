@@ -12,6 +12,7 @@ import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.Hero;
+import labyrinth.domain.model.InhabitantFactory;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.MazeValidator;
 import labyrinth.domain.model.Position;
@@ -46,6 +47,7 @@ public final class GameSessionBuilder {
     private Clock clock = Clock.systemUTC();
     private EnemyMover enemyMover = EnemyMover.STAND_STILL;
     private GameEventPublisher eventPublisher;
+    private InhabitantFactory inhabitants = new StandardInhabitantFactory();
 
     /** Creates a builder with all the default settings. Only the maze is still missing. */
     public GameSessionBuilder() {
@@ -173,6 +175,19 @@ public final class GameSessionBuilder {
     }
 
     /**
+     * Sets the factory that makes the hero, the enemies and the gems (Abstract Factory). If you
+     * never call it, StandardInhabitantFactory is used.
+     *
+     * @param factory the factory
+     * @return this builder
+     * @throws NullPointerException if factory is null
+     */
+    public GameSessionBuilder inhabitants(InhabitantFactory factory) {
+        this.inhabitants = Objects.requireNonNull(factory);
+        return this;
+    }
+
+    /**
      * Builds a new game: checks the maze, puts the hero on the entrance, places the enemies
      * on random floor cells and creates the engine. Each call gives a fresh game.
      *
@@ -190,9 +205,9 @@ public final class GameSessionBuilder {
         long usedSeed = seed != null ? seed : System.nanoTime();
         RandomSource random = new SeededRandom(usedSeed);
 
-        Hero hero = new Hero(maze.entrance().get());
+        Hero hero = inhabitants.createHero(maze.entrance().get());
         GameState state = new GameState(maze, hero, placeEnemies(random), List.of());
-        GemSpawner spawner = new GemSpawner(random, gemProbability, maxGems);
+        GemSpawner spawner = new GemSpawner(random, inhabitants, gemProbability, maxGems);
         GameEngine engine = eventPublisher == null
                 ? new GameEngine(state, spawner, enemyMover, random)
                 : new ObservableGameEngine(state, spawner, enemyMover, random, eventPublisher);
@@ -213,7 +228,7 @@ public final class GameSessionBuilder {
         List<Enemy> enemies = new ArrayList<>();
         for (int i = 0; i < enemyCount; i++) {
             Position chosen = candidates.remove(random.nextInt(candidates.size()));
-            enemies.add(new Enemy(chosen));
+            enemies.add(inhabitants.createEnemy(chosen));
         }
         return enemies;
     }

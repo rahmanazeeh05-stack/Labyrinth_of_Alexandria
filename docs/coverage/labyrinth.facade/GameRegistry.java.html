@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameRegistry.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.facade</a> &gt; <span class="el_source">GameRegistry.java</span></div><h1>GameRegistry.java</h1><pre class="source lang-java linenums">package labyrinth.facade;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import labyrinth.api.dto.MazeSummaryDto;
+import labyrinth.domain.model.Maze;
+import labyrinth.repository.ClasspathMazeRepository;
+import labyrinth.repository.MazeEntry;
+import labyrinth.repository.MazeRepository;
+
+/**
+ * The one store of live games and the maze catalogue. This is the GoF
+ * Singleton: the constructor is private and the class itself guarantees a
+ * single instance through the initialization-on-demand holder idiom, which is
+ * thread-safe without explicit locking. Spring receives the same instance
+ * through a bean method that returns {@link #getInstance()}.
+ */
+public final class GameRegistry {
+
+    private static final class Holder {
+<span class="fc" id="L24">        private static final GameRegistry INSTANCE = new GameRegistry();</span>
+    }
+
+<span class="fc" id="L27">    private final Map&lt;String, PlayableGame&gt; games = new ConcurrentHashMap&lt;&gt;();</span>
+<span class="fc" id="L28">    private final AtomicLong nextId = new AtomicLong(1);</span>
+<span class="fc" id="L29">    private final MazeRepository mazeRepository = new ClasspathMazeRepository();</span>
+<span class="fc" id="L30">    private final List&lt;MazeSummaryDto&gt; summaries = mazeRepository.all().stream()</span>
+<span class="fc" id="L31">            .map(e -&gt; new MazeSummaryDto(e.id(), e.name(), e.maze().getWidth(), e.maze().getHeight()))</span>
+<span class="fc" id="L32">            .toList();</span>
+
+<span class="fc" id="L34">    private GameRegistry() {</span>
+<span class="fc" id="L35">    }</span>
+
+    /**
+     * Returns the single registry.
+     *
+     * @return the same instance on every call from every thread
+     */
+    public static GameRegistry getInstance() {
+<span class="fc" id="L43">        return Holder.INSTANCE;</span>
+    }
+
+    /**
+     * Reserves the next game id.
+     *
+     * @return a unique id such as g1, g2, ...
+     */
+    public String nextGameId() {
+<span class="fc" id="L52">        return &quot;g&quot; + nextId.getAndIncrement();</span>
+    }
+
+    /**
+     * Stores a game under its own id, replacing any game with that id.
+     *
+     * @param game the game to keep
+     */
+    public void put(PlayableGame game) {
+<span class="fc" id="L61">        games.put(game.id(), game);</span>
+<span class="fc" id="L62">    }</span>
+
+    /**
+     * Looks a game up.
+     *
+     * @param id the game id
+     * @return the game, or empty if the id is unknown
+     */
+    public Optional&lt;PlayableGame&gt; find(String id) {
+<span class="fc" id="L71">        return Optional.ofNullable(games.get(id));</span>
+    }
+
+    /**
+     * Removes a game.
+     *
+     * @param id the game id
+     * @return true if a game was removed, false if the id was unknown
+     */
+    public boolean remove(String id) {
+<span class="fc bfc" id="L81" title="All 2 branches covered.">        return games.remove(id) != null;</span>
+    }
+
+    /**
+     * The maze catalogue as the API shows it.
+     *
+     * @return the available mazes, never empty
+     */
+    public List&lt;MazeSummaryDto&gt; mazes() {
+<span class="fc" id="L90">        return summaries;</span>
+    }
+
+    /**
+     * Tells whether a maze id is in the catalogue.
+     *
+     * @param mazeId the id to check
+     * @return true if a maze with that id exists
+     */
+    public boolean hasMaze(String mazeId) {
+<span class="fc" id="L100">        return mazeRepository.find(mazeId).isPresent();</span>
+    }
+
+    /**
+     * Fetches a maze to play on.
+     *
+     * @param mazeId the maze id
+     * @return the maze, or empty if the id is unknown
+     */
+    public Optional&lt;Maze&gt; findMaze(String mazeId) {
+<span class="fc" id="L110">        return mazeRepository.find(mazeId).map(MazeEntry::maze);</span>
+    }
+
+    /** Forgets all games and restarts id numbering. For tests only. */
+    void reset() {
+<span class="fc" id="L115">        games.clear();</span>
+<span class="fc" id="L116">        nextId.set(1);</span>
+<span class="fc" id="L117">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

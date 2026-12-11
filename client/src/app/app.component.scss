@@ -1,0 +1,45 @@
+.error-banner {
+  position: fixed;
+  top: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 16px;
+  background: rgba(24, 14, 7, 0.92);
+  border-left: 2px solid var(--accent-crimson);
+  color: var(--palette-chalk);
+  font-size: 13px;
+  z-index: 25;
+
+  button {
+    padding: 4px 10px;
+    border: 1px solid var(--palette-taupe);
+    background: transparent;
+    color: var(--palette-chalk);
+    font-size: 11px;
+    cursor: pointer;
+  }
+}
+
+.exit-preview-btn {
+  position: fixed;
+  bottom: 18px;
+  left: 20px;
+  padding: 7px 14px;
+  border: 1px solid rgba(151, 131, 115, 0.45);
+  background: rgba(18, 10, 4, 0.78);
+  color: var(--palette-dust);
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  z-index: 15;
+
+  &:hover {
+    color: var(--palette-chalk);
+    border-color: var(--palette-chalk);
+  }
+}

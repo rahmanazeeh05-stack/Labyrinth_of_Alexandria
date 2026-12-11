@@ -93,4 +93,17 @@ class ShortestPathChaseStrategyTest {
     void rejectsANegativeRadius() {
         assertThrows(IllegalArgumentException.class, () -> new ShortestPathChaseStrategy(-1));
     }
+
+    @Test
+    void defaultHardStrategyHuntsTheHeroAcrossTheWholeMaze() {
+        // Spec 2.3: Hard "hunts you through the maze", so distance must not stop the chase.
+        Maze corridor = TestMazes.of("##############",
+                                     "#............#",
+                                     "##############");
+        Enemy enemy = new Enemy(new Position(1, 1));
+        Hero hero = new Hero(new Position(12, 1)); // 11 cells away, far beyond Medium's radius
+        // ScriptedRandom with no values would throw if the strategy fell back to wandering
+        assertEquals(new Position(2, 1), new ShortestPathChaseStrategy()
+                .next(enemy, hero, corridor, List.of(), new ScriptedRandom()));
+    }
 }

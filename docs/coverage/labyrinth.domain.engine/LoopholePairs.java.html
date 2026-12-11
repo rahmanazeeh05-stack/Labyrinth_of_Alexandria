@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>LoopholePairs.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.engine</a> &gt; <span class="el_source">LoopholePairs.java</span></div><h1>LoopholePairs.java</h1><pre class="source lang-java linenums">package labyrinth.domain.engine;
+
+import labyrinth.domain.model.CellType;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.Position;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Decides which loophole leads to which. Our team rule: take the loopholes in reading order
+ * (row by row, left to right) and pair the 1st with the 2nd, the 3rd with the 4th, and so on.
+ */
+public final class LoopholePairs {
+
+<span class="fc" id="L18">    private final Map&lt;Position, Position&gt; partners = new HashMap&lt;&gt;();</span>
+
+    /**
+     * Pairs up the loopholes of a maze. If the number is odd, the last one gets no partner
+     * (MazeValidator rejects such mazes, but this class does not crash on them).
+     *
+     * @param maze the maze to read the loopholes from
+     * @throws NullPointerException if maze is null
+     */
+<span class="fc" id="L27">    public LoopholePairs(Maze maze) {</span>
+<span class="fc" id="L28">        List&lt;Position&gt; loopholes = maze.positionsOf(CellType.LOOPHOLE);</span>
+<span class="fc bfc" id="L29" title="All 2 branches covered.">        for (int i = 0; i + 1 &lt; loopholes.size(); i += 2) {</span>
+<span class="fc" id="L30">            Position first = loopholes.get(i);</span>
+<span class="fc" id="L31">            Position second = loopholes.get(i + 1);</span>
+<span class="fc" id="L32">            partners.put(first, second);</span>
+<span class="fc" id="L33">            partners.put(second, first);</span>
+        }
+<span class="fc" id="L35">    }</span>
+
+    /**
+     * Finds where a loophole leads.
+     *
+     * @param loophole the position of a loophole cell
+     * @return its partner, or empty if the position has none (not a loophole, or the odd one out)
+     */
+    public Optional&lt;Position&gt; partnerOf(Position loophole) {
+<span class="fc" id="L44">        return Optional.ofNullable(partners.get(loophole));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

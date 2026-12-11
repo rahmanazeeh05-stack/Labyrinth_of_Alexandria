@@ -81,8 +81,8 @@ class GameRegistryTest {
     }
 
     @Test
-    void catalogueHasTwoMazesAndAnswersMembership() {
-        assertEquals(2, registry.mazes().size());
+    void catalogueHasFourMazesAndAnswersMembership() {
+        assertEquals(4, registry.mazes().size());
         assertTrue(registry.hasMaze("catacombs"));
         assertTrue(registry.findMaze("hall").isPresent());
         assertFalse(registry.hasMaze("missing"));

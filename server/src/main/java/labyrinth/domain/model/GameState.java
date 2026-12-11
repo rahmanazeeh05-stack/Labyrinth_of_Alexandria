@@ -94,6 +94,16 @@ public final class GameState {
     }
 
     /**
+     * Takes the gem on a cell off the board, if there is one.
+     *
+     * @param position the cell to look at
+     * @return true if a gem was there and is now removed, false if the cell had no gem
+     */
+    public boolean removeGemAt(Position position) {
+        return gems.removeIf(g -> g.position().equals(position));
+    }
+
+    /**
      * Says how many gems the hero picked up so far, also those she picked up at 5 lives.
      *
      * @return the number of gems collected, 0 for a new game

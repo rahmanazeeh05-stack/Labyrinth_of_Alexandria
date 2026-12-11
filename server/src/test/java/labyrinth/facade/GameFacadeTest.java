@@ -33,11 +33,27 @@ class GameFacadeTest {
     }
 
     @Test
-    void catalogueListsTheTwoBundledMazes() {
+    void catalogueListsTheFourBundledMazes() {
         var ids = facade.listMazes().stream().map(m -> m.id()).toList();
-        assertEquals(List.of("catacombs", "hall"), ids);
+        assertEquals(List.of("catacombs", "hall", "serapeum", "necropolis"), ids);
         assertEquals(12, facade.listMazes().get(0).width());
         assertEquals(9, facade.listMazes().get(0).height());
+    }
+
+    @Test
+    void levelsAreListedInRegistrationOrder() {
+        assertEquals(List.of("EASY", "MEDIUM", "HARD"), facade.listLevels());
+    }
+
+    @Test
+    void aFourthLevelNeedsOnlyARegistration() {
+        LevelStrategyFactory four = LevelStrategyFactory.withDefaultLevels()
+                .register("NIGHTMARE", 5, new labyrinth.domain.strategy.ShortestPathChaseStrategy());
+        GameFacade bigger = new GameFacade(registry, four);
+        assertEquals(List.of("EASY", "MEDIUM", "HARD", "NIGHTMARE"), bigger.listLevels());
+        GameStateDto s = bigger.startGame("jana", "catacombs", "nightmare", 5L);
+        assertEquals("NIGHTMARE", s.level());
+        assertEquals(5, s.enemies().size());
     }
 
     @ParameterizedTest

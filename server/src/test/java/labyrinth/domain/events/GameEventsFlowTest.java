@@ -40,7 +40,7 @@ class GameEventsFlowTest {
         assertEquals(List.of(
                 new GameEvent.HeroMoved(1, new Position(2, 1)),
                 new GameEvent.HeroMoved(2, new Position(1, 1)),
-                new GameEvent.LifeLost(2, GameEvent.LifeLossCause.WELL)), log.events());
+                new GameEvent.LifeLost(2, GameEvent.LifeLossCause.WELL, 2)), log.events());
     }
 
     @Test

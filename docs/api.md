@@ -7,6 +7,7 @@ Base URL: `http://localhost:8080`. All bodies are JSON. This file is the frozen 
 | Method and path | Body | Success | Errors |
 |---|---|---|---|
 | GET `/api/mazes` | none | 200, list of `{id, name, width, height}` | none |
+| GET `/api/levels` | none | 200, list of level ids in order, for example `["EASY","MEDIUM","HARD"]` | none |
 | POST `/api/games` | `{playerName, mazeId, level, seed?}` | 201, GameState, `Location: /api/games/{id}` | 400 INVALID_REQUEST, MALFORMED_REQUEST or UNKNOWN_LEVEL; 404 MAZE_NOT_FOUND |
 | GET `/api/games/{id}` | none | 200, GameState | 404 GAME_NOT_FOUND |
 | POST `/api/games/{id}/moves` | `{direction}` | 200, GameState with the events of the turn | 400 ILLEGAL_MOVE, INVALID_REQUEST or MALFORMED_REQUEST; 404 GAME_NOT_FOUND; 409 GAME_FINISHED |
@@ -14,8 +15,8 @@ Base URL: `http://localhost:8080`. All bodies are JSON. This file is the frozen 
 | POST `/api/games/{id}/restart` | none | 200, GameState | 404 GAME_NOT_FOUND |
 | DELETE `/api/games/{id}` | none | 204 | 404 GAME_NOT_FOUND |
 
-Mazes: `catacombs` (text format, 12x9) and `hall` (JSON format, 10x9).
-`level` is case-insensitive and one of `EASY` (2 enemies, random walk), `MEDIUM` (3, greedy chase), `HARD` (4, shortest-path chase). `direction` is one of `UP`, `DOWN`, `LEFT`, `RIGHT`.
+Mazes: `catacombs` (text format, 12x9), `hall` (JSON format, 10x9), `serapeum` (text, 22x16) and `necropolis` (text, 30x22). Loopholes pair up in reading order (left to right, top to bottom): the 1st with the 2nd, the 3rd with the 4th. Every shipped maze can be won without stepping on a well or loophole.
+`level` is case-insensitive and one of the ids from `GET /api/levels`. The shipped ones are `EASY` (2 enemies, random walk), `MEDIUM` (3, greedy chase), `HARD` (4, shortest-path chase). A new level is one strategy class plus one `register(...)` line in `RegistryConfig`, and it shows up in the list by itself. `direction` is one of `UP`, `DOWN`, `LEFT`, `RIGHT`.
 A move into a wall or off the grid is rejected with 400 and does not consume a turn. A move on a WON or LOST game is rejected with 409.
 The same `seed` with the same maze, level and moves always replays identically. Restart keeps the maze, level and seed, so the layout is the same.
 
@@ -30,7 +31,8 @@ The same `seed` with the same maze, level and moves always replays identically. 
   "enemies": [{"x": 5, "y": 5}],
   "gems": [{"x": 2, "y": 3}],
   "events": [{"type": "LifeLost", "turn": 3}],
-  "hud": {"lives": 3, "x": 1, "y": 1, "turn": 3, "gems": 0, "level": "EASY", "bearingDeg": 123.69}
+  "hud": {"lives": 3, "x": 1, "y": 1, "turn": 3, "gems": 0, "level": "EASY", "bearingDeg": 123.69},
+  "score": null
 }
 ```
 
@@ -39,6 +41,13 @@ The same `seed` with the same maze, level and moves always replays identically. 
 - `events` holds only the events of the most recent turn, in order. Types: `HeroMoved`, `LifeLost`, `GemSpawned`, `GemCollected`, `TeleportedThroughLoophole`, `EnemyMoved`, `GameEnded`. A turn always starts with `HeroMoved` and ends with `GameEnded` when the game finishes. `EnemyMoved` appears only when the level has enemies.
 - `hud.bearingDeg` is computed on the server: straight-line angle from the hero to the nearest exit, degrees clockwise from straight up, in [0, 360). The client only rotates the arrow by this value.
 - `hud.gems` is the number of gems collected so far.
+- `score` is `null` while `status` is `IN_PROGRESS`. Once the game is `WON` or `LOST` it holds the end-of-game score required by the spec (section 2.2), computed on the server:
+
+  ```json
+  {"gemsCollected": 2, "turnsTaken": 41, "livesRemaining": 1, "elapsedSeconds": 87}
+  ```
+
+  `turnsTaken` never counts a refused move. `elapsedSeconds` stops counting at the turn that ended the game. A restart clears the score back to `null`.
 
 ## Error body
 
@@ -54,6 +63,7 @@ Error codes: `ILLEGAL_MOVE`, `INVALID_REQUEST`, `MALFORMED_REQUEST`, `UNKNOWN_LE
 
 ```bash
 curl -s localhost:8080/api/mazes
+curl -s localhost:8080/api/levels
 curl -s -X POST localhost:8080/api/games -H 'Content-Type: application/json' \
   -d '{"playerName":"jana","mazeId":"catacombs","level":"EASY","seed":7}'
 curl -s -X POST localhost:8080/api/games/g1/moves -H 'Content-Type: application/json' -d '{"direction":"RIGHT"}'

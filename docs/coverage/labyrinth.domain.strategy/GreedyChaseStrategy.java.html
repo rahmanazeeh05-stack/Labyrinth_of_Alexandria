@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GreedyChaseStrategy.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.strategy</a> &gt; <span class="el_source">GreedyChaseStrategy.java</span></div><h1>GreedyChaseStrategy.java</h1><pre class="source lang-java linenums">package labyrinth.domain.strategy;
+
+import labyrinth.domain.engine.RandomSource;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.Hero;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.Position;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Medium level. Inside the sensing radius the enemy takes the legal step that brings it
+ * closest to the hero (Manhattan distance), and it does not look at walls beyond that step,
+ * so it can get stuck behind one. Outside the radius it wanders at random.
+ */
+public final class GreedyChaseStrategy implements EnemyMovementStrategy {
+
+    /** The sensing radius the team agreed on (assumption written in the README). */
+    public static final int DEFAULT_RADIUS = 4;
+
+    private final int radius;
+
+    /**
+     * Creates the strategy with the default radius of 4.
+     */
+    public GreedyChaseStrategy() {
+<span class="fc" id="L28">        this(DEFAULT_RADIUS);</span>
+<span class="fc" id="L29">    }</span>
+
+    /**
+     * Creates the strategy.
+     *
+     * @param radius how far the enemy senses the hero, in Manhattan distance; 0 means only
+     *               when it is already on her cell
+     * @throws IllegalArgumentException if radius is negative
+     */
+<span class="fc" id="L38">    public GreedyChaseStrategy(int radius) {</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        if (radius &lt; 0) {</span>
+<span class="fc" id="L40">            throw new IllegalArgumentException(&quot;radius must not be negative&quot;);</span>
+        }
+<span class="fc" id="L42">        this.radius = radius;</span>
+<span class="fc" id="L43">    }</span>
+
+    /**
+     * Steps toward the hero if she is within the radius, otherwise walks at random. Inside the
+     * radius the enemy only moves if a legal neighbour is strictly closer, else it stays. Random
+     * numbers are used only to break a tie between equally good steps.
+     *
+     * @param enemy the enemy that moves
+     * @param hero the hero to chase
+     * @param maze the maze
+     * @param blocked cells the enemy must not enter
+     * @param random the random numbers of the game
+     * @return the chosen cell, see EnemyMovementStrategy
+     */
+    @Override
+    public Position next(Enemy enemy, Hero hero, Maze maze, List&lt;Position&gt; blocked, RandomSource random) {
+<span class="fc" id="L59">        Position here = enemy.getPosition();</span>
+<span class="fc" id="L60">        int current = here.manhattanDistanceTo(hero.getPosition());</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (current &gt; radius) {</span>
+<span class="fc" id="L62">            return EnemyMoves.randomStep(enemy, maze, blocked, random);</span>
+        }
+<span class="fc" id="L64">        int best = current;</span>
+<span class="fc" id="L65">        List&lt;Position&gt; bestCells = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (Position candidate : EnemyMoves.legalNeighbours(here, maze, blocked)) {</span>
+<span class="fc" id="L67">            int distance = candidate.manhattanDistanceTo(hero.getPosition());</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            if (distance &lt; best) {</span>
+<span class="fc" id="L69">                best = distance;</span>
+<span class="fc" id="L70">                bestCells.clear();</span>
+<span class="fc" id="L71">                bestCells.add(candidate);</span>
+<span class="pc bpc" id="L72" title="1 of 4 branches missed.">            } else if (distance == best &amp;&amp; best &lt; current) {</span>
+<span class="fc" id="L73">                bestCells.add(candidate);</span>
+            }
+<span class="fc" id="L75">        }</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">        if (bestCells.isEmpty()) {</span>
+<span class="fc" id="L77">            return here;</span>
+        }
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        return bestCells.size() == 1 ? bestCells.get(0) : bestCells.get(random.nextInt(bestCells.size()));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

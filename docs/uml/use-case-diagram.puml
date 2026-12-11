@@ -1,0 +1,95 @@
+@startuml use-case-diagram
+title The Labyrinth of Alexandria - Use-Case Diagram
+
+left to right direction
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam packageStyle rectangle
+skinparam defaultFontName Helvetica
+skinparam ArrowColor #444444
+skinparam actor {
+  BackgroundColor #FFF4D6
+  BorderColor #8A6D1D
+}
+skinparam usecase {
+  BackgroundColor #EAF2FB
+  BorderColor #2F5D8C
+}
+skinparam rectangle {
+  BackgroundColor #FAFAFA
+  BorderColor #888888
+}
+
+actor "Player" as Player
+
+rectangle "Labyrinth of Alexandria (Angular client + Spring Boot server)" {
+
+  ' ---- Session management ----
+  usecase "Browse Mazes" as UC_Browse
+  usecase "Start Game" as UC_Start
+  usecase "Choose Maze" as UC_Maze
+  usecase "Choose Level\n(Easy / Medium / Hard)" as UC_Level
+  usecase "Restart Game" as UC_Restart
+  usecase "Delete Game" as UC_Delete
+
+  ' ---- Core turn ----
+  usecase "Move Hero\n(play one turn)" as UC_Move
+  usecase "Apply Cell Effects" as UC_Cell
+  usecase "Move Enemies" as UC_Enemies
+  usecase "Spawn Gem\n(with probability p)" as UC_Spawn
+  usecase "Update HUD" as UC_Hud
+
+  ' ---- Outcomes of a turn (extensions) ----
+  usecase "Reject Illegal Move" as UC_Reject
+  usecase "Collect Gem" as UC_Gem
+  usecase "Fall Into Well" as UC_Well
+  usecase "Take Loophole" as UC_Loop
+  usecase "Meet Enemy" as UC_Enemy
+  usecase "Lose Life" as UC_Life
+  usecase "Win Game\n(reach exit)" as UC_Win
+  usecase "Lose Game\n(0 lives)" as UC_Lose
+  usecase "View Final Score" as UC_Score
+
+  ' ---- Error handling ----
+  usecase "Show Error Message" as UC_Error
+}
+
+' ---- Player goals ----
+Player --> UC_Browse
+Player --> UC_Start
+Player --> UC_Move
+Player --> UC_Restart
+Player --> UC_Delete
+
+' ---- Start Game ----
+UC_Start ..> UC_Maze  : <<include>>
+UC_Start ..> UC_Level : <<include>>
+
+' ---- Move Hero: mandatory sub-steps ----
+UC_Move ..> UC_Cell    : <<include>>
+UC_Move ..> UC_Enemies : <<include>>
+UC_Move ..> UC_Spawn   : <<include>>
+UC_Move ..> UC_Hud     : <<include>>
+
+' ---- Move Hero: conditional outcomes ----
+UC_Reject ..> UC_Move  : <<extend>>\n[wall / off grid]
+UC_Gem    ..> UC_Cell  : <<extend>>\n[gem on cell]
+UC_Well   ..> UC_Cell  : <<extend>>\n[well on cell]
+UC_Loop   ..> UC_Cell  : <<extend>>\n[loophole on cell]
+UC_Win    ..> UC_Cell  : <<extend>>\n[exit on cell]
+UC_Enemy  ..> UC_Enemies : <<extend>>\n[same cell as hero]
+
+' ---- Life loss is shared by well and enemy contact ----
+UC_Well  ..> UC_Life : <<include>>
+UC_Enemy ..> UC_Life : <<include>>
+UC_Lose  ..> UC_Life : <<extend>>\n[lives = 0]
+
+' ---- End of game ----
+UC_Score ..> UC_Win  : <<extend>>
+UC_Score ..> UC_Lose : <<extend>>
+
+' ---- Server errors ----
+UC_Error ..> UC_Start : <<extend>>\n[400 / 404 / 409]
+UC_Error ..> UC_Move  : <<extend>>\n[400 / 404 / 409]
+
+@enduml

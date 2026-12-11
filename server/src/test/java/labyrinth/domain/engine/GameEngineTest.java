@@ -1,5 +1,6 @@
 package labyrinth.domain.engine;
 
+import labyrinth.domain.creation.StandardInhabitantFactory;
 import labyrinth.domain.model.Direction;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
@@ -25,7 +26,7 @@ class GameEngineTest {
 
     private GameEngine engine(GameState state, double gemChance, int maxGems, EnemyMover mover) {
         RandomSource random = new SeededRandom(5);
-        return new GameEngine(state, new GemSpawner(random, gemChance, maxGems), mover, random);
+        return new GameEngine(state, new GemSpawner(random, new StandardInhabitantFactory(), gemChance, maxGems), mover, random);
     }
 
     @Test
@@ -75,7 +76,7 @@ class GameEngineTest {
             calls.add(s);
             seen.add(r);
         };
-        GameEngine engine = new GameEngine(state, new GemSpawner(random, 0, 0), mover, random);
+        GameEngine engine = new GameEngine(state, new GemSpawner(random, new StandardInhabitantFactory(), 0, 0), mover, random);
         engine.move(Direction.RIGHT);
         engine.move(Direction.UP);      // refused, mover must not run
         engine.move(Direction.RIGHT);
