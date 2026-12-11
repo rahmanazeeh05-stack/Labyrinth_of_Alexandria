@@ -32,7 +32,11 @@
     </div>
 
     <!-- Top-Center Cluster (1): Sun-Dial Compass (2) rotated by bearingDeg -->
-    <div class="center-cluster" [attr.aria-label]="'Exit bearing ' + data.bearingDeg + ' degrees'">
+    <div
+      class="center-cluster"
+      [attr.aria-label]="'Nearest exit lies ' + exitCardinal + ', bearing ' + (data.bearingDeg | number: '1.0-0') + ' degrees'"
+      title="Needle points to the nearest exit relative to where you look. The number is the exit's compass direction (0 = north, 90 = east), not a distance."
+    >
       <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
         <polygon points="32,2 37,10 27,10" fill="#978373" />
         <circle cx="32" cy="32" r="24" fill="rgba(81,49,22,0.55)" stroke="#978373" stroke-width="2" />
@@ -41,7 +45,7 @@
           <circle cx="32" cy="32" r="4" fill="#b9ada2" />
         </g>
       </svg>
-      <span class="bearing-txt">{{ data.bearingDeg }}°</span>
+      <span class="bearing-txt">{{ data.bearingDeg | number: '1.0-0' }}° {{ exitCardinal }}</span>
     </div>
 
     <!-- Top-Right Cluster (1): Scarab Gem (1) + Turn / Level -->
