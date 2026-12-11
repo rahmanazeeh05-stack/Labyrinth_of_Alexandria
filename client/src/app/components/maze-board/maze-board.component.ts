@@ -54,8 +54,6 @@ const GUARDIAN_TURN_SMOOTH_TIME = 0.14;
 /** Speed limits: three cells per second when walking, about 14 radians per second when turning. */
 const MAX_WALK_SPEED = KOM_CELL_SIZE * 3;
 const MAX_TURN_SPEED = 14;
-/** The next step may be requested once the current one is this close to its end (no stop between steps). */
-const CHAIN_DISTANCE = KOM_CELL_SIZE * 0.6;
 /** Minimum time between two 90-degree turns, so a held key does not spin the hero. */
 const TURN_INTERVAL_MS = 150;
 /** A standing hero starts walking once the turn is nearly finished (radians, about 20 degrees). */
@@ -66,6 +64,14 @@ const SNAP_DISTANCE = KOM_CELL_SIZE * 1.5;
 const HEADING_MIN_DISTANCE = 0.08;
 /** Height of the first-person camera bob while walking, in world units (0 switches it off). */
 const HEAD_BOB = 0.035;
+/**
+ * In-place turn clips: only from rest, only for a clear heading change that
+ * is well short of 180 degrees. A 180-degree turn in place and any heading
+ * change while walking use DampedAngle alone (no clip).
+ */
+const TURN_IN_PLACE_MIN_ANGLE = 0.9;
+const TURN_IN_PLACE_MAX_ANGLE = 2.6;
+const TURN_IN_PLACE_MAX_SPEED = 0.05;
 
 @Component({
   selector: 'app-maze-board',
@@ -125,6 +131,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly enemyZ: DampedValue[] = [];
   private readonly enemyTurn: DampedAngle[] = [];
   private readonly enemyHeading: number[] = [];
+  /** Target cell snapshot taken when an in-place turn clip starts (cut detection). */
+  private readonly enemyTurnTarget: THREE.Vector3[] = [];
   private readonly enemyPhase: number[] = [];
   private readonly guardianAnimators: GuardianAnimator[] = [];
   private walkPhase = 0;
@@ -214,7 +222,11 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
       return;
     }
-    if (this.controlsDisabled || !this.canAcceptStep()) {
+    // Only a request already in flight (controlsDisabled) blocks the next
+    // step. Glide/turn animation state never gates input: a move that
+    // arrives during a guardian turn clip cuts that clip (see
+    // updateGuardians) and the springs simply retarget.
+    if (this.controlsDisabled) {
       return;
     }
     this.moveRequested.emit(this.resolveDirection(direction));
@@ -293,23 +305,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       default:
         return Math.PI / 2;
     }
-  }
-
-  /**
-   * True when the current step is nearly over, for the hero and for every guardian. The next
-   * step may then be requested while the last one is still gliding, so a held key walks on
-   * without stopping at every cell, and no guardian is left more than one cell behind.
-   */
-  private canAcceptStep(): boolean {
-    const heroLeft = Math.hypot(this.targetFocus.x - this.heroX.value, this.targetFocus.z - this.heroZ.value);
-    if (heroLeft > CHAIN_DISTANCE) {
-      return false;
-    }
-    return this.enemyTargets.every((target, idx) => {
-      const x = this.enemyX[idx];
-      const z = this.enemyZ[idx];
-      return !x || !z || Math.hypot(target.x - x.value, target.z - z.value) <= CHAIN_DISTANCE;
-    });
   }
 
   setCameraMode(mode: CameraMode): void {
@@ -536,6 +531,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.enemyZ.length = 0;
     this.enemyTurn.length = 0;
     this.enemyHeading.length = 0;
+    this.enemyTurnTarget.length = 0;
     this.enemyPhase.length = 0;
     this.enemySnapPending.length = 0;
     this.heroX.snap(this.currentFocus.x);
@@ -566,6 +562,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.enemyZ.push(new DampedValue(enemy.y * KOM_CELL_SIZE));
       this.enemyTurn.push(new DampedAngle(0));
       this.enemyHeading.push(0);
+      this.enemyTurnTarget.push(new THREE.Vector3(enemy.x * KOM_CELL_SIZE, 0, enemy.y * KOM_CELL_SIZE));
       this.enemySnapPending.push(false);
       this.enemyPhase.push(idx0 * 1.3);
     }
@@ -681,19 +678,72 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       if (!target || !x || !z || !turn) {
         return;
       }
+      const animator = this.guardianAnimators[idx];
+      const snapNow = this.reducedMotion || this.enemySnapPending[idx];
+      const speedBefore = Math.hypot(x.velocity, z.velocity);
+
       const dx = target.x - x.value;
       const dz = target.z - z.value;
       const distance = Math.hypot(dx, dz);
-      if (this.reducedMotion || this.enemySnapPending[idx]) {
+      if (!snapNow && distance > HEADING_MIN_DISTANCE) {
+        this.enemyHeading[idx] = Math.atan2(dx, dz);
+      }
+
+      // In-place turn clip currently playing: hold position and yaw at the
+      // old heading until it finishes, unless a new move arrived meanwhile.
+      if (animator?.isTurning) {
+        const turnSnapshot = this.enemyTurnTarget[idx];
+        const moveArrived =
+          snapNow || !turnSnapshot || turnSnapshot.x !== target.x || turnSnapshot.z !== target.z;
+        if (moveArrived) {
+          // Cut the turn: snap to the new heading and walk (no clip).
+          animator.cancelTurn();
+          this.enemyTurnTarget[idx]?.copy(target);
+          if (snapNow) {
+            this.enemySnapPending[idx] = false;
+            x.snap(target.x);
+            z.snap(target.z);
+          }
+          turn.snap(this.enemyHeading[idx]);
+        } else {
+          animator.update(delta, 0);
+          const finishedAngle = animator.consumeFinishedTurnAngle();
+          if (finishedAngle !== null) {
+            // Add the clip's measured hips rotation to the held yaw. The
+            // animator already faded to idle at <=0.05 s, so no wobble.
+            turn.snap(turn.value + finishedAngle);
+            this.enemyTurnTarget[idx]?.copy(target);
+          }
+          mesh.position.set(x.value, 0, z.value);
+          mesh.rotation.y = turn.value;
+          return;
+        }
+      }
+
+      // Start an in-place turn only from rest, for a clear heading change
+      // short of 180 degrees. While walking, DampedAngle below rotates the
+      // body and no turn clip plays. 180-degree turns also use DampedAngle.
+      if (animator && !snapNow && speedBefore < TURN_IN_PLACE_MAX_SPEED && distance > HEADING_MIN_DISTANCE) {
+        const headingDelta = shortestAngle(turn.value, this.enemyHeading[idx]);
+        const absDelta = Math.abs(headingDelta);
+        if (absDelta >= TURN_IN_PLACE_MIN_ANGLE && absDelta <= TURN_IN_PLACE_MAX_ANGLE) {
+          if (animator.startTurn(headingDelta > 0 ? 'left' : 'right')) {
+            this.enemyTurnTarget[idx]?.copy(target);
+            animator.update(delta, 0);
+            mesh.position.set(x.value, 0, z.value);
+            mesh.rotation.y = turn.value;
+            return;
+          }
+        }
+      }
+
+      if (snapNow) {
         this.enemySnapPending[idx] = false;
         x.snap(target.x);
         z.snap(target.z);
       } else {
         x.update(target.x, GUARDIAN_SMOOTH_TIME, delta, MAX_WALK_SPEED);
         z.update(target.z, GUARDIAN_SMOOTH_TIME, delta, MAX_WALK_SPEED);
-        if (distance > HEADING_MIN_DISTANCE) {
-          this.enemyHeading[idx] = Math.atan2(dx, dz);
-        }
       }
       if (this.reducedMotion) {
         turn.snap(this.enemyHeading[idx]);
@@ -702,7 +752,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
 
       const moving = this.reducedMotion ? 0 : Math.hypot(x.velocity, z.velocity);
-      const animator = this.guardianAnimators[idx];
       if (animator) {
         // GLB loaded: no procedural bob, animator drives the animation
         mesh.position.set(x.value, 0, z.value);
