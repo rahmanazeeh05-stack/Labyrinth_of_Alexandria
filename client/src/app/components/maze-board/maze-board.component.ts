@@ -101,6 +101,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.25, 110);
   private readonly boardGroup = new THREE.Group();
+  private readonly ceilingGroup = new THREE.Group();
   private readonly actorGroup = new THREE.Group();
   private readonly gemGroup = new THREE.Group();
   private readonly fog = new THREE.FogExp2(0x070504, 0.042);
@@ -252,6 +253,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     window.removeEventListener('resize', this.handleResize);
     this.disposeObjectTree(this.boardGroup);
+    this.disposeObjectTree(this.ceilingGroup);
     this.disposeObjectTree(this.actorGroup);
     this.disposeObjectTree(this.gemGroup);
     this.textures?.dispose();
@@ -389,6 +391,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     if (this.heroMesh) {
       this.heroMesh.visible = mode !== '1st';
     }
+    this.ceilingGroup.visible = mode === '1st' || mode === 'closeup';
     if (this.orbitControls) {
       this.orbitControls.enabled = mode === 'closeup' || mode === '3rd' || mode === 'iso';
     }
@@ -417,20 +420,20 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lastCameraFocus.copy(this.currentFocus);
     this.lastCameraYaw = this.displayYaw;
     if (mode === 'iso') {
-      this.fog.density = 0.005;
-      this.hemiLight.intensity = 0.55;
-      this.overviewDirLight.intensity = 0.85;
+      this.fog.density = 0.004;
+      this.hemiLight.intensity = 0.62;
+      this.overviewDirLight.intensity = 0.92;
       this.scene.environmentIntensity = 0.28;
     } else if (mode === 'closeup') {
       this.fog.density = 0.015;
-      this.hemiLight.intensity = 0.48;
+      this.hemiLight.intensity = 0.52;
       this.overviewDirLight.intensity = 0.35;
       this.scene.environmentIntensity = 0.25;
     } else {
-      this.fog.density = 0.042;
-      this.hemiLight.intensity = 0.1;
+      this.fog.density = 0.036;
+      this.hemiLight.intensity = 0.16;
       this.overviewDirLight.intensity = 0.0;
-      this.scene.environmentIntensity = 0.08;
+      this.scene.environmentIntensity = 0.1;
     }
   }
 
@@ -514,6 +517,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.scene.add(light);
     }
     this.scene.add(this.boardGroup);
+    this.scene.add(this.ceilingGroup);
     this.scene.add(this.actorGroup);
     this.scene.add(this.gemGroup);
 
@@ -535,6 +539,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const gridKey = this.gameState.cells.map((row) => row.join(',')).join('|');
     if (this.lastGridKey !== gridKey) {
       this.disposeObjectTree(this.boardGroup);
+      this.disposeObjectTree(this.ceilingGroup);
       this.sconceSpots.length = 0;
       this.effects.spinners.length = 0;
       this.effects.pulses.length = 0;
@@ -546,6 +551,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.textures,
         this.sconceSpots,
         this.effects,
+        this.ceilingGroup,
       );
       this.lastGridKey = gridKey;
     }
