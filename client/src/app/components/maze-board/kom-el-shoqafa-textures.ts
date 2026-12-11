@@ -19,8 +19,24 @@ export interface KomElShoqafaTextureSet {
   readonly muralProcessionNormal: THREE.CanvasTexture;
   readonly muralHieroglyphs: THREE.CanvasTexture;
   readonly muralHieroglyphsNormal: THREE.CanvasTexture;
+  readonly muralIsisWings: THREE.CanvasTexture;
+  readonly muralIsisWingsNormal: THREE.CanvasTexture;
+  readonly muralWeighingHeart: THREE.CanvasTexture;
+  readonly muralWeighingHeartNormal: THREE.CanvasTexture;
+  readonly muralGodsLineup: THREE.CanvasTexture;
+  readonly muralGodsLineupNormal: THREE.CanvasTexture;
+  readonly muralPapyrusNile: THREE.CanvasTexture;
+  readonly muralPapyrusNileNormal: THREE.CanvasTexture;
+  readonly wallTopPlain: THREE.CanvasTexture;
+  readonly wallTopPlainNormal: THREE.CanvasTexture;
   readonly wallTopRelief: THREE.CanvasTexture;
   readonly wallTopReliefNormal: THREE.CanvasTexture;
+  readonly wallTopScarab: THREE.CanvasTexture;
+  readonly wallTopScarabNormal: THREE.CanvasTexture;
+  readonly wallTopDeities: THREE.CanvasTexture;
+  readonly wallTopDeitiesNormal: THREE.CanvasTexture;
+  readonly wallTopSymbols: THREE.CanvasTexture;
+  readonly wallTopSymbolsNormal: THREE.CanvasTexture;
   readonly sand: THREE.CanvasTexture;
   readonly pitRunes: THREE.CanvasTexture;
   readonly dustSprite: THREE.CanvasTexture;
@@ -43,8 +59,8 @@ const EGYPT_PALETTE = {
   oliveReed: '#6e7346',
   charcoal: '#211913',
   umber: '#4e3722',
-  carvedShadow: 'rgba(64, 44, 24, 0.58)',
-  carvedLight: 'rgba(232, 206, 162, 0.35)',
+  carvedShadow: 'rgba(68, 48, 26, 0.52)',
+  carvedSoft: 'rgba(84, 62, 36, 0.36)',
 } as const;
 
 function noise2d(x: number, y: number): number {
@@ -188,8 +204,9 @@ function drawAshlarJoints(
   size: number,
   rowHeight = 128,
   colStep = 256,
+  alpha = 0.44,
 ): void {
-  ctxCol.strokeStyle = 'rgba(58, 40, 22, 0.48)';
+  ctxCol.strokeStyle = `rgba(58, 40, 22, ${alpha})`;
   ctxCol.lineWidth = 3;
   if (ctxHgt) {
     ctxHgt.strokeStyle = 'rgb(34, 34, 34)';
@@ -327,7 +344,7 @@ function drawHieroglyph(
         ctx.stroke();
       }
       break;
-    case 6: // Sun disk with Uraeus / Hill
+    case 6: // Sun disk with Hill
       ctx.beginPath();
       ctx.arc(0, -s * 0.1, s * 0.32, 0, Math.PI * 2);
       ctx.stroke();
@@ -410,20 +427,17 @@ function drawWingedSunDisk(
       ctx.stroke();
     }
 
-    if (!monochromeColor) {
-      ctx.strokeStyle = EGYPT_PALETTE.charcoal;
-      ctx.lineWidth = 2;
-      for (let i = 1; i <= 7; i++) {
-        const fx = cx + dir * (sunRadius + (i / 8) * wingSpan * 0.85);
-        ctx.beginPath();
-        ctx.moveTo(fx, cy - sunRadius * 0.35);
-        ctx.lineTo(fx + dir * 6, cy + sunRadius * 0.55);
-        ctx.stroke();
-      }
+    ctx.strokeStyle = monochromeColor ?? EGYPT_PALETTE.charcoal;
+    ctx.lineWidth = monochromeColor ? 1.5 : 2;
+    for (let i = 1; i <= 7; i++) {
+      const fx = cx + dir * (sunRadius + (i / 8) * wingSpan * 0.85);
+      ctx.beginPath();
+      ctx.moveTo(fx, cy - sunRadius * 0.35);
+      ctx.lineTo(fx + dir * 6, cy + sunRadius * 0.55);
+      ctx.stroke();
     }
   }
 
-  // Central sun disk + uraeus cobras
   ctx.fillStyle = monochromeColor ?? EGYPT_PALETTE.carnelian;
   ctx.beginPath();
   ctx.arc(cx, cy, sunRadius, 0, Math.PI * 2);
@@ -443,7 +457,7 @@ function drawEgyptianFigure(
   cx: number,
   footY: number,
   height: number,
-  variant: 'horus' | 'anubis' | 'pharaoh',
+  variant: 'horus' | 'anubis' | 'pharaoh' | 'hathor' | 'osiris' | 'goddess',
   facing: 1 | -1,
   monochrome?: string,
 ): void {
@@ -453,49 +467,94 @@ function drawEgyptianFigure(
 
   const skin =
     monochrome ??
-    (variant === 'anubis' ? EGYPT_PALETTE.charcoal : variant === 'horus' ? '#9e532b' : '#b85c30');
-  const kilt = monochrome ?? (variant === 'anubis' ? '#dce3e6' : EGYPT_PALETTE.linen);
+    (variant === 'anubis'
+      ? EGYPT_PALETTE.charcoal
+      : variant === 'osiris'
+        ? EGYPT_PALETTE.linen
+        : variant === 'hathor' || variant === 'goddess'
+          ? '#d69f5c'
+          : variant === 'horus'
+            ? '#9e532b'
+            : '#b85c30');
+  const kilt =
+    monochrome ??
+    (variant === 'anubis'
+      ? '#dce3e6'
+      : variant === 'osiris'
+        ? '#ece5d6'
+        : variant === 'hathor'
+          ? '#c75924'
+          : variant === 'goddess'
+            ? EGYPT_PALETTE.terracotta
+            : EGYPT_PALETTE.linen);
   const collar = monochrome ?? EGYPT_PALETTE.gold;
-  const accent = monochrome ?? (variant === 'horus' ? EGYPT_PALETTE.carnelian : EGYPT_PALETTE.lapis);
+  const accent =
+    monochrome ??
+    (variant === 'horus' || variant === 'hathor' ? EGYPT_PALETTE.carnelian : EGYPT_PALETTE.lapis);
   const outline = monochrome ?? EGYPT_PALETTE.charcoal;
 
   const h = height;
   ctx.lineWidth = Math.max(1.5, h * 0.015);
-  ctx.strokeStyle = outline;
 
-  // Striding legs
-  ctx.strokeStyle = skin;
-  ctx.lineWidth = h * 0.065;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-h * 0.06, -h * 0.34);
-  ctx.lineTo(-h * 0.14, -h * 0.03);
-  ctx.moveTo(h * 0.06, -h * 0.34);
-  ctx.lineTo(h * 0.15, -h * 0.03);
-  ctx.stroke();
+  if (variant === 'osiris') {
+    // Mummiform white-shrouded Osiris with Atef crown
+    ctx.fillStyle = kilt;
+    ctx.beginPath();
+    ctx.moveTo(-h * 0.12, -h * 0.72);
+    ctx.lineTo(h * 0.12, -h * 0.72);
+    ctx.lineTo(h * 0.09, -h * 0.03);
+    ctx.lineTo(-h * 0.1, -h * 0.03);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.stroke();
+  } else if (variant === 'hathor' || variant === 'goddess') {
+    // Tall slender sheath dress
+    ctx.fillStyle = kilt;
+    ctx.beginPath();
+    ctx.moveTo(-h * 0.09, -h * 0.66);
+    ctx.lineTo(h * 0.09, -h * 0.66);
+    ctx.lineTo(h * 0.08, -h * 0.05);
+    ctx.lineTo(-h * 0.08, -h * 0.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.stroke();
+  } else {
+    // Striding legs
+    ctx.strokeStyle = skin;
+    ctx.lineWidth = h * 0.065;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-h * 0.06, -h * 0.34);
+    ctx.lineTo(-h * 0.14, -h * 0.03);
+    ctx.moveTo(h * 0.06, -h * 0.34);
+    ctx.lineTo(h * 0.15, -h * 0.03);
+    ctx.stroke();
 
-  // Shendyt kilt
-  ctx.fillStyle = kilt;
-  ctx.beginPath();
-  ctx.moveTo(-h * 0.11, -h * 0.5);
-  ctx.lineTo(h * 0.11, -h * 0.5);
-  ctx.lineTo(h * 0.17, -h * 0.3);
-  ctx.lineTo(-h * 0.14, -h * 0.3);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+    // Shendyt kilt
+    ctx.fillStyle = kilt;
+    ctx.beginPath();
+    ctx.moveTo(-h * 0.11, -h * 0.5);
+    ctx.lineTo(h * 0.11, -h * 0.5);
+    ctx.lineTo(h * 0.17, -h * 0.3);
+    ctx.lineTo(-h * 0.14, -h * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-  // Torso
-  ctx.fillStyle = skin;
-  ctx.beginPath();
-  ctx.moveTo(-h * 0.13, -h * 0.72);
-  ctx.lineTo(h * 0.13, -h * 0.72);
-  ctx.lineTo(h * 0.09, -h * 0.5);
-  ctx.lineTo(-h * 0.09, -h * 0.5);
-  ctx.closePath();
-  ctx.fill();
+    // Torso
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.moveTo(-h * 0.13, -h * 0.72);
+    ctx.lineTo(h * 0.13, -h * 0.72);
+    ctx.lineTo(h * 0.09, -h * 0.5);
+    ctx.lineTo(-h * 0.09, -h * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // Broad Usekh gold/lapis collar
   ctx.fillStyle = collar;
@@ -506,7 +565,7 @@ function drawEgyptianFigure(
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Arms + Was scepter
+  // Arms + Staff
   ctx.strokeStyle = skin;
   ctx.lineWidth = h * 0.045;
   ctx.beginPath();
@@ -516,7 +575,6 @@ function drawEgyptianFigure(
   ctx.lineTo(-h * 0.2, -h * 0.48);
   ctx.stroke();
 
-  // Scepter staff
   ctx.strokeStyle = monochrome ?? EGYPT_PALETTE.umber;
   ctx.lineWidth = Math.max(2, h * 0.022);
   ctx.beginPath();
@@ -531,7 +589,6 @@ function drawEgyptianFigure(
     ctx.beginPath();
     ctx.arc(0, -h * 0.82, h * 0.085, 0, Math.PI * 2);
     ctx.fill();
-    // Jackal snout & tall ears
     ctx.beginPath();
     ctx.moveTo(h * 0.04, -h * 0.85);
     ctx.lineTo(h * 0.22, -h * 0.82);
@@ -544,7 +601,6 @@ function drawEgyptianFigure(
     ctx.lineTo(h * 0.02, -h * 0.89);
     ctx.closePath();
     ctx.fill();
-    // Nemes lappets
     ctx.fillStyle = accent;
     ctx.fillRect(-h * 0.09, -h * 0.81, h * 0.06, h * 0.14);
   } else if (variant === 'horus') {
@@ -552,7 +608,6 @@ function drawEgyptianFigure(
     ctx.beginPath();
     ctx.arc(0, -h * 0.82, h * 0.085, 0, Math.PI * 2);
     ctx.fill();
-    // Falcon beak
     ctx.fillStyle = monochrome ?? EGYPT_PALETTE.gold;
     ctx.beginPath();
     ctx.moveTo(h * 0.07, -h * 0.84);
@@ -560,7 +615,6 @@ function drawEgyptianFigure(
     ctx.lineTo(h * 0.07, -h * 0.77);
     ctx.closePath();
     ctx.fill();
-    // Solar disk crown
     ctx.fillStyle = accent;
     ctx.beginPath();
     ctx.arc(0, -h * 0.96, h * 0.075, 0, Math.PI * 2);
@@ -568,12 +622,40 @@ function drawEgyptianFigure(
     ctx.strokeStyle = collar;
     ctx.lineWidth = 2;
     ctx.stroke();
+  } else if (variant === 'hathor') {
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.82, h * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = monochrome ?? EGYPT_PALETTE.lapis;
+    ctx.fillRect(-h * 0.1, -h * 0.84, h * 0.08, h * 0.18);
+    // Cow horns + red solar orb
+    ctx.strokeStyle = monochrome ?? EGYPT_PALETTE.charcoal;
+    ctx.lineWidth = Math.max(2, h * 0.02);
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.98, h * 0.1, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.99, h * 0.075, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (variant === 'osiris') {
+    ctx.fillStyle = monochrome ?? '#7a6345';
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.82, h * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = monochrome ?? EGYPT_PALETTE.ivory;
+    ctx.beginPath();
+    ctx.moveTo(-h * 0.06, -h * 0.88);
+    ctx.lineTo(0, -h * 1.12);
+    ctx.lineTo(h * 0.06, -h * 0.88);
+    ctx.closePath();
+    ctx.fill();
   } else {
     ctx.fillStyle = skin;
     ctx.beginPath();
     ctx.arc(0, -h * 0.82, h * 0.08, 0, Math.PI * 2);
     ctx.fill();
-    // Royal nemes headdress
     ctx.fillStyle = accent;
     ctx.beginPath();
     ctx.moveTo(-h * 0.11, -h * 0.7);
@@ -642,10 +724,331 @@ function createLimestoneTrio(): [THREE.CanvasTexture, THREE.CanvasTexture, THREE
   ];
 }
 
+/** Mural 1 (Ref 1): Winged Goddess Isis stretching feathered wings toward Seated Hathor + hieroglyph columns. */
+function createMuralIsisWingsPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const size = 512;
+  const [cCol, ctxCol] = makeCanvas(size, size);
+  const [cHgt, ctxHgt] = makeCanvas(size, size);
+
+  applyBedrockGrain(ctxCol, size, size, 222, 198, 152, 28, false, true);
+  applyBedrockGrain(ctxHgt, size, size, 152, 152, 152, 32, true, true);
+  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.28);
+
+  // Vertical black-ruled columns of colorful hieroglyphs across the upper half
+  for (let x = 22, col = 0; x < size - 16; x += 36, col++) {
+    ctxCol.strokeStyle = EGYPT_PALETTE.charcoal;
+    ctxCol.lineWidth = 2;
+    ctxCol.beginPath();
+    ctxCol.moveTo(x - 16, 12);
+    ctxCol.lineTo(x - 16, 210);
+    ctxCol.stroke();
+
+    const rows = x > 360 ? 2 : 4;
+    for (let r = 0; r < rows; r++) {
+      const color =
+        (col + r) % 3 === 0
+          ? EGYPT_PALETTE.turquoise
+          : (col + r) % 3 === 1
+            ? EGYPT_PALETTE.terracotta
+            : EGYPT_PALETTE.umber;
+      drawHieroglyph(ctxCol, col * 3 + r, x, 36 + r * 42, 10, color);
+      drawHieroglyph(ctxHgt, col * 3 + r, x, 36 + r * 42, 10, 'rgb(92,92,92)');
+    }
+  }
+
+  // Left & Center Royal Cartouches
+  for (const [cx, cy, h] of [
+    [34, 385, 110],
+    [292, 338, 92],
+  ] as const) {
+    ctxCol.strokeStyle = EGYPT_PALETTE.charcoal;
+    ctxCol.lineWidth = 4;
+    ctxCol.beginPath();
+    ctxCol.roundRect(cx - 18, cy - h / 2, 36, h, 18);
+    ctxCol.stroke();
+    drawHieroglyph(ctxCol, 6, cx, cy - 20, 9, EGYPT_PALETTE.terracotta);
+    drawHieroglyph(ctxCol, 0, cx, cy + 16, 9, EGYPT_PALETTE.turquoise);
+  }
+
+  // Kneeling Goddess Isis on the left with sweeping spread multi-tiered feathered wings
+  ctxCol.fillStyle = '#c89b60';
+  ctxCol.beginPath();
+  ctxCol.ellipse(122, 412, 68, 72, 0, Math.PI, Math.PI * 2);
+  ctxCol.fill();
+  ctxCol.fillStyle = '#b46535';
+  ctxCol.beginPath();
+  ctxCol.arc(118, 224, 22, 0, Math.PI * 2);
+  ctxCol.fill();
+  // Dark bob wig + white headband
+  ctxCol.fillStyle = EGYPT_PALETTE.charcoal;
+  ctxCol.fillRect(88, 204, 34, 62);
+  ctxCol.fillStyle = EGYPT_PALETTE.ivory;
+  ctxCol.fillRect(90, 214, 42, 6);
+
+  // Two broad sweeping feathered wings
+  const wingAngles = [-0.28, 0.34];
+  for (const ang of wingAngles) {
+    ctxCol.save();
+    ctxCol.translate(128, 295);
+    ctxCol.rotate(ang);
+    // Upper navy covert band
+    ctxCol.fillStyle = '#1f2b3d';
+    ctxCol.beginPath();
+    ctxCol.moveTo(0, -14);
+    ctxCol.quadraticCurveTo(110, -24, 206, -4);
+    ctxCol.lineTo(192, 22);
+    ctxCol.lineTo(0, 12);
+    ctxCol.closePath();
+    ctxCol.fill();
+    // Lower burnt-orange & gold flight feathers
+    ctxCol.fillStyle = '#c46b2c';
+    ctxCol.beginPath();
+    ctxCol.moveTo(0, 12);
+    ctxCol.lineTo(192, 22);
+    ctxCol.lineTo(182, 54);
+    ctxCol.quadraticCurveTo(92, 46, 0, 28);
+    ctxCol.closePath();
+    ctxCol.fill();
+    ctxCol.strokeStyle = EGYPT_PALETTE.charcoal;
+    ctxCol.lineWidth = 1.6;
+    for (let f = 14; f < 190; f += 12) {
+      ctxCol.beginPath();
+      ctxCol.moveTo(f, -12);
+      ctxCol.lineTo(f - 6, 48);
+      ctxCol.stroke();
+    }
+    ctxCol.restore();
+
+    ctxHgt.strokeStyle = 'rgb(215,215,215)';
+    ctxHgt.lineWidth = 18;
+    ctxHgt.beginPath();
+    ctxHgt.moveTo(128, 295);
+    ctxHgt.lineTo(318, 295 + Math.sin(ang) * 190);
+    ctxHgt.stroke();
+  }
+
+  // Right: Seated Hathor on checkered turquoise/terracotta throne
+  ctxCol.fillStyle = EGYPT_PALETTE.turquoise;
+  ctxCol.fillRect(398, 354, 78, 108);
+  ctxCol.strokeStyle = EGYPT_PALETTE.terracotta;
+  ctxCol.lineWidth = 4;
+  ctxCol.strokeRect(398, 354, 78, 108);
+  ctxCol.fillStyle = EGYPT_PALETTE.gold;
+  ctxCol.fillRect(320, 462, 188, 34);
+
+  // Hathor body & patterned green-gold dress
+  ctxCol.fillStyle = '#738e69';
+  ctxCol.fillRect(382, 326, 74, 48);
+  ctxCol.fillRect(382, 346, 36, 114);
+  ctxCol.fillStyle = '#b46535';
+  ctxCol.beginPath();
+  ctxCol.arc(412, 212, 20, 0, Math.PI * 2);
+  ctxCol.fill();
+  ctxCol.fillRect(396, 232, 34, 96);
+  // Wig + Cow horns + Solar disk
+  ctxCol.fillStyle = EGYPT_PALETTE.charcoal;
+  ctxCol.fillRect(416, 198, 28, 62);
+  ctxCol.strokeStyle = EGYPT_PALETTE.charcoal;
+  ctxCol.lineWidth = 5;
+  ctxCol.beginPath();
+  ctxCol.arc(412, 134, 34, 0.2, Math.PI - 0.2);
+  ctxCol.stroke();
+  ctxCol.fillStyle = '#cf4d24';
+  ctxCol.beginPath();
+  ctxCol.arc(412, 128, 26, 0, Math.PI * 2);
+  ctxCol.fill();
+  // Tall Was scepter
+  ctxCol.strokeStyle = EGYPT_PALETTE.umber;
+  ctxCol.lineWidth = 5;
+  ctxCol.beginPath();
+  ctxCol.moveTo(334, 218);
+  ctxCol.lineTo(334, 462);
+  ctxCol.stroke();
+
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 2.8)];
+}
+
+/** Mural 2 (Ref 2): Weighing of the Heart (Hall of Ma'at) with upper seated tribunal & lower Anubis scale. */
+function createMuralWeighingHeartPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const size = 512;
+  const [cCol, ctxCol] = makeCanvas(size, size);
+  const [cHgt, ctxHgt] = makeCanvas(size, size);
+
+  applyBedrockGrain(ctxCol, size, size, 196, 156, 102, 34, false, true);
+  applyBedrockGrain(ctxHgt, size, size, 150, 150, 150, 34, true, true);
+  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.3);
+
+  // Dark brown top, divider, and bottom registers
+  ctxCol.fillStyle = '#603b22';
+  ctxCol.fillRect(0, 16, size, 12);
+  ctxCol.fillRect(0, 146, size, 10);
+  ctxCol.fillRect(0, 474, size, 16);
+
+  // Upper Register: Row of 8 seated judges/deities on small thrones
+  for (let i = 0; i < 8; i++) {
+    const jx = 34 + i * 58;
+    ctxCol.fillStyle = i % 2 === 0 ? EGYPT_PALETTE.umber : EGYPT_PALETTE.lapis;
+    ctxCol.fillRect(jx - 14, 96, 26, 44);
+    ctxCol.fillStyle = i % 2 === 0 ? EGYPT_PALETTE.ivory : EGYPT_PALETTE.terracotta;
+    ctxCol.beginPath();
+    ctxCol.moveTo(jx - 10, 82);
+    ctxCol.lineTo(jx + 22, 138);
+    ctxCol.lineTo(jx - 12, 138);
+    ctxCol.closePath();
+    ctxCol.fill();
+    ctxCol.fillStyle = EGYPT_PALETTE.charcoal;
+    ctxCol.beginPath();
+    ctxCol.arc(jx - 4, 64, 9, 0, Math.PI * 2);
+    ctxCol.fill();
+    ctxCol.strokeStyle = EGYPT_PALETTE.umber;
+    ctxCol.lineWidth = 2;
+    ctxCol.beginPath();
+    ctxCol.moveTo(jx + 16, 56);
+    ctxCol.lineTo(jx + 16, 138);
+    ctxCol.stroke();
+  }
+
+  // Lower Register: Vertical sepia hieroglyph script columns in the upper backdrop
+  for (let x = 18; x < size - 14; x += 26) {
+    ctxCol.strokeStyle = 'rgba(72, 48, 24, 0.5)';
+    ctxCol.lineWidth = 1.5;
+    ctxCol.beginPath();
+    ctxCol.moveTo(x - 10, 164);
+    ctxCol.lineTo(x - 10, 310);
+    ctxCol.stroke();
+    for (let r = 0; r < 4; r++) {
+      drawHieroglyph(ctxCol, x + r, x, 182 + r * 30, 7, EGYPT_PALETTE.umber);
+    }
+  }
+
+  // Center: Great Balance Scale
+  ctxCol.fillStyle = EGYPT_PALETTE.charcoal;
+  ctxCol.fillRect(244, 242, 10, 224);
+  ctxCol.fillRect(216, 452, 66, 16);
+  ctxCol.strokeStyle = EGYPT_PALETTE.umber;
+  ctxCol.lineWidth = 5;
+  ctxCol.beginPath();
+  ctxCol.moveTo(168, 244);
+  ctxCol.lineTo(334, 244);
+  ctxCol.stroke();
+  // Scale pans
+  for (const px of [168, 334]) {
+    ctxCol.lineWidth = 2;
+    ctxCol.beginPath();
+    ctxCol.moveTo(px, 244);
+    ctxCol.lineTo(px - 18, 392);
+    ctxCol.moveTo(px, 244);
+    ctxCol.lineTo(px + 18, 392);
+    ctxCol.stroke();
+    ctxCol.fillStyle = EGYPT_PALETTE.gold;
+    ctxCol.fillRect(px - 20, 392, 40, 8);
+  }
+  ctxHgt.strokeStyle = 'rgb(215,215,215)';
+  ctxHgt.lineWidth = 8;
+  ctxHgt.beginPath();
+  ctxHgt.moveTo(249, 242);
+  ctxHgt.lineTo(249, 466);
+  ctxHgt.moveTo(168, 244);
+  ctxHgt.lineTo(334, 244);
+  ctxHgt.stroke();
+
+  // Kneeling Anubis under the scale
+  drawEgyptianFigure(ctxCol, 282, 464, 175, 'anubis', -1);
+  // Left: White-robed deceased figure
+  ctxCol.fillStyle = EGYPT_PALETTE.linen;
+  ctxCol.beginPath();
+  ctxCol.moveTo(42, 312);
+  ctxCol.lineTo(84, 312);
+  ctxCol.lineTo(94, 462);
+  ctxCol.lineTo(34, 462);
+  ctxCol.closePath();
+  ctxCol.fill();
+  ctxCol.fillStyle = EGYPT_PALETTE.charcoal;
+  ctxCol.beginPath();
+  ctxCol.arc(64, 294, 14, 0, Math.PI * 2);
+  ctxCol.fill();
+
+  // Right: Thoth & crouching Ammit beast
+  drawEgyptianFigure(ctxCol, 404, 464, 185, 'horus', -1);
+  ctxCol.fillStyle = '#734e30';
+  ctxCol.beginPath();
+  ctxCol.ellipse(470, 424, 36, 24, -0.4, 0, Math.PI * 2);
+  ctxCol.fill();
+  ctxCol.beginPath();
+  ctxCol.moveTo(448, 398);
+  ctxCol.lineTo(426, 366);
+  ctxCol.lineTo(458, 384);
+  ctxCol.closePath();
+  ctxCol.fill();
+
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 2.8)];
+}
+
+/** Mural 3 (Ref 3): Vibrant polychrome lineup of Osiris, Pharaoh, Hathor, Horus & deities under hieroglyph band. */
+function createMuralGodsLineupPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const size = 512;
+  const [cCol, ctxCol] = makeCanvas(size, size);
+  const [cHgt, ctxHgt] = makeCanvas(size, size);
+
+  applyBedrockGrain(ctxCol, size, size, 214, 184, 130, 32, false, true);
+  applyBedrockGrain(ctxHgt, size, size, 150, 150, 150, 34, true, true);
+  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.28);
+
+  // Top green-turquoise & gold reed kheker frieze
+  for (let x = 0, i = 0; x < size; x += 14, i++) {
+    ctxCol.fillStyle = i % 2 === 0 ? '#3f6e49' : EGYPT_PALETTE.gold;
+    ctxCol.fillRect(x, 6, 10, 34);
+  }
+  ctxCol.fillStyle = EGYPT_PALETTE.terracotta;
+  ctxCol.fillRect(0, 42, size, 6);
+
+  // Upper vertical hieroglyph & cartouche register
+  for (let x = 22, c = 0; x < size - 16; x += 38, c++) {
+    ctxCol.strokeStyle = 'rgba(48, 36, 22, 0.55)';
+    ctxCol.lineWidth = 2;
+    ctxCol.beginPath();
+    ctxCol.moveTo(x - 16, 52);
+    ctxCol.lineTo(x - 16, 132);
+    ctxCol.stroke();
+
+    if (c % 3 === 1) {
+      ctxCol.strokeStyle = EGYPT_PALETTE.lapis;
+      ctxCol.lineWidth = 3;
+      ctxCol.beginPath();
+      ctxCol.roundRect(x - 11, 58, 22, 68, 11);
+      ctxCol.stroke();
+    }
+    drawHieroglyph(ctxCol, c, x, 76, 8, EGYPT_PALETTE.lapis);
+    drawHieroglyph(ctxCol, c + 3, x, 110, 8, EGYPT_PALETTE.charcoal);
+  }
+
+  // Six full-height standing figures side-by-side
+  const lineup: readonly { x: number; variant: 'osiris' | 'pharaoh' | 'hathor' | 'horus' | 'goddess'; facing: 1 | -1 }[] = [
+    { x: 46, variant: 'osiris', facing: 1 },
+    { x: 122, variant: 'pharaoh', facing: -1 },
+    { x: 196, variant: 'hathor', facing: 1 },
+    { x: 280, variant: 'pharaoh', facing: -1 },
+    { x: 356, variant: 'horus', facing: 1 },
+    { x: 432, variant: 'pharaoh', facing: -1 },
+    { x: 486, variant: 'goddess', facing: -1 },
+  ];
+  for (const fig of lineup) {
+    drawEgyptianFigure(ctxCol, fig.x, 474, 285, fig.variant, fig.facing);
+    drawEgyptianFigure(ctxHgt, fig.x, 474, 285, fig.variant, fig.facing, 'rgb(212,212,212)');
+  }
+
+  // Small vertical glyph columns between figures
+  for (const gx of [86, 160, 238, 318, 396]) {
+    for (let r = 0; r < 4; r++) {
+      drawHieroglyph(ctxCol, gx + r, gx, 310 + r * 36, 8, EGYPT_PALETTE.lapis);
+    }
+  }
+
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 2.8)];
+}
+
 /**
- * Rich painted Egyptian tomb mural directly inspired by the user's reference wall fresco:
- * lotus-reed top/bottom friezes, seated Anubis jackal on shrine, winged scarab, solar barque
- * carrying Horus, Anubis & Pharaoh, offering bearers, Eye of Horus, Ankh, and hieroglyphs.
+ * Mural 4 (Ref 4): Solar Barque & Seated Anubis Shrine fresco.
  */
 function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const size = 512;
@@ -654,16 +1057,12 @@ function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture]
 
   applyBedrockGrain(ctxCol, size, size, 212, 174, 122, 34, false, true);
   applyBedrockGrain(ctxHgt, size, size, 152, 152, 152, 32, true, true);
-
-  // Subtle underlying masonry seams
   drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256);
 
-  // Top & Bottom ornamental register bands (reeds + kheker block border)
   ctxCol.fillStyle = '#c9b48a';
   ctxCol.fillRect(0, 0, size, 72);
   ctxCol.fillRect(0, 444, size, 68);
 
-  // Stylized reeds / birds / offerings along top & bottom registers
   for (let x = 18; x < size; x += 56) {
     ctxCol.fillStyle = EGYPT_PALETTE.oliveReed;
     ctxCol.beginPath();
@@ -672,7 +1071,6 @@ function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture]
     ctxCol.fillStyle = EGYPT_PALETTE.terracotta;
     ctxCol.fillRect(x + 22, 18, 12, 34);
 
-    // Bottom frieze birds/lotus
     ctxCol.fillStyle = EGYPT_PALETTE.umber;
     ctxCol.beginPath();
     ctxCol.ellipse(x + 12, 488, 12, 7, -0.2, 0, Math.PI * 2);
@@ -686,13 +1084,11 @@ function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture]
   drawEgyptianBlockBand(ctxCol, 68, 16, size, 22);
   drawEgyptianBlockBand(ctxCol, 430, 16, size, 22);
 
-  // Warm solar arc behind the central solar barque
   ctxCol.fillStyle = 'rgba(235, 198, 130, 0.42)';
   ctxCol.beginPath();
   ctxCol.arc(276, 405, 86, Math.PI, 0);
   ctxCol.fill();
 
-  // Solar reed barque (boat)
   ctxCol.fillStyle = EGYPT_PALETTE.oliveReed;
   ctxCol.strokeStyle = EGYPT_PALETTE.charcoal;
   ctxCol.lineWidth = 2;
@@ -710,17 +1106,14 @@ function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture]
   ctxCol.fill();
   ctxCol.stroke();
 
-  // Three central figures standing in the barque: Horus, Anubis, Pharaoh
   drawEgyptianFigure(ctxCol, 202, 384, 210, 'horus', 1);
   drawEgyptianFigure(ctxCol, 276, 384, 210, 'anubis', -1);
   drawEgyptianFigure(ctxCol, 348, 384, 206, 'pharaoh', -1);
 
-  // Relief carvings in height map for normal lighting
   drawEgyptianFigure(ctxHgt, 202, 384, 210, 'horus', 1, 'rgb(210,210,210)');
   drawEgyptianFigure(ctxHgt, 276, 384, 210, 'anubis', -1, 'rgb(210,210,210)');
   drawEgyptianFigure(ctxHgt, 348, 384, 206, 'pharaoh', -1, 'rgb(210,210,210)');
 
-  // Left: Seated black Anubis jackal atop a painted shrine chest
   ctxCol.fillStyle = EGYPT_PALETTE.lapis;
   ctxCol.fillRect(54, 208, 92, 42);
   ctxCol.strokeStyle = EGYPT_PALETTE.gold;
@@ -733,12 +1126,10 @@ function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture]
   ctxCol.beginPath();
   ctxCol.arc(124, 174, 12, 0, Math.PI * 2);
   ctxCol.fill();
-  ctxCol.fillRect(124, 170, 20, 8); // snout
-  ctxCol.fillRect(114, 148, 6, 18); // ear
+  ctxCol.fillRect(124, 170, 20, 8);
+  ctxCol.fillRect(114, 148, 6, 18);
 
-  // Winged scarab top-left
   drawWingedSunDisk(ctxCol, 36, 152, 28, 11);
-  // Kneeling offering figures on bottom-left & right
   for (const kx of [46, 102]) {
     ctxCol.fillStyle = '#9c522c';
     ctxCol.beginPath();
@@ -753,7 +1144,6 @@ function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture]
     ctxCol.fill();
   }
 
-  // Right: Seated royal couple in white linen + Wedjat Eyes + Ankhs + Falcon
   ctxCol.fillStyle = EGYPT_PALETTE.linen;
   ctxCol.beginPath();
   ctxCol.moveTo(415, 315);
@@ -768,24 +1158,126 @@ function createMuralProcessionPair(): [THREE.CanvasTexture, THREE.CanvasTexture]
   ctxCol.arc(474, 294, 12, 0, Math.PI * 2);
   ctxCol.fill();
 
-  // Flanking Hieroglyphs, Eye of Horus, Ankh & Falcon
   drawHieroglyph(ctxCol, 0, 158, 170, 18, EGYPT_PALETTE.umber);
   drawHieroglyph(ctxCol, 1, 154, 272, 20, EGYPT_PALETTE.lapis);
   drawHieroglyph(ctxCol, 1, 424, 166, 22, EGYPT_PALETTE.lapis);
   drawHieroglyph(ctxCol, 0, 412, 232, 20, EGYPT_PALETTE.umber);
   drawHieroglyph(ctxCol, 7, 466, 154, 22, EGYPT_PALETTE.charcoal);
 
-  for (let row = 0; row < 5; row++) {
-    drawHieroglyph(ctxCol, row * 3 + 1, 382, 122 + row * 36, 11, EGYPT_PALETTE.umber);
-    drawHieroglyph(ctxHgt, row * 3 + 1, 382, 122 + row * 36, 11, 'rgb(90,90,90)');
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 2.8)];
+}
+
+/** Mural 5 (Ref 5): Royal Couple, Offerings, Winged Scarab & Lush Nile Papyrus Marsh with Fish. */
+function createMuralPapyrusNilePair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const size = 512;
+  const [cCol, ctxCol] = makeCanvas(size, size);
+  const [cHgt, ctxHgt] = makeCanvas(size, size);
+
+  applyBedrockGrain(ctxCol, size, size, 214, 188, 146, 30, false, true);
+  applyBedrockGrain(ctxHgt, size, size, 150, 150, 150, 32, true, true);
+  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.25);
+
+  // Top register: Spotted cattle & reed clumps
+  ctxCol.fillStyle = '#b48752';
+  ctxCol.fillRect(0, 0, size, 78);
+  for (let x = 28; x < size - 20; x += 82) {
+    ctxCol.fillStyle = '#5c3d22';
+    ctxCol.fillRect(x, 34, 34, 20);
+    ctxCol.fillRect(x + 2, 54, 5, 16);
+    ctxCol.fillRect(x + 27, 54, 5, 16);
+    ctxCol.fillStyle = EGYPT_PALETTE.oliveReed;
+    ctxCol.beginPath();
+    ctxCol.arc(x + 56, 62, 16, Math.PI, 0);
+    ctxCol.fill();
+  }
+  drawEgyptianBlockBand(ctxCol, 78, 14, size, 20);
+
+  // Left: Seated royal couple in white linen
+  ctxCol.fillStyle = EGYPT_PALETTE.linen;
+  ctxCol.beginPath();
+  ctxCol.moveTo(26, 238);
+  ctxCol.lineTo(106, 244);
+  ctxCol.lineTo(118, 348);
+  ctxCol.lineTo(18, 348);
+  ctxCol.closePath();
+  ctxCol.fill();
+  ctxCol.fillStyle = '#9e532b';
+  ctxCol.beginPath();
+  ctxCol.arc(46, 218, 12, 0, Math.PI * 2);
+  ctxCol.arc(76, 218, 12, 0, Math.PI * 2);
+  ctxCol.fill();
+
+  // Winged scarab + Horus + 3 kneeling offering figures + Anubis + Seated Queen
+  drawWingedSunDisk(ctxCol, 126, 152, 34, 13);
+  drawEgyptianFigure(ctxCol, 178, 352, 190, 'horus', 1);
+  drawEgyptianFigure(ctxCol, 386, 352, 186, 'anubis', 1);
+  drawEgyptianFigure(ctxHgt, 178, 352, 190, 'horus', 1, 'rgb(210,210,210)');
+  drawEgyptianFigure(ctxHgt, 386, 352, 186, 'anubis', 1, 'rgb(210,210,210)');
+
+  for (const kx of [244, 294, 342]) {
+    ctxCol.fillStyle = '#9c522c';
+    ctxCol.beginPath();
+    ctxCol.arc(kx, 268, 10, 0, Math.PI * 2);
+    ctxCol.fill();
+    ctxCol.fillStyle = kx === 294 ? '#6f8ea6' : EGYPT_PALETTE.linen;
+    ctxCol.beginPath();
+    ctxCol.moveTo(kx - 9, 282);
+    ctxCol.lineTo(kx + 18, 348);
+    ctxCol.lineTo(kx - 16, 348);
+    ctxCol.closePath();
+    ctxCol.fill();
+  }
+
+  // Seated Anubis jackal above kneeling figures + Eye of Horus on right
+  ctxCol.fillStyle = EGYPT_PALETTE.lapis;
+  ctxCol.fillRect(284, 188, 66, 24);
+  ctxCol.fillStyle = EGYPT_PALETTE.charcoal;
+  ctxCol.beginPath();
+  ctxCol.ellipse(314, 178, 22, 10, 0, 0, Math.PI * 2);
+  ctxCol.fill();
+  drawHieroglyph(ctxCol, 1, 444, 184, 24, EGYPT_PALETTE.lapis);
+
+  // Bottom Nile Marsh Frieze: Blue-grey water + fan-shaped papyrus/lotus umbels + Nile fish
+  ctxCol.fillStyle = '#8b834e';
+  ctxCol.fillRect(0, 382, size, 32);
+  ctxCol.fillStyle = '#6c8aa3';
+  ctxCol.fillRect(0, 414, size, 98);
+
+  for (let x = 20; x < 395; x += 48) {
+    ctxCol.fillStyle = EGYPT_PALETTE.ivory;
+    ctxCol.beginPath();
+    ctxCol.moveTo(x, 488);
+    ctxCol.arc(x, 456, 24, Math.PI * 1.1, Math.PI * 1.9);
+    ctxCol.closePath();
+    ctxCol.fill();
+    ctxCol.strokeStyle = EGYPT_PALETTE.charcoal;
+    ctxCol.lineWidth = 1.6;
+    ctxCol.stroke();
+
+    ctxCol.fillStyle = EGYPT_PALETTE.ochre;
+    ctxCol.beginPath();
+    ctxCol.arc(x + 22, 474, 14, Math.PI * 1.1, Math.PI * 1.9);
+    ctxCol.fill();
+  }
+  // Nile Fish at bottom right
+  for (const [fx, fy] of [
+    [432, 454],
+    [474, 482],
+    [416, 488],
+  ] as const) {
+    ctxCol.fillStyle = '#c4d0d8';
+    ctxCol.beginPath();
+    ctxCol.ellipse(fx, fy, 18, 9, 0, 0, Math.PI * 2);
+    ctxCol.fill();
+    ctxCol.strokeStyle = EGYPT_PALETTE.charcoal;
+    ctxCol.stroke();
   }
 
   return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 2.8)];
 }
 
 /**
- * Carved & painted hieroglyphic tomb wall with Winged Sun Disk frieze, vertical cartouches,
- * and flanking Egyptian deities.
+ * Carved sandstone hieroglyphic relief wall with Winged Sun Disk, vertical cartouches, and deities.
  */
 function createMuralHieroglyphsPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const size = 512;
@@ -796,12 +1288,10 @@ function createMuralHieroglyphsPair(): [THREE.CanvasTexture, THREE.CanvasTexture
   applyBedrockGrain(ctxHgt, size, size, 148, 148, 148, 46, true, true);
   drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256);
 
-  // Top Winged Sun Disk & Polychrome Frieze
   drawEgyptianBlockBand(ctxCol, 14, 14, size, 24);
   drawWingedSunDisk(ctxCol, 256, 76, 188, 22);
   drawWingedSunDisk(ctxHgt, 256, 76, 188, 22, 'rgb(225,225,225)');
 
-  // Vertical incised column dividers + hieroglyph columns
   const cols = [42, 92, 142, 370, 420, 470];
   for (let c = 0; c < cols.length; c++) {
     const cx = cols[c];
@@ -834,13 +1324,11 @@ function createMuralHieroglyphsPair(): [THREE.CanvasTexture, THREE.CanvasTexture
     }
   }
 
-  // Central flanking deity reliefs facing a central royal cartouche
   drawEgyptianFigure(ctxCol, 200, 405, 220, 'anubis', 1);
   drawEgyptianFigure(ctxCol, 312, 405, 220, 'horus', -1);
   drawEgyptianFigure(ctxHgt, 200, 405, 220, 'anubis', 1, 'rgb(215,215,215)');
   drawEgyptianFigure(ctxHgt, 312, 405, 220, 'horus', -1, 'rgb(215,215,215)');
 
-  // Central Royal Cartouche
   ctxCol.strokeStyle = EGYPT_PALETTE.gold;
   ctxCol.lineWidth = 4;
   ctxCol.beginPath();
@@ -857,35 +1345,104 @@ function createMuralHieroglyphsPair(): [THREE.CanvasTexture, THREE.CanvasTexture
   return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 3.0)];
 }
 
-/**
- * Carved sandstone coping + winged sun disk / scarab relief for wall tops in 3D Top-Down view.
- */
-function createWallTopReliefPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+/** Helper creating clean ashlar sandstone wall-top base (uncolored carved stone for top-down view). */
+function createTopBaseCanvases(): [HTMLCanvasElement, CanvasRenderingContext2D, HTMLCanvasElement, CanvasRenderingContext2D] {
   const size = 512;
   const [cCol, ctxCol] = makeCanvas(size, size);
   const [cHgt, ctxHgt] = makeCanvas(size, size);
 
-  applyBedrockGrain(ctxCol, size, size, EGYPT_PALETTE.sandstoneR + 6, EGYPT_PALETTE.sandstoneG + 6, EGYPT_PALETTE.sandstoneB + 4, 42, false, true);
-  applyBedrockGrain(ctxHgt, size, size, 150, 150, 150, 62, true, true);
-  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256);
+  applyBedrockGrain(
+    ctxCol,
+    size,
+    size,
+    EGYPT_PALETTE.sandstoneR + 6,
+    EGYPT_PALETTE.sandstoneG + 6,
+    EGYPT_PALETTE.sandstoneB + 4,
+    40,
+    false,
+    true,
+  );
+  applyBedrockGrain(ctxHgt, size, size, 150, 150, 150, 56, true, true);
+  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.36);
 
-  // Carved perimeter border
-  ctxCol.strokeStyle = 'rgba(78, 54, 28, 0.45)';
-  ctxCol.lineWidth = 6;
-  ctxCol.strokeRect(20, 20, size - 40, size - 40);
-  ctxHgt.strokeStyle = 'rgb(70,70,70)';
-  ctxHgt.lineWidth = 7;
-  ctxHgt.strokeRect(20, 20, size - 40, size - 40);
+  return [cCol, ctxCol, cHgt, ctxHgt];
+}
 
-  // Carved winged sun disk at top and scarab medallion at bottom
-  drawWingedSunDisk(ctxCol, 256, 154, 185, 22, EGYPT_PALETTE.carvedShadow);
-  drawWingedSunDisk(ctxHgt, 256, 154, 185, 22, 'rgb(80,80,80)');
+/** Clean uncolored sandstone ashlar coping blocks (no drawing) for spacing out top-down reliefs. */
+function createWallTopPlainPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const [cCol, , cHgt] = createTopBaseCanvases();
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 2.4)];
+}
 
-  drawHieroglyph(ctxCol, 2, 256, 338, 48, EGYPT_PALETTE.carvedShadow);
-  drawHieroglyph(ctxHgt, 2, 256, 338, 48, 'rgb(72,72,72)');
+/** Uncolored carved Winged Sun Disk on ashlar sandstone wall top (Image 6 top & upper-left walls). */
+function createWallTopReliefPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const [cCol, ctxCol, cHgt, ctxHgt] = createTopBaseCanvases();
 
-  drawHieroglyph(ctxCol, 0, 134, 338, 28, EGYPT_PALETTE.carvedShadow);
-  drawHieroglyph(ctxCol, 1, 378, 338, 28, EGYPT_PALETTE.carvedShadow);
+  drawWingedSunDisk(ctxCol, 256, 240, 212, 28, EGYPT_PALETTE.carvedShadow);
+  drawWingedSunDisk(ctxHgt, 256, 240, 212, 28, 'rgb(74,74,74)');
+
+  for (let i = 0; i < 6; i++) {
+    drawHieroglyph(ctxCol, i, 76 + i * 72, 392, 16, EGYPT_PALETTE.carvedSoft);
+    drawHieroglyph(ctxHgt, i, 76 + i * 72, 392, 16, 'rgb(88,88,88)');
+  }
+
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 3.0)];
+}
+
+/** Uncolored carved Scarab Beetle medallion on ashlar sandstone wall top (Image 6 upper-left vertical wall). */
+function createWallTopScarabPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const [cCol, ctxCol, cHgt, ctxHgt] = createTopBaseCanvases();
+
+  ctxCol.strokeStyle = EGYPT_PALETTE.carvedSoft;
+  ctxCol.lineWidth = 5;
+  ctxCol.beginPath();
+  ctxCol.arc(256, 256, 156, 0, Math.PI * 2);
+  ctxCol.stroke();
+
+  ctxHgt.strokeStyle = 'rgb(84,84,84)';
+  ctxHgt.lineWidth = 6;
+  ctxHgt.beginPath();
+  ctxHgt.arc(256, 256, 156, 0, Math.PI * 2);
+  ctxHgt.stroke();
+
+  drawHieroglyph(ctxCol, 2, 256, 256, 108, EGYPT_PALETTE.carvedShadow);
+  drawHieroglyph(ctxHgt, 2, 256, 256, 108, 'rgb(66,66,66)');
+
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 3.2)];
+}
+
+/** Uncolored carved Deities + Winged Sun Disk frieze on wall top (Image 6 central wall). */
+function createWallTopDeitiesPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const [cCol, ctxCol, cHgt, ctxHgt] = createTopBaseCanvases();
+
+  drawWingedSunDisk(ctxCol, 256, 184, 146, 22, EGYPT_PALETTE.carvedShadow);
+  drawWingedSunDisk(ctxHgt, 256, 184, 146, 22, 'rgb(76,76,76)');
+
+  drawEgyptianFigure(ctxCol, 86, 412, 210, 'horus', 1, EGYPT_PALETTE.carvedShadow);
+  drawEgyptianFigure(ctxCol, 426, 412, 210, 'anubis', -1, EGYPT_PALETTE.carvedShadow);
+
+  drawEgyptianFigure(ctxHgt, 86, 412, 210, 'horus', 1, 'rgb(72,72,72)');
+  drawEgyptianFigure(ctxHgt, 426, 412, 210, 'anubis', -1, 'rgb(72,72,72)');
+
+  for (let r = 0; r < 3; r++) {
+    drawHieroglyph(ctxCol, r * 2, 184, 336 + r * 38, 12, EGYPT_PALETTE.carvedSoft);
+    drawHieroglyph(ctxCol, r * 2 + 1, 328, 336 + r * 38, 12, EGYPT_PALETTE.carvedSoft);
+  }
+
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 3.0)];
+}
+
+/** Uncolored carved Eye of Horus, Ankh & hieroglyphs etched into sandstone wall top. */
+function createWallTopSymbolsPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const [cCol, ctxCol, cHgt, ctxHgt] = createTopBaseCanvases();
+
+  drawHieroglyph(ctxCol, 1, 256, 178, 66, EGYPT_PALETTE.carvedShadow);
+  drawHieroglyph(ctxCol, 0, 152, 344, 52, EGYPT_PALETTE.carvedShadow);
+  drawHieroglyph(ctxCol, 5, 360, 344, 52, EGYPT_PALETTE.carvedShadow);
+
+  drawHieroglyph(ctxHgt, 1, 256, 178, 66, 'rgb(70,70,70)');
+  drawHieroglyph(ctxHgt, 0, 152, 344, 52, 'rgb(70,70,70)');
+  drawHieroglyph(ctxHgt, 5, 360, 344, 52, 'rgb(70,70,70)');
 
   return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 3.0)];
 }
@@ -895,11 +1452,9 @@ function createCeilingPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const [cCol, ctxCol] = makeCanvas(size, size);
   const [cHgt, ctxHgt] = makeCanvas(size, size);
 
-  // Deep tomb stone ceiling with subtle midnight-indigo stone wash
   applyBedrockGrain(ctxCol, size, size, 66, 62, 58, 44, false, true);
   applyBedrockGrain(ctxHgt, size, size, 128, 128, 128, 110, true, true);
 
-  // Recessed golden-ochre coffer border and faint tomb stars
   ctxCol.strokeStyle = 'rgba(176, 136, 68, 0.35)';
   ctxCol.lineWidth = 4;
   ctxCol.strokeRect(18, 18, size - 36, size - 36);
@@ -936,7 +1491,6 @@ function createFloorPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   ctxHgt.strokeStyle = 'rgb(34, 34, 34)';
   ctxHgt.lineWidth = 5;
 
-  // 2x2 large flagstone tiles per repeat with carved Egyptian inner border reliefs
   for (let i = 0; i <= size; i += 256) {
     for (const ctx of [ctxCol, ctxHgt]) {
       ctx.beginPath();
@@ -950,7 +1504,6 @@ function createFloorPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
     }
   }
 
-  // Inner carved geometric border & small corner hieroglyphs on each tile
   for (let ty = 0; ty < size; ty += 256) {
     for (let tx = 0; tx < size; tx += 256) {
       ctxCol.strokeStyle = 'rgba(84, 58, 30, 0.36)';
@@ -986,16 +1539,11 @@ function createDustSpriteTexture(): THREE.CanvasTexture {
   return asColorTex(canvas);
 }
 
-/**
- * Pharaonic temple column shaft texture: painted polychrome necking bands, vertical
- * hieroglyph registers, Anubis/Horus lower frieze, and pointed lotus petals at the base.
- */
 function createPillarPharaonicTexture(): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = makeCanvas(size, size);
   applyBedrockGrain(ctx, size, size, 196, 162, 114, 36, false, true);
 
-  // Horizontal drum seams
   ctx.strokeStyle = 'rgba(64, 44, 24, 0.35)';
   ctx.lineWidth = 3;
   for (const sy of [96, 270, 412]) {
@@ -1005,7 +1553,6 @@ function createPillarPharaonicTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  // Upper polychrome collar bands
   drawEgyptianBlockBand(ctx, 14, 22, size, 24);
   ctx.fillStyle = EGYPT_PALETTE.terracotta;
   ctx.fillRect(0, 42, size, 12);
@@ -1014,7 +1561,6 @@ function createPillarPharaonicTexture(): THREE.CanvasTexture {
   ctx.fillStyle = EGYPT_PALETTE.gold;
   ctx.fillRect(0, 74, size, 8);
 
-  // Vertical hieroglyph columns around the shaft
   for (let x = 32, col = 0; x < size; x += 64, col++) {
     ctx.strokeStyle = 'rgba(72, 52, 28, 0.45)';
     ctx.lineWidth = 2;
@@ -1029,12 +1575,10 @@ function createPillarPharaonicTexture(): THREE.CanvasTexture {
     }
   }
 
-  // Lower shaft deity frieze (alternating Anubis & Horus figures)
   for (let x = 48, i = 0; x < size; x += 96, i++) {
     drawEgyptianFigure(ctx, x, 404, 122, i % 2 === 0 ? 'anubis' : 'horus', i % 2 === 0 ? 1 : -1);
   }
 
-  // Lotus petal collar at the base
   drawEgyptianBlockBand(ctx, 412, 14, size, 20);
   const petalW = 32;
   for (let x = 0, i = 0; x < size; x += petalW, i++) {
@@ -1053,15 +1597,12 @@ function createPillarPharaonicTexture(): THREE.CanvasTexture {
   return asColorTex(canvas);
 }
 
-/** Colorful Egyptian papyrus/lotus capital texture (lapis, turquoise, terracotta, gold petals). */
 function createPillarCapitalTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(512, 256);
   applyBedrockGrain(ctx, 512, 256, 198, 162, 114, 30);
 
-  // Top gold & lapis rim band
   drawEgyptianBlockBand(ctx, 0, 26, 512, 24);
 
-  // Radiating lotus petals
   const petalW = 32;
   for (let x = 0, i = 0; x < 512; x += petalW, i++) {
     const outerCol = i % 2 === 0 ? EGYPT_PALETTE.turquoise : EGYPT_PALETTE.terracotta;
@@ -1119,7 +1660,6 @@ function createSerpentReliefTexture(): THREE.CanvasTexture {
   ctx.lineWidth = 3;
   ctx.strokeRect(14, 14, 100, 228);
 
-  // Coiled Uraeus cobra + hieroglyphs
   ctx.strokeStyle = EGYPT_PALETTE.gold;
   ctx.lineWidth = 9;
   ctx.lineCap = 'round';
@@ -1154,7 +1694,6 @@ function createSarcophagusPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   ctxHgt.lineWidth = 6;
   ctxHgt.strokeRect(6, 6, 244, 116);
 
-  // Twin Eyes of Horus + central Ankh + golden garland
   drawHieroglyph(ctxCol, 1, 68, 56, 24, EGYPT_PALETTE.lapis);
   drawHieroglyph(ctxCol, 0, 128, 56, 26, EGYPT_PALETTE.gold);
   drawHieroglyph(ctxCol, 1, 188, 56, 24, EGYPT_PALETTE.lapis);
@@ -1171,7 +1710,6 @@ function createSarcophagusPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
 function createSandTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 256);
   applyBedrockGrain(ctx, 256, 256, 206, 170, 112, 34, false, true);
-  // Soft wind-blown sand ripples
   ctx.strokeStyle = 'rgba(154, 118, 68, 0.22)';
   ctx.lineWidth = 2;
   for (let y = 12; y < 256; y += 16) {
@@ -1192,7 +1730,6 @@ function createPitRunesTexture(): THREE.CanvasTexture {
   const c = size / 2;
 
   ctx.clearRect(0, 0, size, size);
-  // Subtle fiery halo around the ring
   const grad = ctx.createRadialGradient(c, c, c * 0.68, c, c, c);
   grad.addColorStop(0, 'rgba(220, 60, 20, 0)');
   grad.addColorStop(0.55, 'rgba(255, 92, 28, 0.55)');
@@ -1201,7 +1738,6 @@ function createPitRunesTexture(): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Glowing Egyptian rune glyphs arranged radially around the rim
   const runeCount = 16;
   for (let i = 0; i < runeCount; i++) {
     const angle = (i / runeCount) * Math.PI * 2;
@@ -1228,7 +1764,15 @@ export function createKomElShoqafaTextures(): KomElShoqafaTextureSet {
   const [sarcophagusFront, sarcophagusNormal] = createSarcophagusPair();
   const [muralProcession, muralProcessionNormal] = createMuralProcessionPair();
   const [muralHieroglyphs, muralHieroglyphsNormal] = createMuralHieroglyphsPair();
+  const [muralIsisWings, muralIsisWingsNormal] = createMuralIsisWingsPair();
+  const [muralWeighingHeart, muralWeighingHeartNormal] = createMuralWeighingHeartPair();
+  const [muralGodsLineup, muralGodsLineupNormal] = createMuralGodsLineupPair();
+  const [muralPapyrusNile, muralPapyrusNileNormal] = createMuralPapyrusNilePair();
+  const [wallTopPlain, wallTopPlainNormal] = createWallTopPlainPair();
   const [wallTopRelief, wallTopReliefNormal] = createWallTopReliefPair();
+  const [wallTopScarab, wallTopScarabNormal] = createWallTopScarabPair();
+  const [wallTopDeities, wallTopDeitiesNormal] = createWallTopDeitiesPair();
+  const [wallTopSymbols, wallTopSymbolsNormal] = createWallTopSymbolsPair();
   const sand = createSandTexture();
   const pitRunes = createPitRunesTexture();
   const dustSprite = createDustSpriteTexture();
@@ -1252,8 +1796,24 @@ export function createKomElShoqafaTextures(): KomElShoqafaTextureSet {
     muralProcessionNormal,
     muralHieroglyphs,
     muralHieroglyphsNormal,
+    muralIsisWings,
+    muralIsisWingsNormal,
+    muralWeighingHeart,
+    muralWeighingHeartNormal,
+    muralGodsLineup,
+    muralGodsLineupNormal,
+    muralPapyrusNile,
+    muralPapyrusNileNormal,
+    wallTopPlain,
+    wallTopPlainNormal,
     wallTopRelief,
     wallTopReliefNormal,
+    wallTopScarab,
+    wallTopScarabNormal,
+    wallTopDeities,
+    wallTopDeitiesNormal,
+    wallTopSymbols,
+    wallTopSymbolsNormal,
     sand,
     pitRunes,
     dustSprite,
@@ -1276,8 +1836,24 @@ export function createKomElShoqafaTextures(): KomElShoqafaTextureSet {
       muralProcessionNormal.dispose();
       muralHieroglyphs.dispose();
       muralHieroglyphsNormal.dispose();
+      muralIsisWings.dispose();
+      muralIsisWingsNormal.dispose();
+      muralWeighingHeart.dispose();
+      muralWeighingHeartNormal.dispose();
+      muralGodsLineup.dispose();
+      muralGodsLineupNormal.dispose();
+      muralPapyrusNile.dispose();
+      muralPapyrusNileNormal.dispose();
+      wallTopPlain.dispose();
+      wallTopPlainNormal.dispose();
       wallTopRelief.dispose();
       wallTopReliefNormal.dispose();
+      wallTopScarab.dispose();
+      wallTopScarabNormal.dispose();
+      wallTopDeities.dispose();
+      wallTopDeitiesNormal.dispose();
+      wallTopSymbols.dispose();
+      wallTopSymbolsNormal.dispose();
       sand.dispose();
       pitRunes.dispose();
       dustSprite.dispose();
