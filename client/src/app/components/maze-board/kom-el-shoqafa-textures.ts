@@ -27,6 +27,16 @@ export interface KomElShoqafaTextureSet {
   readonly muralGodsLineupNormal: THREE.CanvasTexture;
   readonly muralPapyrusNile: THREE.CanvasTexture;
   readonly muralPapyrusNileNormal: THREE.CanvasTexture;
+  readonly muralAnubisBier: THREE.CanvasTexture;
+  readonly muralAnubisBierNormal: THREE.CanvasTexture;
+  readonly muralSolarBarque: THREE.CanvasTexture;
+  readonly muralSolarBarqueNormal: THREE.CanvasTexture;
+  readonly muralOsirisCourt: THREE.CanvasTexture;
+  readonly muralOsirisCourtNormal: THREE.CanvasTexture;
+  readonly muralLapisQueen: THREE.CanvasTexture;
+  readonly muralLapisQueenNormal: THREE.CanvasTexture;
+  readonly wallWritings: THREE.CanvasTexture;
+  readonly wallWritingsNormal: THREE.CanvasTexture;
   readonly wallTopPlain: THREE.CanvasTexture;
   readonly wallTopPlainNormal: THREE.CanvasTexture;
   readonly wallTopRelief: THREE.CanvasTexture;
@@ -45,9 +55,9 @@ export interface KomElShoqafaTextureSet {
 
 // Ancient Egyptian mineral pigment palette (referencing tomb frescoes & sandstone reliefs)
 const EGYPT_PALETTE = {
-  sandstoneR: 198,
-  sandstoneG: 162,
-  sandstoneB: 112,
+  sandstoneR: 182,
+  sandstoneG: 170,
+  sandstoneB: 150,
   ochre: '#c98e38',
   gold: '#ddb14c',
   terracotta: '#9e3f27',
@@ -136,17 +146,16 @@ function applyBedrockGrain(
   ctx.putImageData(img, 0, 0);
 }
 
-function heightCanvasToNormalTex(
+function writeNormalFromHeight(
   heightCanvas: HTMLCanvasElement,
+  normCanvas: HTMLCanvasElement,
   strength: number,
-  repeatX = 1,
-  repeatY = 1,
-): THREE.CanvasTexture {
+): void {
   const w = heightCanvas.width;
   const h = heightCanvas.height;
   const srcCtx = heightCanvas.getContext('2d')!;
   const src = srcCtx.getImageData(0, 0, w, h).data;
-  const [normCanvas, normCtx] = makeCanvas(w, h);
+  const normCtx = normCanvas.getContext('2d')!;
   const dstImg = normCtx.createImageData(w, h);
   const dst = dstImg.data;
 
@@ -172,7 +181,189 @@ function heightCanvasToNormalTex(
     }
   }
   normCtx.putImageData(dstImg, 0, 0);
+}
+
+function heightCanvasToNormalTex(
+  heightCanvas: HTMLCanvasElement,
+  strength: number,
+  repeatX = 1,
+  repeatY = 1,
+): THREE.CanvasTexture {
+  const [normCanvas] = makeCanvas(heightCanvas.width, heightCanvas.height);
+  writeNormalFromHeight(heightCanvas, normCanvas, strength);
   return asDataTex(normCanvas, repeatX, repeatY);
+}
+
+/**
+ * Loads an external tomb mural/relief image and composites it into weathered limestone
+ * plaster with ashlar joints, chipped plaster patches, hairline cracks, and a matching
+ * 3D normal map so it reads as carved/painted stone rather than a flat sticker.
+ */
+function blendMuralFromUrl(
+  url: string,
+  colorTex: THREE.CanvasTexture,
+  normalTex: THREE.CanvasTexture,
+  seed: number,
+  writingsOnly = false,
+): void {
+  if (typeof Image === 'undefined') {
+    return;
+  }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const size = 512;
+    const cCol = colorTex.image as HTMLCanvasElement;
+    const cNorm = normalTex.image as HTMLCanvasElement;
+    const ctxCol = cCol.getContext('2d');
+    if (!ctxCol) {
+      return;
+    }
+
+    // Center-crop source image to square, or tile vertical hieroglyph columns for writings-only surfaces.
+    const [cArt, ctxArt] = makeCanvas(size, size);
+    const iw = img.naturalWidth || size;
+    const ih = img.naturalHeight || size;
+    if (writingsOnly) {
+      const stripW = Math.floor(iw * 0.28);
+      ctxArt.drawImage(img, 0, 0, stripW, ih, 0, 0, 171, size);
+      ctxArt.drawImage(img, iw - stripW, 0, stripW, ih, 171, 0, 171, size);
+      ctxArt.drawImage(img, 0, 0, stripW, ih, 342, 0, 170, size);
+    } else {
+      const srcMin = Math.min(iw, ih);
+      const sx = (iw - srcMin) / 2;
+      const sy = (ih - srcMin) / 2;
+      ctxArt.drawImage(img, sx, sy, srcMin, srcMin, 0, 0, size, size);
+    }
+
+    // Build the exact same limestone stone base & ashlar joints as plain walls.
+    const [cHgt, ctxHgt] = makeCanvas(size, size);
+    applyBedrockGrain(ctxCol, size, size, 182, 170, 150, 34, false, true);
+    applyBedrockGrain(ctxHgt, size, size, 148, 148, 148, 34, true, true);
+    drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.42);
+
+    const colImg = ctxCol.getImageData(0, 0, size, size);
+    const colData = colImg.data;
+    const artData = ctxArt.getImageData(0, 0, size, size).data;
+    const hgtImg = ctxHgt.getImageData(0, 0, size, size);
+    const hgtData = hgtImg.data;
+
+    // Pixel-level stone integration: artwork melts into the stone grain and wears away
+    // naturally at edges and eroded patches so there is no separate layer or hard border.
+    for (let y = 0; y < size; y++) {
+      // Soft edge fade into raw limestone at block boundaries
+      const edgeX = Math.min(1, Math.min(y, size - 1 - y) / 36);
+      for (let x = 0; x < size; x++) {
+        const edgeY = Math.min(1, Math.min(x, size - 1 - x) / 36);
+        const edgeMask = Math.min(edgeX, edgeY);
+
+        // Natural plaster erosion patches using multi-octave noise
+        const wearNoise = fbm(x * 0.45 + seed * 19.3, y * 0.45 + seed * 7.7);
+        const wearMask = Math.max(0, Math.min(1, (wearNoise - 0.34) * 3.1));
+        const paintAlpha = Math.max(0, Math.min(0.84, edgeMask * wearMask * 0.88));
+
+        const idx = (y * size + x) * 4;
+        const sr = colData[idx];
+        const sg = colData[idx + 1];
+        const sb = colData[idx + 2];
+
+        // Desaturate & tone-match the pigment toward pale desert limestone so it isn't overly yellow
+        const lumArt = artData[idx] * 0.299 + artData[idx + 1] * 0.587 + artData[idx + 2] * 0.114;
+        const ar = (artData[idx] * 0.78 + lumArt * 0.22) * 0.82 + 182 * 0.18;
+        const ag = (artData[idx + 1] * 0.78 + lumArt * 0.22) * 0.82 + 170 * 0.18;
+        const ab = (artData[idx + 2] * 0.78 + lumArt * 0.22) * 0.82 + 150 * 0.18;
+
+        // Modulate pigment by underlying stone brightness so pores & mortar joints stay visible
+        const stoneMod = (sr * 0.3 + sg * 0.59 + sb * 0.11) / 168;
+        const pr = Math.min(255, ar * (0.45 + 0.55 * stoneMod));
+        const pg = Math.min(255, ag * (0.45 + 0.55 * stoneMod));
+        const pb = Math.min(255, ab * (0.45 + 0.55 * stoneMod));
+
+        colData[idx] = Math.round(sr * (1 - paintAlpha) + pr * paintAlpha);
+        colData[idx + 1] = Math.round(sg * (1 - paintAlpha) + pg * paintAlpha);
+        colData[idx + 2] = Math.round(sb * (1 - paintAlpha) + pb * paintAlpha);
+
+        // Inject subtle carved relief depth only where plaster/carving remains
+        const lum = artData[idx] * 0.299 + artData[idx + 1] * 0.587 + artData[idx + 2] * 0.114;
+        const relief = (lum - 128) * 0.28 * paintAlpha;
+        const hv = Math.max(0, Math.min(255, hgtData[idx] + relief));
+        hgtData[idx] = hv;
+        hgtData[idx + 1] = hv;
+        hgtData[idx + 2] = hv;
+      }
+    }
+
+    ctxCol.putImageData(colImg, 0, 0);
+    ctxHgt.putImageData(hgtImg, 0, 0);
+
+    writeNormalFromHeight(cHgt, cNorm, 2.4);
+    colorTex.needsUpdate = true;
+    normalTex.needsUpdate = true;
+  };
+  img.src = url;
+}
+
+/**
+ * Blends vertical carved Egyptian hieroglyphic writings onto the limestone pillar shaft,
+ * keeping horizontal stone drum joints and subtle mineral bands.
+ */
+function blendPillarWritingsFromUrl(url: string, pillarTex: THREE.CanvasTexture): void {
+  if (typeof Image === 'undefined') {
+    return;
+  }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const size = 512;
+    const cCol = pillarTex.image as HTMLCanvasElement;
+    const ctxCol = cCol.getContext('2d');
+    if (!ctxCol) {
+      return;
+    }
+    const iw = img.naturalWidth || size;
+    const ih = img.naturalHeight || size;
+    const stripW = Math.floor(iw * 0.28);
+    const [cArt, ctxArt] = makeCanvas(size, size);
+    ctxArt.drawImage(img, 0, 0, stripW, ih, 0, 0, 171, size);
+    ctxArt.drawImage(img, iw - stripW, 0, stripW, ih, 171, 0, 171, size);
+    ctxArt.drawImage(img, 0, 0, stripW, ih, 342, 0, 170, size);
+
+    const colImg = ctxCol.getImageData(0, 0, size, size);
+    const colData = colImg.data;
+    const artData = ctxArt.getImageData(0, 0, size, size).data;
+
+    for (let y = 0; y < size; y++) {
+      // Leave top & bottom band borders as carved stone/mineral bands
+      const bandFade = y < 86 || y > 442 ? 0.15 : 1.0;
+      for (let x = 0; x < size; x++) {
+        const wearNoise = fbm(x * 0.5 + 141.7, y * 0.5 + 73.1);
+        const wearMask = Math.max(0, Math.min(1, (wearNoise - 0.30) * 3.0));
+        const alpha = Math.max(0, Math.min(0.76, bandFade * wearMask * 0.8));
+
+        const idx = (y * size + x) * 4;
+        const sr = colData[idx];
+        const sg = colData[idx + 1];
+        const sb = colData[idx + 2];
+
+        const lumArt = artData[idx] * 0.299 + artData[idx + 1] * 0.587 + artData[idx + 2] * 0.114;
+        const ar = (artData[idx] * 0.72 + lumArt * 0.28) * 0.82 + 180 * 0.18;
+        const ag = (artData[idx + 1] * 0.72 + lumArt * 0.28) * 0.82 + 168 * 0.18;
+        const ab = (artData[idx + 2] * 0.72 + lumArt * 0.28) * 0.82 + 148 * 0.18;
+
+        const stoneMod = (sr * 0.3 + sg * 0.59 + sb * 0.11) / 168;
+        const pr = Math.min(255, ar * (0.45 + 0.55 * stoneMod));
+        const pg = Math.min(255, ag * (0.45 + 0.55 * stoneMod));
+        const pb = Math.min(255, ab * (0.45 + 0.55 * stoneMod));
+
+        colData[idx] = Math.round(sr * (1 - alpha) + pr * alpha);
+        colData[idx + 1] = Math.round(sg * (1 - alpha) + pg * alpha);
+        colData[idx + 2] = Math.round(sb * (1 - alpha) + pb * alpha);
+      }
+    }
+    ctxCol.putImageData(colImg, 0, 0);
+    pillarTex.needsUpdate = true;
+  };
+  img.src = url;
 }
 
 function asColorTex(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
@@ -1452,30 +1643,35 @@ function createCeilingPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const [cCol, ctxCol] = makeCanvas(size, size);
   const [cHgt, ctxHgt] = makeCanvas(size, size);
 
-  applyBedrockGrain(ctxCol, size, size, 66, 62, 58, 44, false, true);
-  applyBedrockGrain(ctxHgt, size, size, 128, 128, 128, 110, true, true);
+  // Weathered overhead limestone rock-cut ceiling slabs (slightly darker than walls)
+  applyBedrockGrain(ctxCol, size, size, 138, 128, 114, 42, false, true);
+  applyBedrockGrain(ctxHgt, size, size, 136, 136, 136, 86, true, true);
 
-  ctxCol.strokeStyle = 'rgba(176, 136, 68, 0.35)';
-  ctxCol.lineWidth = 4;
-  ctxCol.strokeRect(18, 18, size - 36, size - 36);
-  ctxCol.fillStyle = 'rgba(222, 182, 92, 0.34)';
-  for (let y = 64; y < size; y += 96) {
-    for (let x = 64; x < size; x += 96) {
-      ctxCol.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
-        const b = a + Math.PI / 5;
-        ctxCol.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 10);
-        ctxCol.lineTo(x + Math.cos(b) * 4, y + Math.sin(b) * 4);
-      }
-      ctxCol.closePath();
-      ctxCol.fill();
+  // Coffered stone slab joints
+  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.45);
+
+  // Subtle soot/age patina & recessed stone coffer borders (no cartoon stars)
+  for (let y = 0; y < size; y += 128) {
+    for (let x = 0; x < size; x += 256) {
+      const offset = ((y / 128) % 2) * 128;
+      const sx = (x + offset) % size;
+      const tone = (noise2d(sx * 0.13, y * 0.17) - 0.5) * 18;
+      ctxCol.fillStyle = tone > 0 ? `rgba(185, 170, 148, 0.08)` : `rgba(54, 44, 34, 0.10)`;
+      ctxCol.fillRect(sx + 6, y + 6, 244, 116);
+
+      ctxCol.strokeStyle = 'rgba(64, 52, 38, 0.30)';
+      ctxCol.lineWidth = 2;
+      ctxCol.strokeRect(sx + 12, y + 12, 232, 104);
+
+      ctxHgt.strokeStyle = 'rgb(72, 72, 72)';
+      ctxHgt.lineWidth = 3;
+      ctxHgt.strokeRect(sx + 12, y + 12, 232, 104);
     }
   }
 
   return [
     asColorTex(cCol, 6, 6),
-    heightCanvasToNormalTex(cHgt, 3.2, 6, 6),
+    heightCanvasToNormalTex(cHgt, 3.0, 6, 6),
   ];
 }
 
@@ -1483,48 +1679,51 @@ function createFloorPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const size = 512;
   const [cCol, ctxCol] = makeCanvas(size, size);
   const [cHgt, ctxHgt] = makeCanvas(size, size);
-  applyBedrockGrain(ctxCol, size, size, 174, 144, 102, 44, false, false);
-  applyBedrockGrain(ctxHgt, size, size, 152, 152, 152, 68, true, false);
 
-  ctxCol.strokeStyle = 'rgba(58, 40, 22, 0.42)';
-  ctxCol.lineWidth = 4;
-  ctxHgt.strokeStyle = 'rgb(34, 34, 34)';
-  ctxHgt.lineWidth = 5;
+  // Worn pale desert limestone flagstones
+  applyBedrockGrain(ctxCol, size, size, 152, 142, 126, 40, false, false);
+  applyBedrockGrain(ctxHgt, size, size, 154, 154, 154, 64, true, false);
 
-  for (let i = 0; i <= size; i += 256) {
-    for (const ctx of [ctxCol, ctxHgt]) {
-      ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(size, i);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, size);
-      ctx.stroke();
+  // Staggered flagstone rows of varying slab widths (real tomb masonry)
+  const rowHeights = [128, 96, 160, 128];
+  let curY = 0;
+  for (let r = 0; r < rowHeights.length; r++) {
+    const rh = rowHeights[r];
+    const colW = r % 2 === 0 ? 170 : 128;
+    const offset = (r % 2) * 64;
+
+    for (let x = -offset; x < size; x += colW) {
+      const sx = Math.max(0, x);
+      const sw = Math.min(size - sx, x + colW - sx);
+      if (sw <= 4) continue;
+
+      // Subtle per-flagstone tonal variation
+      const n = noise2d(r * 7.3 + x * 0.11, curY * 0.19);
+      ctxCol.fillStyle = n > 0.5
+        ? `rgba(192, 180, 158, ${(n - 0.5) * 0.22})`
+        : `rgba(74, 64, 52, ${(0.5 - n) * 0.20})`;
+      ctxCol.fillRect(sx + 3, curY + 3, sw - 6, rh - 6);
+
+      // Subtle bevel highlight & shadow on slab edges
+      ctxCol.strokeStyle = 'rgba(205, 192, 168, 0.18)';
+      ctxCol.lineWidth = 2;
+      ctxCol.strokeRect(sx + 4, curY + 4, sw - 8, rh - 8);
+
+      // Recessed mortar joint with fine sand dust
+      ctxCol.strokeStyle = 'rgba(62, 52, 40, 0.52)';
+      ctxCol.lineWidth = 4;
+      ctxCol.strokeRect(sx, curY, sw, rh);
+
+      ctxHgt.strokeStyle = 'rgb(34, 34, 34)';
+      ctxHgt.lineWidth = 5;
+      ctxHgt.strokeRect(sx, curY, sw, rh);
     }
-  }
-
-  for (let ty = 0; ty < size; ty += 256) {
-    for (let tx = 0; tx < size; tx += 256) {
-      ctxCol.strokeStyle = 'rgba(84, 58, 30, 0.36)';
-      ctxCol.lineWidth = 3;
-      ctxCol.strokeRect(tx + 24, ty + 24, 208, 208);
-      ctxCol.strokeRect(tx + 40, ty + 40, 176, 176);
-
-      ctxHgt.strokeStyle = 'rgb(76, 76, 76)';
-      ctxHgt.lineWidth = 4;
-      ctxHgt.strokeRect(tx + 24, ty + 24, 208, 208);
-
-      for (let k = 0; k < 4; k++) {
-        drawHieroglyph(ctxCol, k + (tx + ty) / 256, tx + 62 + k * 44, ty + 32, 6, 'rgba(80, 56, 28, 0.48)');
-        drawHieroglyph(ctxCol, k + 2, tx + 62 + k * 44, ty + 224, 6, 'rgba(80, 56, 28, 0.48)');
-      }
-    }
+    curY += rh;
   }
 
   return [
     asColorTex(cCol, 7, 7),
-    heightCanvasToNormalTex(cHgt, 2.5, 7, 7),
+    heightCanvasToNormalTex(cHgt, 2.8, 7, 7),
   ];
 }
 
@@ -1542,71 +1741,47 @@ function createDustSpriteTexture(): THREE.CanvasTexture {
 function createPillarPharaonicTexture(): THREE.CanvasTexture {
   const size = 512;
   const [canvas, ctx] = makeCanvas(size, size);
-  applyBedrockGrain(ctx, size, size, 196, 162, 114, 36, false, true);
+  applyBedrockGrain(ctx, size, size, 180, 168, 148, 38, false, true);
 
-  ctx.strokeStyle = 'rgba(64, 44, 24, 0.35)';
+  // Subtle vertical sandstone fluting
+  for (let x = 0; x < size; x += 24) {
+    const fluteGrad = ctx.createLinearGradient(x, 0, x + 24, 0);
+    fluteGrad.addColorStop(0, 'rgba(62, 42, 22, 0.16)');
+    fluteGrad.addColorStop(0.5, 'rgba(232, 204, 154, 0.10)');
+    fluteGrad.addColorStop(1, 'rgba(62, 42, 22, 0.16)');
+    ctx.fillStyle = fluteGrad;
+    ctx.fillRect(x, 0, 24, size);
+  }
+
+  // Carved stone drum joints
+  ctx.strokeStyle = 'rgba(54, 36, 20, 0.42)';
   ctx.lineWidth = 3;
-  for (const sy of [96, 270, 412]) {
+  for (const sy of [92, 214, 342, 440]) {
     ctx.beginPath();
     ctx.moveTo(0, sy);
     ctx.lineTo(size, sy);
     ctx.stroke();
   }
 
-  drawEgyptianBlockBand(ctx, 14, 22, size, 24);
-  ctx.fillStyle = EGYPT_PALETTE.terracotta;
-  ctx.fillRect(0, 42, size, 12);
-  ctx.fillStyle = EGYPT_PALETTE.lapis;
-  ctx.fillRect(0, 58, size, 12);
-  ctx.fillStyle = EGYPT_PALETTE.gold;
-  ctx.fillRect(0, 74, size, 8);
-
-  for (let x = 32, col = 0; x < size; x += 64, col++) {
-    ctx.strokeStyle = 'rgba(72, 52, 28, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x - 28, 96);
-    ctx.lineTo(x - 28, 270);
-    ctx.stroke();
-
-    for (let r = 0; r < 4; r++) {
-      const colColor = r % 2 === 0 ? EGYPT_PALETTE.umber : EGYPT_PALETTE.lapis;
-      drawHieroglyph(ctx, col * 3 + r, x, 124 + r * 38, 12, colColor);
-    }
-  }
-
-  for (let x = 48, i = 0; x < size; x += 96, i++) {
-    drawEgyptianFigure(ctx, x, 404, 122, i % 2 === 0 ? 'anubis' : 'horus', i % 2 === 0 ? 1 : -1);
-  }
-
-  drawEgyptianBlockBand(ctx, 412, 14, size, 20);
-  const petalW = 32;
-  for (let x = 0, i = 0; x < size; x += petalW, i++) {
-    ctx.fillStyle = i % 3 === 0 ? EGYPT_PALETTE.lapis : i % 3 === 1 ? EGYPT_PALETTE.terracotta : EGYPT_PALETTE.gold;
-    ctx.beginPath();
-    ctx.moveTo(x, size);
-    ctx.lineTo(x + petalW / 2, 434);
-    ctx.lineTo(x + petalW, size);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = EGYPT_PALETTE.charcoal;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
+  // Worn, muted ochre & faded mineral bands (no cartoon figures)
+  ctx.fillStyle = 'rgba(158, 63, 39, 0.28)';
+  ctx.fillRect(0, 44, size, 14);
+  ctx.fillStyle = 'rgba(35, 82, 112, 0.24)';
+  ctx.fillRect(0, 62, size, 12);
+  ctx.fillStyle = 'rgba(180, 134, 62, 0.25)';
+  ctx.fillRect(0, 446, size, 16);
 
   return asColorTex(canvas);
 }
 
 function createPillarCapitalTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(512, 256);
-  applyBedrockGrain(ctx, 512, 256, 198, 162, 114, 30);
+  applyBedrockGrain(ctx, 512, 256, 182, 170, 150, 34);
 
-  drawEgyptianBlockBand(ctx, 0, 26, 512, 24);
-
+  // Subtle carved lotus-petal reliefs in weathered sandstone with faded mineral traces
   const petalW = 32;
   for (let x = 0, i = 0; x < 512; x += petalW, i++) {
-    const outerCol = i % 2 === 0 ? EGYPT_PALETTE.turquoise : EGYPT_PALETTE.terracotta;
-    ctx.fillStyle = outerCol;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(45, 118, 124, 0.24)' : 'rgba(158, 63, 39, 0.22)';
     ctx.beginPath();
     ctx.moveTo(x, 256);
     ctx.quadraticCurveTo(x + petalW * 0.15, 70, x + petalW * 0.5, 42);
@@ -1614,15 +1789,8 @@ function createPillarCapitalTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = EGYPT_PALETTE.gold;
-    ctx.beginPath();
-    ctx.moveTo(x + 7, 256);
-    ctx.quadraticCurveTo(x + petalW * 0.5, 96, x + petalW - 7, 256);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = EGYPT_PALETTE.charcoal;
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(62, 44, 24, 0.45)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(x, 256);
     ctx.quadraticCurveTo(x + petalW * 0.15, 70, x + petalW * 0.5, 42);
@@ -1636,7 +1804,7 @@ function createPillarCapitalTexture(): THREE.CanvasTexture {
 function createLintelPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const [cCol, ctxCol] = makeCanvas(512, 128);
   const [cHgt, ctxHgt] = makeCanvas(512, 128);
-  applyBedrockGrain(ctxCol, 512, 128, 198, 164, 116, 36);
+  applyBedrockGrain(ctxCol, 512, 128, 182, 170, 150, 36);
   applyBedrockGrain(ctxHgt, 512, 128, 122, 122, 122, 40, true);
 
   drawWingedSunDisk(ctxCol, 256, 48, 210, 20);
@@ -1651,7 +1819,7 @@ function createLintelPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
 
 function createSerpentReliefTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(128, 256);
-  applyBedrockGrain(ctx, 128, 256, 196, 160, 114, 34);
+  applyBedrockGrain(ctx, 128, 256, 180, 168, 148, 34);
 
   ctx.strokeStyle = EGYPT_PALETTE.gold;
   ctx.lineWidth = 5;
@@ -1683,7 +1851,7 @@ function createSerpentReliefTexture(): THREE.CanvasTexture {
 function createSarcophagusPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
   const [cCol, ctxCol] = makeCanvas(256, 128);
   const [cHgt, ctxHgt] = makeCanvas(256, 128);
-  applyBedrockGrain(ctxCol, 256, 128, 186, 152, 106, 36);
+  applyBedrockGrain(ctxCol, 256, 128, 174, 162, 144, 36);
   applyBedrockGrain(ctxHgt, 256, 128, 122, 122, 122, 42, true);
 
   ctxCol.strokeStyle = EGYPT_PALETTE.gold;
@@ -1709,7 +1877,7 @@ function createSarcophagusPair(): [THREE.CanvasTexture, THREE.CanvasTexture] {
 
 function createSandTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 256);
-  applyBedrockGrain(ctx, 256, 256, 206, 170, 112, 34, false, true);
+  applyBedrockGrain(ctx, 256, 256, 186, 174, 152, 34, false, true);
   ctx.strokeStyle = 'rgba(154, 118, 68, 0.22)';
   ctx.lineWidth = 2;
   for (let y = 12; y < 256; y += 16) {
@@ -1753,6 +1921,16 @@ function createPitRunesTexture(): THREE.CanvasTexture {
   return asColorTex(canvas);
 }
 
+function createLimestonePairForMural(): [THREE.CanvasTexture, THREE.CanvasTexture] {
+  const size = 512;
+  const [cCol, ctxCol] = makeCanvas(size, size);
+  const [cHgt, ctxHgt] = makeCanvas(size, size);
+  applyBedrockGrain(ctxCol, size, size, 182, 170, 150, 34, false, true);
+  applyBedrockGrain(ctxHgt, size, size, 148, 148, 148, 34, true, true);
+  drawAshlarJoints(ctxCol, ctxHgt, size, 128, 256, 0.42);
+  return [asColorTex(cCol), heightCanvasToNormalTex(cHgt, 2.4)];
+}
+
 export function createKomElShoqafaTextures(): KomElShoqafaTextureSet {
   const [limestoneWall, limestoneNormal, limestoneRoughness] = createLimestoneTrio();
   const [limestoneFloor, floorNormal] = createFloorPair();
@@ -1762,12 +1940,28 @@ export function createKomElShoqafaTextures(): KomElShoqafaTextureSet {
   const [lintelRelief, lintelNormal] = createLintelPair();
   const serpentRelief = createSerpentReliefTexture();
   const [sarcophagusFront, sarcophagusNormal] = createSarcophagusPair();
-  const [muralProcession, muralProcessionNormal] = createMuralProcessionPair();
-  const [muralHieroglyphs, muralHieroglyphsNormal] = createMuralHieroglyphsPair();
-  const [muralIsisWings, muralIsisWingsNormal] = createMuralIsisWingsPair();
-  const [muralWeighingHeart, muralWeighingHeartNormal] = createMuralWeighingHeartPair();
+  const [muralProcession, muralProcessionNormal] = createLimestonePairForMural();
+  const [muralHieroglyphs, muralHieroglyphsNormal] = createLimestonePairForMural();
+  const [muralIsisWings, muralIsisWingsNormal] = createLimestonePairForMural();
+  const [muralWeighingHeart, muralWeighingHeartNormal] = createLimestonePairForMural();
   const [muralGodsLineup, muralGodsLineupNormal] = createMuralGodsLineupPair();
   const [muralPapyrusNile, muralPapyrusNileNormal] = createMuralPapyrusNilePair();
+  const [muralAnubisBier, muralAnubisBierNormal] = createLimestonePairForMural();
+  const [muralSolarBarque, muralSolarBarqueNormal] = createLimestonePairForMural();
+  const [muralOsirisCourt, muralOsirisCourtNormal] = createLimestonePairForMural();
+  const [muralLapisQueen, muralLapisQueenNormal] = createLimestonePairForMural();
+  const [wallWritings, wallWritingsNormal] = createLimestonePairForMural();
+
+  blendMuralFromUrl('/murals/mural-procession.jpg', muralProcession, muralProcessionNormal, 11);
+  blendMuralFromUrl('/murals/mural-hieroglyphs.jpg', muralHieroglyphs, muralHieroglyphsNormal, 23);
+  blendMuralFromUrl('/murals/mural-isis-wings.jpg', muralIsisWings, muralIsisWingsNormal, 37);
+  blendMuralFromUrl('/murals/mural-weighing-heart.jpg', muralWeighingHeart, muralWeighingHeartNormal, 41);
+  blendMuralFromUrl('/murals/mural-anubis-bier.jpg', muralAnubisBier, muralAnubisBierNormal, 53);
+  blendMuralFromUrl('/murals/mural-solar-barque.jpg', muralSolarBarque, muralSolarBarqueNormal, 79);
+  blendMuralFromUrl('/murals/mural-osiris-court.jpg', muralOsirisCourt, muralOsirisCourtNormal, 89);
+  blendMuralFromUrl('/murals/mural-lapis-queen.jpg', muralLapisQueen, muralLapisQueenNormal, 97);
+  blendMuralFromUrl('/murals/mural-hieroglyphs.jpg', wallWritings, wallWritingsNormal, 103, true);
+  blendPillarWritingsFromUrl('/murals/mural-hieroglyphs.jpg', pillarFluted);
   const [wallTopPlain, wallTopPlainNormal] = createWallTopPlainPair();
   const [wallTopRelief, wallTopReliefNormal] = createWallTopReliefPair();
   const [wallTopScarab, wallTopScarabNormal] = createWallTopScarabPair();
@@ -1804,6 +1998,16 @@ export function createKomElShoqafaTextures(): KomElShoqafaTextureSet {
     muralGodsLineupNormal,
     muralPapyrusNile,
     muralPapyrusNileNormal,
+    muralAnubisBier,
+    muralAnubisBierNormal,
+    muralSolarBarque,
+    muralSolarBarqueNormal,
+    muralOsirisCourt,
+    muralOsirisCourtNormal,
+    muralLapisQueen,
+    muralLapisQueenNormal,
+    wallWritings,
+    wallWritingsNormal,
     wallTopPlain,
     wallTopPlainNormal,
     wallTopRelief,
@@ -1844,6 +2048,16 @@ export function createKomElShoqafaTextures(): KomElShoqafaTextureSet {
       muralGodsLineupNormal.dispose();
       muralPapyrusNile.dispose();
       muralPapyrusNileNormal.dispose();
+      muralAnubisBier.dispose();
+      muralAnubisBierNormal.dispose();
+      muralSolarBarque.dispose();
+      muralSolarBarqueNormal.dispose();
+      muralOsirisCourt.dispose();
+      muralOsirisCourtNormal.dispose();
+      muralLapisQueen.dispose();
+      muralLapisQueenNormal.dispose();
+      wallWritings.dispose();
+      wallWritingsNormal.dispose();
       wallTopPlain.dispose();
       wallTopPlainNormal.dispose();
       wallTopRelief.dispose();
