@@ -5,6 +5,82 @@ import { KomElShoqafaTextureSet } from './kom-el-shoqafa-textures';
 export const KOM_CELL_SIZE = 3;
 export const KOM_WALL_HEIGHT = 2.9;
 
+/** Something that spins every frame (the loophole vortex). */
+export interface Spinner {
+  readonly object: THREE.Object3D;
+  /** Radians per second around the object's own z axis. */
+  readonly speed: number;
+}
+
+/** A glow whose opacity breathes between base and base + amplitude. */
+export interface Pulse {
+  readonly material: THREE.MeshBasicMaterial | THREE.SpriteMaterial;
+  readonly base: number;
+  readonly amplitude: number;
+  readonly speed: number;
+  readonly phase: number;
+}
+
+/** What the board animates after the scene is built: the scene itself stays static. */
+export interface SceneEffects {
+  readonly spinners: Spinner[];
+  readonly pulses: Pulse[];
+}
+
+export function createSceneEffects(): SceneEffects {
+  return { spinners: [], pulses: [] };
+}
+
+// Colour language, so the three special cells are never mistaken for each other:
+//   exit     = tall golden-white light shaft (visible from far away)
+//   loophole = spinning cyan vortex (a teleport)
+//   pit      = pitch black void inside a blood-red warning ring (it costs a life)
+const EXIT_LIGHT = 0xffe9b0;
+const LOOPHOLE_GLOW = 0x6fe6ff;
+const PIT_WARNING = 0xc2281a;
+
+// One shared swirl texture. disposeObjectTree never disposes maps, so rebuilding the maze keeps it.
+let swirlTexture: THREE.CanvasTexture | null = null;
+
+function getSwirlTexture(): THREE.CanvasTexture {
+  if (swirlTexture) {
+    return swirlTexture;
+  }
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const c = size / 2;
+  const core = ctx.createRadialGradient(c, c, 0, c, c, c);
+  core.addColorStop(0, 'rgba(230, 252, 255, 0.95)');
+  core.addColorStop(0.25, 'rgba(120, 225, 255, 0.55)');
+  core.addColorStop(1, 'rgba(40, 120, 200, 0)');
+  ctx.fillStyle = core;
+  ctx.fillRect(0, 0, size, size);
+  ctx.lineCap = 'round';
+  for (let arm = 0; arm < 4; arm++) {
+    ctx.beginPath();
+    for (let t = 0; t <= 1.0001; t += 0.02) {
+      const angle = arm * (Math.PI / 2) + t * Math.PI * 2.6;
+      const r = 8 + t * (c - 14);
+      const x = c + Math.cos(angle) * r;
+      const y = c + Math.sin(angle) * r;
+      if (t === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.strokeStyle = 'rgba(190, 245, 255, 0.85)';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+  }
+  swirlTexture = new THREE.CanvasTexture(canvas);
+  swirlTexture.colorSpace = THREE.SRGBColorSpace;
+  return swirlTexture;
+}
+
 interface SharedMaterials {
   readonly wall: THREE.MeshStandardMaterial;
   readonly trim: THREE.MeshStandardMaterial;
@@ -147,7 +223,26 @@ function buildSpiralStaircase(wx: number, wz: number, mats: SharedMaterials): TH
   return group;
 }
 
-function buildMonumentalExit(wx: number, wz: number, mats: SharedMaterials): THREE.Group {
+function glowMaterial(color: number, opacity: number): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+    fog: false, // fog would swallow the light: the exit must be seen from far down a corridor
+  });
+}
+
+function buildMonumentalExit(
+  wx: number,
+  wz: number,
+  mats: SharedMaterials,
+  textures: KomElShoqafaTextureSet,
+  effects?: SceneEffects,
+): THREE.Group {
   const group = new THREE.Group();
   group.position.set(wx, 0, wz);
 
@@ -181,10 +276,155 @@ function buildMonumentalExit(wx: number, wz: number, mats: SharedMaterials): THR
   pediment.position.set(0, 2.82, 0);
   group.add(pediment);
 
-  const exitLight = new THREE.PointLight(0xf3e1c4, 2.3, 11, 1.6);
-  exitLight.position.set(0, 1.9, 0.45);
+  // --- Daylight pouring out of the exit -------------------------------------------------
+  // A tall shaft of light (two nested cylinders), a pool of light on the floor and a big soft
+  // halo that always faces the camera. None of them use fog, so the glow shows from several
+  // cells away whenever there is a clear line of sight.
+  const shaftOuter = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 1.15, KOM_WALL_HEIGHT, 24, 1, true),
+    glowMaterial(EXIT_LIGHT, 0.2),
+  );
+  shaftOuter.position.y = KOM_WALL_HEIGHT / 2;
+  group.add(shaftOuter);
+
+  const shaftInner = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.45, 0.6, KOM_WALL_HEIGHT, 20, 1, true),
+    glowMaterial(0xffffff, 0.3),
+  );
+  shaftInner.position.y = KOM_WALL_HEIGHT / 2;
+  group.add(shaftInner);
+
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.45, 28), glowMaterial(EXIT_LIGHT, 0.5));
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.035;
+  group.add(pool);
+
+  const haloMaterial = new THREE.SpriteMaterial({
+    map: textures.dustSprite,
+    color: EXIT_LIGHT,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+  const halo = new THREE.Sprite(haloMaterial);
+  halo.scale.set(6.5, 6.5, 1);
+  halo.position.y = 1.45;
+  group.add(halo);
+
+  if (effects) {
+    effects.pulses.push(
+      { material: shaftOuter.material as THREE.MeshBasicMaterial, base: 0.16, amplitude: 0.1, speed: 1.6, phase: wx },
+      { material: pool.material as THREE.MeshBasicMaterial, base: 0.4, amplitude: 0.2, speed: 1.6, phase: wx },
+      { material: haloMaterial, base: 0.8, amplitude: 0.2, speed: 1.6, phase: wx },
+    );
+  }
+
+  const exitLight = new THREE.PointLight(0xffe2a8, 3.4, 20, 1.4);
+  exitLight.position.set(0, 1.7, 0.2);
   group.add(exitLight);
 
+  return group;
+}
+
+/** A pit: pitch black, deep, inside a blood-red warning ring. Stepping in costs a life. */
+function buildPit(wx: number, wz: number, mats: SharedMaterials, effects?: SceneEffects): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(wx, 0, wz);
+
+  const coping = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.1, 0.46, 20, 1, true), mats.darkRecess);
+  coping.position.y = 0.23;
+  coping.castShadow = true;
+  group.add(coping);
+
+  // Rough lip stones around the opening
+  for (let i = 0; i < 9; i++) {
+    const angle = (i / 9) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.3), mats.trim);
+    stone.position.set(Math.cos(angle) * 1.06, 0.4, Math.sin(angle) * 1.06);
+    stone.rotation.y = -angle;
+    stone.castShadow = true;
+    group.add(stone);
+  }
+
+  // The void: pure black, with a few ever darker rings so it reads as deep, not as a painted disc.
+  const void0 = new THREE.Mesh(
+    new THREE.CircleGeometry(0.94, 24),
+    new THREE.MeshBasicMaterial({ color: 0x050302, toneMapped: false }),
+  );
+  void0.rotation.x = -Math.PI / 2;
+  void0.position.y = 0.03;
+  group.add(void0);
+  const void1 = new THREE.Mesh(
+    new THREE.CircleGeometry(0.6, 24),
+    new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false }),
+  );
+  void1.rotation.x = -Math.PI / 2;
+  void1.position.y = 0.04;
+  group.add(void1);
+
+  // Blood-red warning ring on the floor around the pit, pulsing slowly.
+  const warning = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.42, 32), glowMaterial(PIT_WARNING, 0.55));
+  warning.rotation.x = -Math.PI / 2;
+  warning.position.y = 0.04;
+  group.add(warning);
+
+  // A faint ember at the very bottom.
+  const ember = new THREE.Mesh(new THREE.CircleGeometry(0.28, 16), glowMaterial(0x7a1408, 0.5));
+  ember.rotation.x = -Math.PI / 2;
+  ember.position.y = 0.05;
+  group.add(ember);
+
+  if (effects) {
+    effects.pulses.push(
+      { material: warning.material as THREE.MeshBasicMaterial, base: 0.4, amplitude: 0.3, speed: 2.4, phase: wx + wz },
+      { material: ember.material as THREE.MeshBasicMaterial, base: 0.25, amplitude: 0.35, speed: 1.3, phase: wz },
+    );
+  }
+  return group;
+}
+
+/** A loophole: a spinning cyan vortex in a thin glowing rim. Stepping in teleports the hero. */
+function buildLoophole(wx: number, wz: number, effects?: SceneEffects): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(wx, 0, wz);
+
+  const vortexMaterial = new THREE.MeshBasicMaterial({
+    map: getSwirlTexture(),
+    color: LOOPHOLE_GLOW,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const vortex = new THREE.Mesh(new THREE.CircleGeometry(1.15, 40), vortexMaterial);
+  vortex.rotation.x = -Math.PI / 2;
+  vortex.position.y = 0.05;
+  group.add(vortex);
+
+  const rim = new THREE.Mesh(new THREE.RingGeometry(1.12, 1.24, 40), glowMaterial(LOOPHOLE_GLOW, 0.9));
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = 0.055;
+  group.add(rim);
+
+  // A faint rising veil so it is noticed from a distance too (much weaker than the exit).
+  const veil = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.85, 1.05, 1.5, 20, 1, true),
+    glowMaterial(LOOPHOLE_GLOW, 0.1),
+  );
+  veil.position.y = 0.75;
+  group.add(veil);
+
+  if (effects) {
+    effects.spinners.push({ object: vortex, speed: 1.9 });
+    effects.pulses.push(
+      { material: veil.material as THREE.MeshBasicMaterial, base: 0.07, amplitude: 0.08, speed: 2.8, phase: wx },
+      { material: rim.material as THREE.MeshBasicMaterial, base: 0.65, amplitude: 0.3, speed: 2.8, phase: wz },
+    );
+  }
   return group;
 }
 
@@ -351,6 +591,7 @@ export function buildKomElShoqafaScene(
   height: number,
   textures: KomElShoqafaTextureSet,
   lightSpots?: THREE.Vector3[],
+  effects?: SceneEffects,
 ): void {
   const mats: SharedMaterials = {
     wall: new THREE.MeshStandardMaterial({
@@ -524,32 +765,11 @@ export function buildKomElShoqafaScene(
       } else if (cell === 'ENTRANCE') {
         group.add(buildSpiralStaircase(wx, wz, mats));
       } else if (cell === 'EXIT') {
-        group.add(buildMonumentalExit(wx, wz, mats));
+        group.add(buildMonumentalExit(wx, wz, mats, textures, effects));
       } else if (cell === 'WELL') {
-        const coping = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.95, 1.05, 0.36, 20, 1, true),
-          mats.trim,
-        );
-        coping.position.set(wx, 0.185, wz);
-        coping.castShadow = true;
-        group.add(coping);
-
-        const pit = new THREE.Mesh(new THREE.CircleGeometry(0.92, 20), mats.darkRecess);
-        pit.rotation.x = -Math.PI / 2;
-        pit.position.set(wx, 0.02, wz);
-        group.add(pit);
+        group.add(buildPit(wx, wz, mats, effects));
       } else if (cell === 'LOOPHOLE') {
-        const arch = new THREE.Mesh(
-          new THREE.TorusGeometry(0.75, 0.14, 12, 22, Math.PI),
-          mats.trim,
-        );
-        arch.position.set(wx, 0.06, wz);
-        group.add(arch);
-
-        const shadowHole = new THREE.Mesh(new THREE.CircleGeometry(0.72, 20), mats.darkRecess);
-        shadowHole.rotation.x = -Math.PI / 2;
-        shadowHole.position.set(wx, 0.02, wz);
-        group.add(shadowHole);
+        group.add(buildLoophole(wx, wz, effects));
       }
     });
   });

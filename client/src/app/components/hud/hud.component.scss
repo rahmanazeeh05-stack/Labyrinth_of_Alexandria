@@ -56,7 +56,7 @@
 
 .compass-needle {
   transform-origin: 32px 32px;
-  transition: transform 0.28s ease-out;
+  // no transition: the board already turns the view smoothly and sends the heading every frame
 }
 
 .bearing-txt {

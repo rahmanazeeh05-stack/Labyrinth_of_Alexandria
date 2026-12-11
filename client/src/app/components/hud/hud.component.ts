@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, OnDestroy, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EventType, GameEvent, Hud } from '../../models/game.models';
@@ -18,6 +19,7 @@ const EVENT_LABELS: Readonly<Record<EventType, string>> = {
 @Component({
   selector: 'app-hud',
   standalone: true,
+  imports: [DecimalPipe],
   templateUrl: './hud.component.html',
   styleUrl: './hud.component.scss',
 })
@@ -28,8 +30,11 @@ export class HudComponent implements OnDestroy {
   readonly heartSlots: readonly number[] = Array.from({ length: MAX_LIVES }, (_, i) => i);
   hud: Hud | null = null;
   lastEvent: GameEvent | null = null;
+  /** The way the explorer looks, compass degrees (0 = north, clockwise). */
+  headingDeg = 0;
   activeReaction: EventType | null = null;
 
+  private needleDeg = 0;
   private reactionTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -40,6 +45,12 @@ export class HudComponent implements OnDestroy {
         if (hud.turn === 0) {
           this.lastEvent = null; // fresh game or restart: forget the previous game's last event
         }
+      });
+
+    this.eventService.heading$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((heading) => {
+        this.headingDeg = heading;
       });
 
     this.eventService.events$
@@ -56,9 +67,31 @@ export class HudComponent implements OnDestroy {
     }
   }
 
+  /**
+   * The needle shows where the exit is compared with where the explorer looks:
+   * straight up = the exit is dead ahead, right = to the right, down = behind.
+   * The server sends the exit's compass bearing (north = 0); the view's heading is taken off it.
+   */
+  get relativeBearingDeg(): number {
+    const bearing = this.hud?.bearingDeg ?? 0;
+    return (((bearing - this.headingDeg) % 360) + 360) % 360;
+  }
+
   get compassStyle(): string {
-    const deg = this.hud?.bearingDeg ?? 0;
-    return `rotate(${deg}deg)`;
+    // Unwrap against the last angle so the needle never spins the long way round at 0 / 360.
+    const target = this.relativeBearingDeg;
+    let diff = target - (((this.needleDeg % 360) + 360) % 360);
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
+    this.needleDeg += diff;
+    return `rotate(${this.needleDeg}deg)`;
+  }
+
+  /** The exit's compass direction as a letter (N, NE, E ...), shown under the compass. */
+  get exitCardinal(): string {
+    const names = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const bearing = ((this.hud?.bearingDeg ?? 0) % 360 + 360) % 360;
+    return names[Math.round(bearing / 45) % 8];
   }
 
   get eventLabel(): string | null {
