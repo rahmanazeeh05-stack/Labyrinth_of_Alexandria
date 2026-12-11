@@ -25,6 +25,7 @@ import {
   createHeroModel,
 } from './kom-el-shoqafa-entities';
 import { DampedAngle, DampedValue, shortestAngle } from './smooth-motion';
+import { GuardianAnimator } from './guardian-animator';
 import {
   KomElShoqafaTextureSet,
   createKomElShoqafaTextures,
@@ -90,7 +91,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly hemiLight = new THREE.HemisphereLight(0xd9b88c, 0x1a120b, 0.1);
   private readonly overviewDirLight = new THREE.DirectionalLight(0xf3dfc0, 0.0);
   private readonly lanternLight = new THREE.PointLight(0xffb35c, 1.7, 11, 1.45);
-  private readonly clock = new THREE.Clock();
+  private readonly timer = new THREE.Timer();
   private readonly targetFocus = new THREE.Vector3();
   private readonly currentFocus = new THREE.Vector3();
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -98,7 +99,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private heroMesh: THREE.Group | null = null;
   private readonly enemyMeshes: THREE.Group[] = [];
   private readonly gemMeshes: THREE.Group[] = [];
-  private readonly actorMixers: THREE.AnimationMixer[] = [];
   private readonly gemMixers: THREE.AnimationMixer[] = [];
   private readonly enemyTargets: THREE.Vector3[] = [];
   private readonly lastCameraFocus = new THREE.Vector3();
@@ -126,6 +126,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly enemyTurn: DampedAngle[] = [];
   private readonly enemyHeading: number[] = [];
   private readonly enemyPhase: number[] = [];
+  private readonly guardianAnimators: GuardianAnimator[] = [];
   private walkPhase = 0;
   // A jump of the server position (loophole, respawn, restart) must snap. It is detected when the
   // new state arrives, by comparing the old and the new cell, never by the distance to the model
@@ -179,6 +180,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
+    this.timer.dispose();
+    this.guardianAnimators.forEach((a) => a.dispose());
     this.disposeObjectTree(this.boardGroup);
     this.disposeObjectTree(this.actorGroup);
     this.disposeObjectTree(this.gemGroup);
@@ -186,6 +189,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.envTarget?.dispose();
     this.orbitControls?.dispose();
     this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
   }
 
   get controlsDisabled(): boolean {
@@ -401,7 +405,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     host.appendChild(this.renderer.domElement);
@@ -522,6 +526,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   private buildActors(): void {
+    // Release mixers/actions before disposing the meshes they animate.
+    this.guardianAnimators.forEach((a) => a.dispose());
+    this.guardianAnimators.length = 0;
     this.disposeObjectTree(this.actorGroup);
     this.enemyMeshes.length = 0;
     this.enemyTargets.length = 0;
@@ -531,15 +538,17 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.enemyHeading.length = 0;
     this.enemyPhase.length = 0;
     this.enemySnapPending.length = 0;
-    this.actorMixers.length = 0;
     this.heroX.snap(this.currentFocus.x);
     this.heroZ.snap(this.currentFocus.z);
     this.heroTurn.snap(this.displayYaw);
-    const registerMixer = (mixer: THREE.AnimationMixer): void => {
-      this.actorMixers.push(mixer);
+    const registerGuardian = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
+      const idx = this.enemyMeshes.indexOf(mesh);
+      if (idx >= 0) {
+        this.guardianAnimators[idx] = new GuardianAnimator(mesh, animations);
+      }
     };
 
-    this.heroMesh = createHeroModel(registerMixer);
+    this.heroMesh = createHeroModel();
     this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
     this.heroMesh.rotation.y = this.displayYaw;
     this.heroMesh.visible = this.cameraMode !== '1st';
@@ -547,7 +556,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
     let idx0 = 0;
     for (const enemy of this.gameState.enemies) {
-      const mesh = createGuardianModel(registerMixer);
+      const mesh = createGuardianModel(registerGuardian);
       mesh.position.set(enemy.x * KOM_CELL_SIZE, 0, enemy.y * KOM_CELL_SIZE);
       this.actorGroup.add(mesh);
       this.enemyMeshes.push(mesh);
@@ -584,19 +593,18 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   private startLoop(): void {
+    this.timer.connect(document);
     const tick = (): void => {
       this.animationFrameId = requestAnimationFrame(tick);
-      const delta = Math.min(this.clock.getDelta(), 0.1);
-      const elapsed = this.clock.elapsedTime;
+      this.timer.update();
+      const delta = Math.min(this.timer.getDelta(), 0.1);
+      const elapsed = this.timer.getElapsed();
 
       this.updateHero(delta);
       this.updateGuardians(delta, elapsed);
 
       if (!this.reducedMotion) {
         this.lanternLight.intensity = 1.65 + Math.sin(elapsed * 5.5) * 0.1;
-        for (const mixer of this.actorMixers) {
-          mixer.update(delta);
-        }
         for (const mixer of this.gemMixers) {
           mixer.update(delta);
         }
@@ -694,13 +702,22 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
 
       const moving = this.reducedMotion ? 0 : Math.hypot(x.velocity, z.velocity);
-      const amount = Math.min(1, moving / MAX_WALK_SPEED);
-      this.enemyPhase[idx] += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
-      const phase = this.enemyPhase[idx];
-      const idleFloat = this.reducedMotion ? 0 : Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
-      mesh.position.set(x.value, idleFloat + Math.abs(Math.sin(phase * 2)) * 0.06 * amount, z.value);
-      mesh.rotation.y = turn.value;
-      mesh.rotation.z = Math.sin(phase) * 0.05 * amount;
+      const animator = this.guardianAnimators[idx];
+      if (animator) {
+        // GLB loaded: no procedural bob, animator drives the animation
+        mesh.position.set(x.value, 0, z.value);
+        mesh.rotation.y = turn.value;
+        animator.update(delta, moving);
+      } else {
+        // Fallback: procedural animation (no GLB loaded)
+        const amount = Math.min(1, moving / MAX_WALK_SPEED);
+        this.enemyPhase[idx] += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
+        const phase = this.enemyPhase[idx];
+        const idleFloat = this.reducedMotion ? 0 : Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
+        mesh.position.set(x.value, idleFloat + Math.abs(Math.sin(phase * 2)) * 0.06 * amount, z.value);
+        mesh.rotation.y = turn.value;
+        mesh.rotation.z = Math.sin(phase) * 0.05 * amount;
+      }
     });
   }
 
