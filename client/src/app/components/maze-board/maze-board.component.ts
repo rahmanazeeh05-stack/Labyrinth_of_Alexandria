@@ -61,11 +61,10 @@ const MAX_TURN_SPEED = 14;
 const CHAIN_DISTANCE = KOM_CELL_SIZE * 0.6;
 /** Walking pace while a key is held: one step per this many milliseconds (bigger = slower). */
 const HELD_STEP_INTERVAL_MS = 400;
-/**
- * A turn happens once per key press (holding the key does not keep turning). This is only a
- * guard against a key bouncing or a double click: two presses closer than this count as one.
- */
-const TURN_INTERVAL_MS = 120;
+/** Mouse-drag look sensitivity in first-person mode (radians per pixel). */
+const LOOK_YAW_SENSITIVITY = 0.0055;
+const LOOK_PITCH_SENSITIVITY = 0.0045;
+const MAX_LOOK_PITCH = 0.72;
 /** The HUD compass only hears about a new heading when it changed by at least this many degrees. */
 const HEADING_EMIT_STEP_DEG = 0.25;
 /** A standing hero starts walking once the turn is nearly finished (radians, about 20 degrees). */
@@ -101,6 +100,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.25, 110);
   private readonly boardGroup = new THREE.Group();
+  private readonly ceilingGroup = new THREE.Group();
   private readonly actorGroup = new THREE.Group();
   private readonly gemGroup = new THREE.Group();
   private readonly fog = new THREE.FogExp2(0x070504, 0.042);
@@ -125,8 +125,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private actorsGameId: string | null = null;
   private gemsKey = '';
   private displayYaw = 0;
-  private lastCameraYaw = 0;
-  private lastTurnAt = 0;
+  private viewYaw = 0;
+  private viewPitch = -0.05;
+  private isLooking = false;
+  private lookPointerId: number | null = null;
+  private lastLookX = 0;
+  private lastLookY = 0;
   private lastStepAt = 0;
   /** Keys and buttons that are down right now. The frame loop repeats them, not the operating system. */
   private readonly held = new Set<Direction>();
@@ -196,9 +200,45 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
+  private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (this.cameraMode !== '1st' || (event.pointerType === 'mouse' && event.button !== 0)) {
+      return;
+    }
+    this.isLooking = true;
+    this.lookPointerId = event.pointerId;
+    this.lastLookX = event.clientX;
+    this.lastLookY = event.clientY;
+    this.renderer?.domElement.setPointerCapture?.(event.pointerId);
+  };
+
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    if (!this.isLooking || this.cameraMode !== '1st' || event.pointerId !== this.lookPointerId) {
+      return;
+    }
+    const dx = event.clientX - this.lastLookX;
+    const dy = event.clientY - this.lastLookY;
+    this.lastLookX = event.clientX;
+    this.lastLookY = event.clientY;
+    this.viewYaw -= dx * LOOK_YAW_SENSITIVITY;
+    this.viewPitch = THREE.MathUtils.clamp(
+      this.viewPitch - dy * LOOK_PITCH_SENSITIVITY,
+      -MAX_LOOK_PITCH,
+      MAX_LOOK_PITCH,
+    );
+  };
+
+  private readonly handlePointerUp = (event: PointerEvent): void => {
+    if (event.pointerId === this.lookPointerId) {
+      this.isLooking = false;
+      this.lookPointerId = null;
+    }
+  };
+
   @HostListener('window:blur')
   onWindowBlur(): void {
     this.held.clear(); // never keep walking after the window lost focus
+    this.isLooking = false;
+    this.lookPointerId = null;
   }
 
   /** An on-screen arrow was pressed down (it stays held until released). */
@@ -213,14 +253,17 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   /**
-   * Repeats the held keys every frame, but only for walking (UP / DOWN). LEFT / RIGHT are not
-   * repeated: one press turns the view exactly 90 degrees, however long the key stays down.
+   * Repeats the most recently held direction every frame so holding W/A/S/D or any arrow key
+   * keeps stepping smoothly in that direction.
    */
   private driveHeldKeys(): void {
     if (this.held.size === 0) {
       return;
     }
-    const walk: Direction | null = this.held.has('UP') ? 'UP' : this.held.has('DOWN') ? 'DOWN' : null;
+    let walk: Direction | null = null;
+    for (const dir of this.held) {
+      walk = dir;
+    }
     if (walk && performance.now() - this.lastStepAt >= HELD_STEP_INTERVAL_MS) {
       this.pressNow(walk);
     }
@@ -228,7 +271,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   /** Handles a press at once; a step that was really requested restarts the held-key pace. */
   private pressNow(direction: Direction): void {
-    if (this.emitMove(direction) && (direction === 'UP' || direction === 'DOWN')) {
+    if (this.emitMove(direction)) {
       this.lastStepAt = performance.now();
     }
   }
@@ -251,7 +294,15 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
+    const dom = this.renderer?.domElement;
+    if (dom) {
+      dom.removeEventListener('pointerdown', this.handlePointerDown);
+      dom.removeEventListener('pointermove', this.handlePointerMove);
+      dom.removeEventListener('pointerup', this.handlePointerUp);
+      dom.removeEventListener('pointercancel', this.handlePointerUp);
+    }
     this.disposeObjectTree(this.boardGroup);
+    this.disposeObjectTree(this.ceilingGroup);
     this.disposeObjectTree(this.actorGroup);
     this.disposeObjectTree(this.gemGroup);
     this.textures?.dispose();
@@ -266,63 +317,55 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   /**
-   * Tank-style controls, relative to the way the hero faces:
-   * UP walks forward, DOWN steps backward, LEFT / RIGHT only turn the body by 90 degrees.
-   * Turning never moves the hero and never costs a turn. Only UP / DOWN ask the server to
-   * play a turn; the server then decides whether it is a wall, a well, and so on.
+   * Keyboard & D-pad controls move the character in all 4 directions (UP, DOWN, LEFT, RIGHT)
+   * relative to the current camera view across every camera mode, while mouse dragging controls
+   * the camera view.
    */
   emitMove(direction: Direction): boolean {
-    if (this.gameState.status !== 'IN_PROGRESS') {
+    if (this.gameState.status !== 'IN_PROGRESS' || this.isMoving || this.controlsDisabled || !this.canAcceptStep()) {
       return false;
     }
-    if (direction === 'LEFT' || direction === 'RIGHT') {
-      const now = performance.now();
-      if (now - this.lastTurnAt >= TURN_INTERVAL_MS) {
-        this.lastTurnAt = now;
-        this.turnView(direction);
-      }
-      return false;
-    }
-    if (this.isMoving || this.controlsDisabled || !this.canAcceptStep()) {
-      return false;
-    }
-    this.moveRequested.emit(this.resolveDirection(direction));
+    const worldDirection = this.resolveDirection(direction);
+    this.heroYaw = this.yawFor(worldDirection);
+    this.moveRequested.emit(worldDirection);
     return true;
   }
 
-  /** Turns the first-person view by 90 degrees without moving (a pure view change). */
-  private turnView(side: 'LEFT' | 'RIGHT'): void {
-    this.heroYaw += side === 'LEFT' ? Math.PI / 2 : -Math.PI / 2;
-  }
-
-  /** The world direction the hero currently faces (the body only ever faces one of the four). */
-  private facingDirection(): Direction {
-    const fx = Math.round(Math.sin(this.heroYaw));
-    const fz = Math.round(Math.cos(this.heroYaw));
-    if (fz > 0) {
-      return 'DOWN';
-    }
-    if (fz < 0) {
-      return 'UP';
-    }
-    return fx > 0 ? 'RIGHT' : 'LEFT';
-  }
-
-  /** UP = the way the hero faces, DOWN = the opposite way. */
+  /** Resolves a screen-relative input direction against the current horizontal camera look direction. */
   private resolveDirection(key: Direction): Direction {
-    const facing = this.facingDirection();
-    if (key === 'UP') {
-      return facing;
+    let fx: number;
+    let fz: number;
+    if (this.cameraMode === '1st') {
+      fx = Math.sin(this.viewYaw);
+      fz = Math.cos(this.viewYaw);
+    } else {
+      this.camera.getWorldDirection(this.tmpDir);
+      fx = this.tmpDir.x;
+      fz = this.tmpDir.z;
+      if (Math.hypot(fx, fz) < 1e-4) {
+        fx = 0;
+        fz = -1;
+      }
     }
-    switch (facing) {
+
+    let forward: Direction;
+    if (Math.abs(fx) >= Math.abs(fz)) {
+      forward = fx >= 0 ? 'RIGHT' : 'LEFT';
+    } else {
+      forward = fz >= 0 ? 'DOWN' : 'UP';
+    }
+
+    const order: readonly Direction[] = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
+    const idx = order.indexOf(forward);
+    switch (key) {
       case 'UP':
-        return 'DOWN';
+        return forward;
+      case 'RIGHT':
+        return order[(idx + 1) % 4];
       case 'DOWN':
-        return 'UP';
-      case 'LEFT':
-        return 'RIGHT';
+        return order[(idx + 2) % 4];
       default:
-        return 'LEFT';
+        return order[(idx + 3) % 4];
     }
   }
 
@@ -383,22 +426,36 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   setCameraMode(mode: CameraMode): void {
+    const prevMode = this.cameraMode;
     this.cameraMode = mode;
+    this.isLooking = false;
+    this.lookPointerId = null;
     this.camera.far = mode === 'iso' ? 220 : 60;
     this.camera.updateProjectionMatrix();
     if (this.heroMesh) {
       this.heroMesh.visible = mode !== '1st';
     }
+    this.ceilingGroup.visible = mode === '1st' || mode === 'closeup';
     if (this.orbitControls) {
       this.orbitControls.enabled = mode === 'closeup' || mode === '3rd' || mode === 'iso';
+      this.orbitControls.enablePan = false;
     }
-    if (mode === 'closeup') {
+    if (mode === '1st') {
+      if (prevMode === '3rd' || prevMode === 'closeup') {
+        this.camera.getWorldDirection(this.tmpDir);
+        if (Math.hypot(this.tmpDir.x, this.tmpDir.z) > 0.05) {
+          this.viewYaw = Math.atan2(this.tmpDir.x, this.tmpDir.z);
+        }
+      }
+      this.viewPitch = -0.05;
+    } else if (mode === 'closeup') {
       this.focusCloseUpTarget();
     } else if (mode === '3rd') {
+      const yaw = prevMode === '1st' ? this.viewYaw : this.displayYaw;
       this.camera.position.set(
-        this.currentFocus.x - Math.sin(this.displayYaw) * 6.0,
+        this.currentFocus.x - Math.sin(yaw) * 6.0,
         5.2,
-        this.currentFocus.z - Math.cos(this.displayYaw) * 6.0,
+        this.currentFocus.z - Math.cos(yaw) * 6.0,
       );
       this.orbitControls?.target.set(this.currentFocus.x, 0.9, this.currentFocus.z);
       this.orbitControls?.update();
@@ -415,22 +472,21 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.orbitControls?.update();
     }
     this.lastCameraFocus.copy(this.currentFocus);
-    this.lastCameraYaw = this.displayYaw;
     if (mode === 'iso') {
-      this.fog.density = 0.005;
-      this.hemiLight.intensity = 0.55;
-      this.overviewDirLight.intensity = 0.85;
+      this.fog.density = 0.004;
+      this.hemiLight.intensity = 0.62;
+      this.overviewDirLight.intensity = 0.92;
       this.scene.environmentIntensity = 0.28;
     } else if (mode === 'closeup') {
       this.fog.density = 0.015;
-      this.hemiLight.intensity = 0.48;
+      this.hemiLight.intensity = 0.52;
       this.overviewDirLight.intensity = 0.35;
       this.scene.environmentIntensity = 0.25;
     } else {
-      this.fog.density = 0.042;
-      this.hemiLight.intensity = 0.1;
+      this.fog.density = 0.036;
+      this.hemiLight.intensity = 0.16;
       this.overviewDirLight.intensity = 0.0;
-      this.scene.environmentIntensity = 0.08;
+      this.scene.environmentIntensity = 0.1;
     }
   }
 
@@ -514,15 +570,23 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.scene.add(light);
     }
     this.scene.add(this.boardGroup);
+    this.scene.add(this.ceilingGroup);
     this.scene.add(this.actorGroup);
     this.scene.add(this.gemGroup);
 
     this.orbitControls = new OrbitControls(this.camera, this.renderer.domElement);
     this.orbitControls.enableDamping = true;
     this.orbitControls.dampingFactor = 0.08;
+    this.orbitControls.enablePan = false;
     this.orbitControls.minDistance = 1.2;
     this.orbitControls.maxDistance = 45;
     this.orbitControls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', this.handlePointerDown);
+    dom.addEventListener('pointermove', this.handlePointerMove);
+    dom.addEventListener('pointerup', this.handlePointerUp);
+    dom.addEventListener('pointercancel', this.handlePointerUp);
 
     this.textures = createKomElShoqafaTextures();
     window.addEventListener('resize', this.handleResize);
@@ -535,6 +599,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const gridKey = this.gameState.cells.map((row) => row.join(',')).join('|');
     if (this.lastGridKey !== gridKey) {
       this.disposeObjectTree(this.boardGroup);
+      this.disposeObjectTree(this.ceilingGroup);
       this.sconceSpots.length = 0;
       this.effects.spinners.length = 0;
       this.effects.pulses.length = 0;
@@ -546,6 +611,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.textures,
         this.sconceSpots,
         this.effects,
+        this.ceilingGroup,
       );
       this.lastGridKey = gridKey;
     }
@@ -562,9 +628,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const lifeLost = lives < this.lastLives || (this.gameState.events ?? []).some((e) => e.type === 'LifeLost');
     if (lifeLost && onEntrance && this.gameState.turn > 0) {
       this.heroSnapPending = true;
-      this.heroYaw = this.openFacingYaw();
-      this.displayYaw = this.heroYaw;
-      this.heroTurn.snap(this.heroYaw);
+      const startYaw = this.openFacingYaw();
+      this.heroYaw = startYaw;
+      this.viewYaw = startYaw;
+      this.viewPitch = -0.05;
+      this.displayYaw = startYaw;
+      this.heroTurn.snap(startYaw);
     }
     this.lastLives = lives;
     this.targetFocus.set(hx, 0, hz);
@@ -583,9 +652,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
 
     if (this.gameState.turn === 0) {
-      this.heroYaw = this.openFacingYaw();
-      this.displayYaw = this.heroYaw;
-      this.heroTurn.snap(this.heroYaw);
+      const startYaw = this.openFacingYaw();
+      this.heroYaw = startYaw;
+      this.viewYaw = startYaw;
+      this.viewPitch = -0.05;
+      this.displayYaw = startYaw;
+      this.heroTurn.snap(startYaw);
     }
 
     this.syncEntities();
@@ -730,7 +802,15 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
    * heading = 180 - yaw in degrees (yaw PI faces up = 0, yaw PI/2 faces right = 90).
    */
   private publishHeading(): void {
-    const heading = (((180 - THREE.MathUtils.radToDeg(this.displayYaw)) % 360) + 360) % 360;
+    let headingYaw = this.viewYaw;
+    if (this.cameraMode !== '1st') {
+      this.camera.getWorldDirection(this.tmpDir);
+      headingYaw =
+        Math.hypot(this.tmpDir.x, this.tmpDir.z) > 1e-4
+          ? Math.atan2(this.tmpDir.x, this.tmpDir.z)
+          : Math.PI;
+    }
+    const heading = (((180 - THREE.MathUtils.radToDeg(headingYaw)) % 360) + 360) % 360;
     const moved = Math.abs(((heading - this.lastEmittedHeading + 540) % 360) - 180);
     if (Number.isNaN(this.lastEmittedHeading) || moved >= HEADING_EMIT_STEP_DEG) {
       this.lastEmittedHeading = heading;
@@ -769,10 +849,11 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.displayYaw = this.heroTurn.value;
 
     const speed = Math.hypot(this.heroX.velocity, this.heroZ.velocity);
-    // A hero that stands still first turns to face the new direction, then walks (no sideways
-    // sliding). A hero that is already walking just keeps going and turns on the way, like a car.
+    // In 3rd-person / overview, a standing hero turns toward the new step before walking;
+    // in 1st-person the hero mesh is hidden and camera look is mouse-driven, so step immediately.
     const turnError = Math.abs(shortestAngle(this.displayYaw, this.heroYaw));
-    const waitForTurn = !this.reducedMotion && speed < 0.3 && turnError > TURN_BEFORE_WALK;
+    const waitForTurn =
+      this.cameraMode !== '1st' && !this.reducedMotion && speed < 0.3 && turnError > TURN_BEFORE_WALK;
 
     if (this.reducedMotion || this.heroSnapPending) {
       // teleport / respawn / restart: no sliding through walls
@@ -844,36 +925,25 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   private updateCamera(): void {
     if (this.cameraMode === '1st') {
-      this.camera.position.set(this.currentFocus.x, 1.65 + this.bobOffset, this.currentFocus.z);
+      const cosPitch = Math.cos(this.viewPitch);
+      const eyeY = 1.65 + this.bobOffset;
+      this.camera.position.set(this.currentFocus.x, eyeY, this.currentFocus.z);
       this.camera.lookAt(
-        this.currentFocus.x + Math.sin(this.displayYaw) * 4,
-        1.45,
-        this.currentFocus.z + Math.cos(this.displayYaw) * 4,
+        this.currentFocus.x + Math.sin(this.viewYaw) * cosPitch * 4,
+        eyeY + Math.sin(this.viewPitch) * 4,
+        this.currentFocus.z + Math.cos(this.viewYaw) * cosPitch * 4,
       );
       this.lastCameraFocus.copy(this.currentFocus);
-      this.lastCameraYaw = this.displayYaw;
       return;
     }
 
-    // The orbit camera must travel with the hero, otherwise the hero walks out of view.
+    // The orbit camera tracks the hero's position; rotation stays strictly under mouse control.
     if (this.cameraMode === '3rd' || (this.cameraMode === 'closeup' && this.closeUpTarget === 'hero')) {
       this.focusDelta.copy(this.currentFocus).sub(this.lastCameraFocus);
       this.camera.position.add(this.focusDelta);
       this.orbitControls?.target.add(this.focusDelta);
-
-      // When the hero turns, the camera swings round with it so it stays behind the hero.
-      const dyaw = this.displayYaw - this.lastCameraYaw;
-      if (dyaw !== 0) {
-        const ox = this.camera.position.x - this.currentFocus.x;
-        const oz = this.camera.position.z - this.currentFocus.z;
-        const c = Math.cos(dyaw);
-        const sn = Math.sin(dyaw);
-        this.camera.position.x = this.currentFocus.x + ox * c + oz * sn;
-        this.camera.position.z = this.currentFocus.z - ox * sn + oz * c;
-      }
     }
     this.lastCameraFocus.copy(this.currentFocus);
-    this.lastCameraYaw = this.displayYaw;
     this.orbitControls?.update();
   }
 
