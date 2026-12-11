@@ -1,10 +1,24 @@
 <div class="start-viewport" aria-label="Start Expedition">
-  <div #backdropHost class="backdrop-host" aria-hidden="true"></div>
-  <div class="scrim" aria-hidden="true"></div>
+  <video
+    #bgVideo
+    class="bg-video"
+    src="video/catacombs-intro.mp4"
+    autoplay
+    [muted]="true"
+    loop
+    playsinline
+    aria-hidden="true"
+  ></video>
+  <div class="shade" aria-hidden="true"></div>
 
-  <main class="start-rail">
-    <p class="kicker">Kom El-Shoqafa · Alexandria</p>
-    <h1 class="tr-title">Labyrinth of<br />Alexandria</h1>
+  <main class="start-main">
+    <svg class="scarab" viewBox="0 0 220 60" fill="none" stroke="#e9cf98" stroke-width="2" aria-hidden="true">
+      <path d="M110 8c-8 0-13 6-13 14s5 14 13 14 13-6 13-14-5-14-13-14z" fill="#b8924d" />
+      <path d="M97 24C80 14 50 22 6 28c40 2 62 6 91 14M123 24c17-10 47-2 91 4-40 2-62 6-91 14M104 40l-6 12M116 40l6 12" />
+      <circle cx="110" cy="6" r="3" fill="#e9cf98" />
+    </svg>
+    <h1>KOM EL-SHOQAFA</h1>
+    <div class="rule"></div>
 
     @if (errorMessage; as message) {
       <div class="error-strip" role="alert">
@@ -13,55 +27,53 @@
       </div>
     }
 
-    <form class="rail-form" (ngSubmit)="submit()">
-      <div class="input-row">
-        <label class="field">
-          <span class="sr-only">Explorer Name</span>
-          <input
-            class="line-input"
-            name="playerName"
-            [(ngModel)]="playerName"
-            placeholder="Explorer Name"
-            required
-          />
-        </label>
-        <label class="field">
-          <span class="sr-only">Optional Seed</span>
-          <input
-            class="line-input seed-input"
-            name="seedInput"
-            [(ngModel)]="seedInput"
-            placeholder="Seed (optional)"
-            title="Same seed = same game. Leave empty for a different game every time."
-            inputmode="numeric"
-          />
-        </label>
+    <form class="panel" (ngSubmit)="submit()">
+      <div class="lbl">EXPLORER</div>
+      <div class="fields">
+        <input
+          name="playerName"
+          [(ngModel)]="playerName"
+          placeholder="Name"
+          maxlength="20"
+          autocomplete="off"
+          aria-label="Explorer Name"
+          required
+        />
+        <input
+          name="seedInput"
+          [(ngModel)]="seedInput"
+          placeholder="Seed (optional)"
+          maxlength="24"
+          autocomplete="off"
+          inputmode="numeric"
+          aria-label="Optional Seed"
+          title="Same seed = same game. Leave empty for a different game every time."
+        />
       </div>
 
+      <div class="lbl">CHOOSE YOUR PATH</div>
       @if (isLoadingMazes) {
-        <p class="muted-note" role="status">Surveying catacomb entrances...</p>
-      } @else if (mazes.length > 0) {
-        <div class="inline-select" role="radiogroup" aria-label="Select Catacomb">
+        <p class="note" role="status">Surveying catacomb entrances...</p>
+      } @else {
+        <div class="maps" role="radiogroup" aria-label="Select Catacomb">
           @for (maze of mazes; track maze.id) {
             <button
               type="button"
-              class="tag-opt"
-              [class.selected]="selectedMazeId === maze.id"
+              class="map"
               [attr.aria-pressed]="selectedMazeId === maze.id"
               (click)="selectedMazeId = maze.id"
             >
-              {{ maze.name }} ({{ maze.width }}×{{ maze.height }})
+              {{ maze.name }}
             </button>
           }
         </div>
       }
 
-      <div class="inline-select" role="radiogroup" aria-label="Difficulty level">
+      <div class="lbl">DIFFICULTY</div>
+      <div class="diff" role="radiogroup" aria-label="Difficulty level">
         @for (lvl of levels; track lvl) {
           <button
             type="button"
-            class="tag-opt"
-            [class.selected]="selectedLevel === lvl"
             [attr.aria-pressed]="selectedLevel === lvl"
             (click)="selectedLevel = lvl"
           >
@@ -70,14 +82,12 @@
         }
       </div>
 
-      <div class="cta-stack">
-        <button type="submit" class="btn-enter" [disabled]="!canSubmit">
-          {{ isStarting ? 'Opening Shaft...' : 'Enter Catacombs' }}
-        </button>
-        <button type="button" class="btn-snapshot" (click)="snapshotRequested.emit()">
-          Preview Static Snapshot
-        </button>
-      </div>
+      <button type="submit" class="enter" [disabled]="!canSubmit">
+        {{ isStarting ? 'OPENING SHAFT...' : 'ENTER CATACOMBS' }}
+      </button>
+      <button type="button" class="snapshot" (click)="snapshotRequested.emit()">
+        Preview Static Snapshot
+      </button>
     </form>
   </main>
 </div>
