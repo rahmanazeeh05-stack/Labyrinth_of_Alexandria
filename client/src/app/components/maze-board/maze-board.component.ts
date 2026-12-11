@@ -75,7 +75,7 @@ const SNAP_DISTANCE = KOM_CELL_SIZE * 1.5;
 /** An enemy only changes its heading when it still has at least this far to go. */
 const HEADING_MIN_DISTANCE = 0.08;
 /** How many wall sconces really light the scene at once (the nearest ones to the hero). */
-const SCONCE_POOL_SIZE = 8;
+const SCONCE_POOL_SIZE = 16;
 /** Height of the first-person camera bob while walking, in world units (0 switches it off). */
 const HEAD_BOB = 0.035;
 
@@ -431,9 +431,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.scene.environmentIntensity = 0.25;
     } else {
       this.fog.density = 0.036;
-      this.hemiLight.intensity = 0.16;
+      this.hemiLight.intensity = 0.24;
       this.overviewDirLight.intensity = 0.0;
-      this.scene.environmentIntensity = 0.1;
+      this.scene.environmentIntensity = 0.14;
     }
   }
 
@@ -511,7 +511,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lanternLight.shadow.bias = -0.001;
     this.scene.add(this.lanternLight);
     for (let i = 0; i < SCONCE_POOL_SIZE; i++) {
-      const light = new THREE.PointLight(0xffa94d, 1.65, 11, 1.35);
+      const light = new THREE.PointLight(0xffa94d, 1.65, 14, 1.25);
       light.visible = false;
       this.sconcePool.push(light);
       this.scene.add(light);
@@ -543,6 +543,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.sconceSpots.length = 0;
       this.effects.spinners.length = 0;
       this.effects.pulses.length = 0;
+      this.effects.sparks.length = 0;
       buildKomElShoqafaScene(
         this.boardGroup,
         this.gameState.cells,
@@ -728,6 +729,21 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const wave = 0.5 + 0.5 * Math.sin(elapsed * pulse.speed + pulse.phase);
       pulse.material.opacity = pulse.base + pulse.amplitude * wave;
     }
+    for (const spark of this.effects.sparks) {
+      const attr = spark.positions;
+      for (let i = 0; i < spark.count; i++) {
+        const life = ((elapsed * spark.speed + spark.phases[i]) % 1);
+        const angle = spark.phases[i] * Math.PI * 14 + elapsed * 3.2;
+        const spread = 0.045 * (1 - life * 0.4);
+        attr.setXYZ(
+          i,
+          Math.cos(angle) * spread,
+          life * 0.42,
+          Math.sin(angle) * spread,
+        );
+      }
+      attr.needsUpdate = true;
+    }
   }
 
   /**
@@ -744,7 +760,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
-  /** Gives the few real wall lights to the sconces nearest to the hero (a fixed number of lights). */
+  /** Keeps the nearest sconces/braziers lit and fades distant ones smoothly so lamps never pop on. */
   private updateSconceLights(): void {
     const fx = this.currentFocus.x;
     const fz = this.currentFocus.z;
@@ -753,10 +769,15 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       .slice(0, this.sconcePool.length);
     this.sconcePool.forEach((light, idx) => {
       const spot = nearest[idx];
-      light.visible = !!spot;
-      if (spot) {
-        light.position.copy(spot);
+      if (!spot) {
+        light.visible = false;
+        return;
       }
+      const dist = Math.hypot(spot.x - fx, spot.z - fz);
+      const fade = Math.max(0, Math.min(1, (26 - dist) / 10));
+      light.visible = fade > 0.01;
+      light.intensity = 1.65 * fade;
+      light.position.copy(spot);
     });
   }
 

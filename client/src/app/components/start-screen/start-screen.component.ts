@@ -32,7 +32,7 @@ export class StartScreenComponent implements AfterViewInit, OnChanges {
 
   @ViewChild('bgVideo', { static: true }) private readonly bgVideo!: ElementRef<HTMLVideoElement>;
 
-  playerName = 'Sara';
+  playerName = '';
   selectedMazeId = '';
   selectedLevel: Level = '';
   seedInput = '';
@@ -62,7 +62,6 @@ export class StartScreenComponent implements AfterViewInit, OnChanges {
     return (
       !this.isStarting &&
       !this.isLoadingMazes &&
-      this.playerName.trim().length > 0 &&
       this.selectedMazeId.length > 0 &&
       this.selectedLevel.length > 0
     );
@@ -75,7 +74,7 @@ export class StartScreenComponent implements AfterViewInit, OnChanges {
     const trimmedSeed = this.seedInput.trim();
     const parsedSeed = trimmedSeed.length > 0 ? Number(trimmedSeed) : undefined;
     const request: CreateGameRequest = {
-      playerName: this.playerName.trim(),
+      playerName: this.playerName.trim() || 'Explorer',
       mazeId: this.selectedMazeId,
       level: this.selectedLevel,
       ...(parsedSeed !== undefined && Number.isFinite(parsedSeed) ? { seed: parsedSeed } : {}),
