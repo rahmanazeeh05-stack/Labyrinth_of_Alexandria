@@ -83,7 +83,11 @@ function getSwirlTexture(): THREE.CanvasTexture {
 
 interface SharedMaterials {
   readonly wall: THREE.MeshStandardMaterial;
+  readonly wallTopPlain: THREE.MeshStandardMaterial;
   readonly wallTopRelief: THREE.MeshStandardMaterial;
+  readonly wallTopScarab: THREE.MeshStandardMaterial;
+  readonly wallTopDeities: THREE.MeshStandardMaterial;
+  readonly wallTopSymbols: THREE.MeshStandardMaterial;
   readonly trim: THREE.MeshStandardMaterial;
   readonly floor: THREE.MeshStandardMaterial;
   readonly ceiling: THREE.MeshStandardMaterial;
@@ -94,6 +98,10 @@ interface SharedMaterials {
   readonly sarcophagus: THREE.MeshStandardMaterial;
   readonly muralProcession: THREE.MeshStandardMaterial;
   readonly muralHieroglyphs: THREE.MeshStandardMaterial;
+  readonly muralIsisWings: THREE.MeshStandardMaterial;
+  readonly muralWeighingHeart: THREE.MeshStandardMaterial;
+  readonly muralGodsLineup: THREE.MeshStandardMaterial;
+  readonly muralPapyrusNile: THREE.MeshStandardMaterial;
   readonly sand: THREE.MeshStandardMaterial;
   readonly alabaster: THREE.MeshStandardMaterial;
   readonly terracotta: THREE.MeshStandardMaterial;
@@ -667,7 +675,7 @@ function addWallMural(
   faceDirX: number,
   faceDirZ: number,
   mats: SharedMaterials,
-  useProcession: boolean,
+  muralMaterial: THREE.MeshStandardMaterial,
 ): void {
   const offset = KOM_CELL_SIZE / 2 + 0.024;
   const rotY = Math.atan2(faceDirX, faceDirZ);
@@ -678,7 +686,7 @@ function addWallMural(
 
   const panel = new THREE.Mesh(
     new THREE.PlaneGeometry(2.58, 2.34),
-    useProcession ? mats.muralProcession : mats.muralHieroglyphs,
+    muralMaterial,
   );
   panel.position.set(0, 1.42, 0.008);
   panel.receiveShadow = true;
@@ -990,10 +998,38 @@ export function buildKomElShoqafaScene(
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     }),
+    wallTopPlain: new THREE.MeshStandardMaterial({
+      map: textures.wallTopPlain,
+      normalMap: textures.wallTopPlainNormal,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughness: 0.94,
+      envMapIntensity: 0.18,
+    }),
     wallTopRelief: new THREE.MeshStandardMaterial({
       map: textures.wallTopRelief,
       normalMap: textures.wallTopReliefNormal,
-      normalScale: new THREE.Vector2(1.35, 1.35),
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughness: 0.92,
+      envMapIntensity: 0.2,
+    }),
+    wallTopScarab: new THREE.MeshStandardMaterial({
+      map: textures.wallTopScarab,
+      normalMap: textures.wallTopScarabNormal,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughness: 0.92,
+      envMapIntensity: 0.2,
+    }),
+    wallTopDeities: new THREE.MeshStandardMaterial({
+      map: textures.wallTopDeities,
+      normalMap: textures.wallTopDeitiesNormal,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughness: 0.92,
+      envMapIntensity: 0.2,
+    }),
+    wallTopSymbols: new THREE.MeshStandardMaterial({
+      map: textures.wallTopSymbols,
+      normalMap: textures.wallTopSymbolsNormal,
+      normalScale: new THREE.Vector2(1.4, 1.4),
       roughness: 0.92,
       envMapIntensity: 0.2,
     }),
@@ -1060,6 +1096,34 @@ export function buildKomElShoqafaScene(
       map: textures.muralHieroglyphs,
       normalMap: textures.muralHieroglyphsNormal,
       normalScale: new THREE.Vector2(1.25, 1.25),
+      roughness: 0.9,
+      envMapIntensity: 0.15,
+    }),
+    muralIsisWings: new THREE.MeshStandardMaterial({
+      map: textures.muralIsisWings,
+      normalMap: textures.muralIsisWingsNormal,
+      normalScale: new THREE.Vector2(1.2, 1.2),
+      roughness: 0.9,
+      envMapIntensity: 0.15,
+    }),
+    muralWeighingHeart: new THREE.MeshStandardMaterial({
+      map: textures.muralWeighingHeart,
+      normalMap: textures.muralWeighingHeartNormal,
+      normalScale: new THREE.Vector2(1.2, 1.2),
+      roughness: 0.9,
+      envMapIntensity: 0.15,
+    }),
+    muralGodsLineup: new THREE.MeshStandardMaterial({
+      map: textures.muralGodsLineup,
+      normalMap: textures.muralGodsLineupNormal,
+      normalScale: new THREE.Vector2(1.2, 1.2),
+      roughness: 0.9,
+      envMapIntensity: 0.15,
+    }),
+    muralPapyrusNile: new THREE.MeshStandardMaterial({
+      map: textures.muralPapyrusNile,
+      normalMap: textures.muralPapyrusNileNormal,
+      normalScale: new THREE.Vector2(1.2, 1.2),
       roughness: 0.9,
       envMapIntensity: 0.15,
     }),
@@ -1157,8 +1221,21 @@ export function buildKomElShoqafaScene(
   group.add(motes);
 
   const wallGeo = new THREE.BoxGeometry(KOM_CELL_SIZE, KOM_WALL_HEIGHT, KOM_CELL_SIZE);
-  const plainWallMats = [mats.wall, mats.wall, mats.wall, mats.wall, mats.wall, mats.wall];
-  const reliefTopWallMats = [mats.wall, mats.wall, mats.wallTopRelief, mats.wall, mats.wall, mats.wall];
+  const plainTopWallMats = [mats.wall, mats.wall, mats.wallTopPlain, mats.wall, mats.wall, mats.wall];
+  const topReliefWallSets = [
+    [mats.wall, mats.wall, mats.wallTopRelief, mats.wall, mats.wall, mats.wall],
+    [mats.wall, mats.wall, mats.wallTopScarab, mats.wall, mats.wall, mats.wall],
+    [mats.wall, mats.wall, mats.wallTopDeities, mats.wall, mats.wall, mats.wall],
+    [mats.wall, mats.wall, mats.wallTopSymbols, mats.wall, mats.wall, mats.wall],
+  ];
+  const wallMurals: readonly THREE.MeshStandardMaterial[] = [
+    mats.muralIsisWings,
+    mats.muralWeighingHeart,
+    mats.muralGodsLineup,
+    mats.muralProcession,
+    mats.muralPapyrusNile,
+    mats.muralHieroglyphs,
+  ];
 
   cells.forEach((row, y) => {
     row.forEach((cell, x) => {
@@ -1174,8 +1251,14 @@ export function buildKomElShoqafaScene(
         const wallGroup = new THREE.Group();
         wallGroup.position.set(wx, 0, wz);
 
-        const hasTopRelief = (x * 3 + y * 5) % 4 === 0;
-        const block = new THREE.Mesh(wallGeo, hasTopRelief ? reliefTopWallMats : plainWallMats);
+        const topSeed = Math.abs(x * 11 + y * 23);
+        const isHorizontalRun = !isOpenCell(cells, x - 1, y) && !isOpenCell(cells, x + 1, y);
+        let wallMaterials = plainTopWallMats;
+        if (topSeed % 3 === 0) {
+          const idx = isHorizontalRun ? (topSeed % 2 === 0 ? 0 : 2) : (topSeed % 2 === 0 ? 1 : 3);
+          wallMaterials = topReliefWallSets[idx];
+        }
+        const block = new THREE.Mesh(wallGeo, wallMaterials);
         block.position.y = KOM_WALL_HEIGHT / 2;
         block.castShadow = true;
         block.receiveShadow = true;
@@ -1211,7 +1294,8 @@ export function buildKomElShoqafaScene(
           } else if (!isChamberWall && (x + y) % 4 === 0) {
             addLoculiNiches(wallGroup, dx, dz, mats, effects, hash);
           } else {
-            addWallMural(wallGroup, dx, dz, mats, hash % 2 === 0);
+            const muralIdx = Math.abs(x * 31 + y * 17 + (dx + 2) * 7 + (dz + 2) * 13) % wallMurals.length;
+            addWallMural(wallGroup, dx, dz, mats, wallMurals[muralIdx]);
             if (!placedSconce && hash % 3 === 0) {
               addWallSconce(wallGroup, dx, dz, mats, lightSpots, effects, 1.15);
               placedSconce = true;
