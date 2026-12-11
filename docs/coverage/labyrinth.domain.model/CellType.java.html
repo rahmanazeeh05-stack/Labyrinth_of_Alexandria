@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>CellType.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.model</a> &gt; <span class="el_source">CellType.java</span></div><h1>CellType.java</h1><pre class="source lang-java linenums">package labyrinth.domain.model;
+
+/** The kinds of cell a maze is made of, and who is allowed to walk on each one. */
+<span class="fc" id="L4">public enum CellType {</span>
+    /** Normal floor, everyone can walk here. */
+<span class="fc" id="L6">    FLOOR(true, true),</span>
+    /** Blocks everyone. */
+<span class="fc" id="L8">    WALL(false, false),</span>
+    /** Where the hero starts and where she returns after losing a life. */
+<span class="fc" id="L10">    ENTRANCE(true, true),</span>
+    /** Stepping on it wins the game. */
+<span class="fc" id="L12">    EXIT(true, true),</span>
+    /** The hero loses a life here. Enemies never enter it. */
+<span class="fc" id="L14">    WELL(true, false),</span>
+    /** Sends the hero to its partner loophole. Enemies never enter it. */
+<span class="fc" id="L16">    LOOPHOLE(true, false);</span>
+
+    private final boolean heroCanEnter;
+    private final boolean enemyCanEnter;
+
+<span class="fc" id="L21">    CellType(boolean heroCanEnter, boolean enemyCanEnter) {</span>
+<span class="fc" id="L22">        this.heroCanEnter = heroCanEnter;</span>
+<span class="fc" id="L23">        this.enemyCanEnter = enemyCanEnter;</span>
+<span class="fc" id="L24">    }</span>
+
+    /**
+     * Tells if the hero may step on this kind of cell. Wells and loopholes are allowed on
+     * purpose: they are dangerous or special, not blocked.
+     *
+     * @return false only for WALL
+     */
+    public boolean isHeroPassable() {
+<span class="fc" id="L33">        return heroCanEnter;</span>
+    }
+
+    /**
+     * Tells if an enemy may step on this kind of cell. Enemy strategies use it to pick only
+     * legal neighbours.
+     *
+     * @return false for WALL, WELL and LOOPHOLE
+     */
+    public boolean isEnemyPassable() {
+<span class="fc" id="L43">        return enemyCanEnter;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

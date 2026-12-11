@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiExceptionHandler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.api</a> &gt; <span class="el_source">ApiExceptionHandler.java</span></div><h1>ApiExceptionHandler.java</h1><pre class="source lang-java linenums">package labyrinth.api;
+
+import java.time.Instant;
+import java.util.stream.Collectors;
+import labyrinth.api.dto.ErrorResponse;
+import labyrinth.facade.GameFinishedException;
+import labyrinth.facade.GameNotFoundException;
+import labyrinth.facade.IllegalMoveException;
+import labyrinth.facade.MazeNotFoundException;
+import labyrinth.facade.UnknownLevelException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+/**
+ * Turns exceptions into structured JSON error bodies with the right HTTP
+ * status. It extends Spring's base handler so framework errors such as a wrong
+ * HTTP method (405) or an unsupported media type (415) get the same body and
+ * their own status instead of a generic 500. Nothing here ever exposes a
+ * stack trace to the client.
+ */
+@RestControllerAdvice
+public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+<span class="fc" id="L35">    private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);</span>
+
+    /** Creates the handler. */
+<span class="fc" id="L38">    public ApiExceptionHandler() {</span>
+<span class="fc" id="L39">    }</span>
+
+    /**
+     * Unknown game id.
+     *
+     * @param ex the exception
+     * @return 404 GAME_NOT_FOUND
+     */
+    @ExceptionHandler(GameNotFoundException.class)
+    public ResponseEntity&lt;Object&gt; gameNotFound(GameNotFoundException ex) {
+<span class="fc" id="L49">        return build(HttpStatus.NOT_FOUND, &quot;GAME_NOT_FOUND&quot;, ex.getMessage());</span>
+    }
+
+    /**
+     * Unknown maze id.
+     *
+     * @param ex the exception
+     * @return 404 MAZE_NOT_FOUND
+     */
+    @ExceptionHandler(MazeNotFoundException.class)
+    public ResponseEntity&lt;Object&gt; mazeNotFound(MazeNotFoundException ex) {
+<span class="fc" id="L60">        return build(HttpStatus.NOT_FOUND, &quot;MAZE_NOT_FOUND&quot;, ex.getMessage());</span>
+    }
+
+    /**
+     * Level that is not registered.
+     *
+     * @param ex the exception
+     * @return 400 UNKNOWN_LEVEL
+     */
+    @ExceptionHandler(UnknownLevelException.class)
+    public ResponseEntity&lt;Object&gt; unknownLevel(UnknownLevelException ex) {
+<span class="fc" id="L71">        return build(HttpStatus.BAD_REQUEST, &quot;UNKNOWN_LEVEL&quot;, ex.getMessage());</span>
+    }
+
+    /**
+     * Move into a wall or off the grid.
+     *
+     * @param ex the exception
+     * @return 400 ILLEGAL_MOVE
+     */
+    @ExceptionHandler(IllegalMoveException.class)
+    public ResponseEntity&lt;Object&gt; illegalMove(IllegalMoveException ex) {
+<span class="fc" id="L82">        return build(HttpStatus.BAD_REQUEST, &quot;ILLEGAL_MOVE&quot;, ex.getMessage());</span>
+    }
+
+    /**
+     * Move on a game that has already ended.
+     *
+     * @param ex the exception
+     * @return 409 GAME_FINISHED
+     */
+    @ExceptionHandler(GameFinishedException.class)
+    public ResponseEntity&lt;Object&gt; gameFinished(GameFinishedException ex) {
+<span class="fc" id="L93">        return build(HttpStatus.CONFLICT, &quot;GAME_FINISHED&quot;, ex.getMessage());</span>
+    }
+
+    /**
+     * Any unexpected failure. The cause is logged on the server only.
+     *
+     * @param ex the exception
+     * @return 500 INTERNAL_ERROR with a generic message
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity&lt;Object&gt; unexpected(Exception ex) {
+<span class="fc" id="L104">        LOG.error(&quot;Unexpected error&quot;, ex);</span>
+<span class="fc" id="L105">        return build(HttpStatus.INTERNAL_SERVER_ERROR, &quot;INTERNAL_ERROR&quot;, &quot;Unexpected server error&quot;);</span>
+    }
+
+    /**
+     * Request body failed bean validation.
+     *
+     * @param ex the exception
+     * @param headers response headers
+     * @param status the status Spring chose
+     * @param request the current request
+     * @return 400 INVALID_REQUEST listing each failed field
+     */
+    @Override
+    protected ResponseEntity&lt;Object&gt; handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+<span class="fc" id="L120">        String message = ex.getBindingResult().getFieldErrors().stream()</span>
+<span class="fc" id="L121">                .map(e -&gt; e.getField() + &quot;: &quot; + e.getDefaultMessage())</span>
+<span class="fc" id="L122">                .sorted()</span>
+<span class="fc" id="L123">                .collect(Collectors.joining(&quot;; &quot;));</span>
+<span class="fc" id="L124">        return build(HttpStatus.BAD_REQUEST, &quot;INVALID_REQUEST&quot;, message);</span>
+    }
+
+    /**
+     * Body missing, not JSON, or containing an unknown enum value such as a bad direction.
+     *
+     * @param ex the exception
+     * @param headers response headers
+     * @param status the status Spring chose
+     * @param request the current request
+     * @return 400 MALFORMED_REQUEST
+     */
+    @Override
+    protected ResponseEntity&lt;Object&gt; handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+<span class="fc" id="L139">        return build(HttpStatus.BAD_REQUEST, &quot;MALFORMED_REQUEST&quot;, &quot;Request body is missing or malformed&quot;);</span>
+    }
+
+    /**
+     * Every other framework error (405, 415, unknown route and so on) keeps
+     * its own status and gets the structured body.
+     *
+     * @param ex the exception
+     * @param body the body Spring prepared, if any
+     * @param headers response headers
+     * @param statusCode the status Spring chose
+     * @param request the current request
+     * @return the structured error with that status
+     */
+    @Override
+    protected ResponseEntity&lt;Object&gt; handleExceptionInternal(
+            Exception ex, Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+<span class="fc" id="L156">        HttpStatus resolved = HttpStatus.valueOf(statusCode.value());</span>
+<span class="pc bpc" id="L157" title="3 of 4 branches missed.">        String message = body instanceof ProblemDetail detail &amp;&amp; detail.getDetail() != null</span>
+<span class="nc" id="L158">                ? detail.getDetail()</span>
+<span class="fc" id="L159">                : resolved.getReasonPhrase();</span>
+<span class="fc" id="L160">        return ResponseEntity.status(statusCode).headers(headers)</span>
+<span class="fc" id="L161">                .body(new ErrorResponse(resolved.value(), resolved.name(), message, Instant.now()));</span>
+    }
+
+    private ResponseEntity&lt;Object&gt; build(HttpStatus status, String code, String message) {
+<span class="fc" id="L165">        return ResponseEntity.status(status)</span>
+<span class="fc" id="L166">                .body(new ErrorResponse(status.value(), code, message, Instant.now()));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -14,20 +14,25 @@ import java.util.Map;
 import java.util.Queue;
 
 /**
- * Hard level. Inside the sensing radius the enemy finds the real shortest path to the hero
- * with a breadth-first search, walls and wells included, and takes its first step. It never
- * gets stuck behind a wall like the greedy enemy. Outside the radius, or when no path exists,
- * it wanders at random.
+ * Hard level (spec 2.3: "hunts you through the maze"). Every turn the enemy recomputes the
+ * real shortest path to the hero with a breadth-first search around walls, wells, loopholes
+ * and other enemies, and takes its first step. It never gets stuck behind a wall like the
+ * greedy enemy. By default it senses the hero anywhere in the maze; a finite radius can be
+ * given for a custom level. When no path exists, or the hero is outside a finite radius, it
+ * wanders at random.
  */
 public final class ShortestPathChaseStrategy implements EnemyMovementStrategy {
+
+    /** Radius meaning "the whole maze": the Hard level hunts the hero wherever she is. */
+    public static final int UNLIMITED_RADIUS = Integer.MAX_VALUE;
 
     private final int radius;
 
     /**
-     * Creates the strategy with the default radius of 4.
+     * Creates the Hard-level strategy, which senses the hero anywhere in the maze.
      */
     public ShortestPathChaseStrategy() {
-        this(GreedyChaseStrategy.DEFAULT_RADIUS);
+        this(UNLIMITED_RADIUS);
     }
 
     /**

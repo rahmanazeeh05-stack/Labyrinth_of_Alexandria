@@ -1,0 +1,50 @@
+<div class="end-backdrop" role="dialog" aria-modal="true" aria-labelledby="end-title">
+  <section class="end-shrine" [class.lost]="!isVictory">
+    <p class="end-kicker">
+      {{ isVictory ? 'Victory · Sunlit Threshold Reached' : 'Defeat · Zero Lives Remaining' }}
+    </p>
+    <h2 id="end-title">
+      {{ isVictory ? 'Escaped Kom El-Shoqafa' : 'Claimed by the Labyrinth' }}
+    </h2>
+
+    @if (score; as s) {
+      <div class="cartouches">
+        <div class="cartouche">
+          <span>Gems Collected</span>
+          <strong class="gem-num">◆ {{ s.gemsCollected }}</strong>
+        </div>
+        <div class="cartouche">
+          <span>Turns Taken</span>
+          <strong>{{ s.turnsTaken }}</strong>
+        </div>
+        <div class="cartouche">
+          <span>Lives Remaining</span>
+          <strong>{{ s.livesRemaining }} / 5</strong>
+        </div>
+        <div class="cartouche">
+          <span>Elapsed Time</span>
+          <strong>{{ s.elapsedSeconds }}s</strong>
+        </div>
+      </div>
+    }
+
+    <div class="end-actions">
+      <button
+        type="button"
+        class="btn-restart"
+        [disabled]="isBusy"
+        (click)="restartRequested.emit()"
+      >
+        {{ isVictory ? 'Descend Again' : 'Retry Descent' }}
+      </button>
+      <button
+        type="button"
+        class="btn-surface"
+        [disabled]="isBusy"
+        (click)="newGameRequested.emit()"
+      >
+        New Expedition
+      </button>
+    </div>
+  </section>
+</div>

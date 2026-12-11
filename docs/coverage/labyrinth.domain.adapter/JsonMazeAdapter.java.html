@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JsonMazeAdapter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.adapter</a> &gt; <span class="el_source">JsonMazeAdapter.java</span></div><h1>JsonMazeAdapter.java</h1><pre class="source lang-java linenums">package labyrinth.domain.adapter;
+
+import labyrinth.domain.model.CellType;
+import labyrinth.domain.model.InvalidMazeException;
+import labyrinth.domain.model.Maze;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Adapts a JSON maze to a Maze. The format uses the same cell names as the REST API:
+ * &lt;pre&gt;
+ * { &quot;name&quot;: &quot;Hall&quot;, &quot;cells&quot;: [ [&quot;WALL&quot;,&quot;WALL&quot;,...], [&quot;WALL&quot;,&quot;ENTRANCE&quot;,...], ... ] }
+ * &lt;/pre&gt;
+ * Row 0 is the first inner list. The &quot;name&quot; field is optional and ignored here. The domain
+ * stays free of libraries, so a very small JSON reader (MiniJson) is used instead of Jackson.
+ * Because this class hides the reader behind MazeSource, it can be swapped for Jackson later
+ * by changing only this class.
+ */
+public final class JsonMazeAdapter implements MazeSource {
+
+    private final String json;
+
+    /**
+     * Creates the adapter.
+     *
+     * @param json the maze document, see the class description
+     * @throws NullPointerException if json is null
+     */
+<span class="fc" id="L32">    public JsonMazeAdapter(String json) {</span>
+<span class="fc" id="L33">        this.json = Objects.requireNonNull(json);</span>
+<span class="fc" id="L34">    }</span>
+
+    /**
+     * Reads the document.
+     *
+     * @return the maze
+     * @throws InvalidMazeException if the JSON is broken, &quot;cells&quot; is missing or is not a list of
+     *                              lists of strings, a cell name is not a CellType, or the rows
+     *                              have different lengths; cell and row problems are all listed
+     */
+    @Override
+    public Maze load() {
+        Object root;
+        try {
+<span class="fc" id="L48">            root = MiniJson.parse(json);</span>
+<span class="fc" id="L49">        } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L50">            throw new InvalidMazeException(List.of(&quot;not valid JSON: &quot; + e.getMessage()));</span>
+<span class="fc" id="L51">        }</span>
+<span class="fc bfc" id="L52" title="All 6 branches covered.">        if (!(root instanceof Map&lt;?, ?&gt; object) || !(object.get(&quot;cells&quot;) instanceof List&lt;?&gt; rows) || rows.isEmpty()) {</span>
+<span class="fc" id="L53">            throw new InvalidMazeException(List.of(&quot;expected an object with a non-empty \&quot;cells\&quot; list&quot;));</span>
+        }
+<span class="fc" id="L55">        List&lt;String&gt; problems = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L56">        CellType[][] grid = new CellType[rows.size()][];</span>
+<span class="pc bpc" id="L57" title="1 of 2 branches missed.">        int width = rows.get(0) instanceof List&lt;?&gt; first ? first.size() : -1;</span>
+<span class="fc bfc" id="L58" title="All 2 branches covered.">        for (int y = 0; y &lt; rows.size(); y++) {</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">            if (!(rows.get(y) instanceof List&lt;?&gt; row)) {</span>
+<span class="fc" id="L60">                problems.add(&quot;row &quot; + y + &quot; is not a list&quot;);</span>
+<span class="fc" id="L61">                grid[y] = new CellType[0];</span>
+<span class="fc" id="L62">                continue;</span>
+            }
+<span class="fc bfc" id="L64" title="All 2 branches covered.">            if (row.size() != width) {</span>
+<span class="fc" id="L65">                problems.add(&quot;row &quot; + y + &quot; has length &quot; + row.size() + &quot; but row 0 has &quot; + width);</span>
+            }
+<span class="fc" id="L67">            grid[y] = new CellType[row.size()];</span>
+<span class="fc bfc" id="L68" title="All 2 branches covered.">            for (int x = 0; x &lt; row.size(); x++) {</span>
+<span class="fc" id="L69">                grid[y][x] = cell(row.get(x), x, y, problems);</span>
+            }
+        }
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (!problems.isEmpty()) {</span>
+<span class="fc" id="L73">            throw new InvalidMazeException(problems);</span>
+        }
+<span class="fc" id="L75">        return new Maze(grid);</span>
+    }
+
+    private CellType cell(Object value, int x, int y, List&lt;String&gt; problems) {
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (value instanceof String name) {</span>
+            try {
+<span class="fc" id="L81">                return CellType.valueOf(name);</span>
+<span class="fc" id="L82">            } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L83">                problems.add(&quot;unknown cell '&quot; + name + &quot;' at (&quot; + x + &quot;,&quot; + y + &quot;)&quot;);</span>
+<span class="fc" id="L84">                return null;</span>
+            }
+        }
+<span class="fc" id="L87">        problems.add(&quot;cell at (&quot; + x + &quot;,&quot; + y + &quot;) is not a string&quot;);</span>
+<span class="fc" id="L88">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

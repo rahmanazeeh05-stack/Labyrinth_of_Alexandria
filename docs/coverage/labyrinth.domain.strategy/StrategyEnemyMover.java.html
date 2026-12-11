@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StrategyEnemyMover.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.strategy</a> &gt; <span class="el_source">StrategyEnemyMover.java</span></div><h1>StrategyEnemyMover.java</h1><pre class="source lang-java linenums">package labyrinth.domain.strategy;
+
+import labyrinth.domain.engine.EnemyMover;
+import labyrinth.domain.engine.RandomSource;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.GameState;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.Position;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The bridge between the engine and the strategies. The engine knows only EnemyMover (Student 1);
+ * this class moves the enemies one after the other and asks a strategy where each one goes.
+ * It also guards the rules, so even a faulty strategy cannot put an enemy in a wall, a well, a
+ * loophole, on another enemy, or more than one cell away.
+ */
+public final class StrategyEnemyMover implements EnemyMover {
+
+    private final EnemyMovementStrategy strategy;
+
+    /**
+     * Creates the mover.
+     *
+     * @param strategy decides the step of each enemy
+     * @throws NullPointerException if strategy is null
+     */
+<span class="fc" id="L30">    public StrategyEnemyMover(EnemyMovementStrategy strategy) {</span>
+<span class="fc" id="L31">        this.strategy = Objects.requireNonNull(strategy);</span>
+<span class="fc" id="L32">    }</span>
+
+    /**
+     * Moves every enemy, in list order. An enemy sees the cells of the enemies that already
+     * moved this turn, so two enemies never end on the same cell. A step that breaks a rule is
+     * ignored and that enemy stays where it is.
+     *
+     * @param state the game, its enemies are moved
+     * @param random the random numbers of the game
+     * @throws NullPointerException if state or random is null
+     */
+    @Override
+    public void moveEnemies(GameState state, RandomSource random) {
+<span class="fc" id="L45">        Objects.requireNonNull(state);</span>
+<span class="fc" id="L46">        Objects.requireNonNull(random);</span>
+<span class="fc" id="L47">        List&lt;Enemy&gt; enemies = state.getEnemies();</span>
+<span class="fc bfc" id="L48" title="All 2 branches covered.">        for (Enemy enemy : enemies) {</span>
+<span class="fc" id="L49">            List&lt;Position&gt; blocked = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">            for (Enemy other : enemies) {</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">                if (other != enemy) {</span>
+<span class="fc" id="L52">                    blocked.add(other.getPosition());</span>
+                }
+<span class="fc" id="L54">            }</span>
+<span class="fc" id="L55">            Position target = strategy.next(enemy, state.getHero(), state.getMaze(), blocked, random);</span>
+<span class="fc bfc" id="L56" title="All 2 branches covered.">            if (isAllowed(enemy.getPosition(), target, state.getMaze(), blocked)) {</span>
+<span class="fc" id="L57">                enemy.moveTo(target);</span>
+            }
+<span class="fc" id="L59">        }</span>
+<span class="fc" id="L60">    }</span>
+
+    private boolean isAllowed(Position from, Position target, Maze maze, List&lt;Position&gt; blocked) {
+<span class="fc bfc" id="L63" title="All 2 branches covered.">        if (target == null) {</span>
+<span class="fc" id="L64">            return false;</span>
+        }
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (target.equals(from)) {</span>
+<span class="fc" id="L67">            return true; // staying put is always fine</span>
+        }
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        return from.manhattanDistanceTo(target) == 1</span>
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">                &amp;&amp; maze.inBounds(target)</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">                &amp;&amp; maze.typeAt(target).isEnemyPassable()</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">                &amp;&amp; !blocked.contains(target);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

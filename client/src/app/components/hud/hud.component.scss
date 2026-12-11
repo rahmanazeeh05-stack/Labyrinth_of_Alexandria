@@ -1,0 +1,120 @@
+.hud-corners {
+  position: fixed;
+  top: 18px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 15;
+  transition: filter 0.25s ease;
+
+  &.react-life-lost {
+    filter: drop-shadow(0 0 12px rgba(201, 86, 75, 0.75));
+  }
+
+  &.react-gem {
+    filter: drop-shadow(0 0 12px rgba(220, 214, 208, 0.6));
+  }
+
+  &.react-loophole {
+    filter: drop-shadow(0 0 12px rgba(185, 173, 162, 0.7));
+  }
+}
+
+.left-cluster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hearts {
+  display: flex;
+  gap: 4px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
+
+.heart-lost {
+  opacity: 0.22;
+  filter: grayscale(1);
+}
+
+.coords-txt {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--palette-dust);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.center-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.compass-needle {
+  transform-origin: 32px 32px;
+  transition: transform 0.28s ease-out;
+}
+
+.bearing-txt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--palette-dust);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+
+.right-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.gems-turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--palette-chalk);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  transition: transform 0.2s ease;
+
+  &.plaque-pop {
+    transform: scale(1.12);
+  }
+}
+
+.level-tag {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--palette-taupe);
+  text-transform: uppercase;
+}
+
+.event-toast {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  background: rgba(18, 10, 4, 0.72);
+  border-bottom: 1px solid rgba(151, 131, 115, 0.45);
+  color: var(--palette-chalk);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  z-index: 14;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-corners,
+  .gems-turn,
+  .compass-needle {
+    transition: none;
+  }
+}

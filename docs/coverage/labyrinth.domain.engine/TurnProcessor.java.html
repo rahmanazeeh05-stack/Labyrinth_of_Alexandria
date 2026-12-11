@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TurnProcessor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.engine</a> &gt; <span class="el_source">TurnProcessor.java</span></div><h1>TurnProcessor.java</h1><pre class="source lang-java linenums">package labyrinth.domain.engine;
+
+import labyrinth.domain.model.Direction;
+import labyrinth.domain.model.GameState;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * The fixed order of one turn (Template Method pattern). The order is written once, in
+ * move(), and it is final, so a subclass can change what a step does but never the order:
+ * moveHero, applyCell, moveEnemies, recheckCollisions, maybeSpawnGem, notifyListeners.
+ *
+ * The first three steps with real rules are abstract and must be written by the subclass.
+ * The other three are empty hooks. Enemy movement, gems and events plug in there later
+ * without touching this class.
+ */
+public abstract class TurnProcessor {
+
+    private final GameState state;
+
+    /**
+     * Creates a processor for one game.
+     *
+     * @param state the game to play
+     * @throws NullPointerException if state is null
+     */
+<span class="fc" id="L29">    protected TurnProcessor(GameState state) {</span>
+<span class="fc" id="L30">        this.state = Objects.requireNonNull(state);</span>
+<span class="fc" id="L31">    }</span>
+
+    /**
+     * Gives the game this processor plays, so subclasses can read and change it.
+     *
+     * @return the game state, never null
+     */
+    protected GameState state() {
+<span class="fc" id="L39">        return state;</span>
+    }
+
+    /**
+     * Plays one turn in the fixed order. If the move is refused (wall, off the grid, finished
+     * game) nothing else runs and no turn is used. If the game ends during the turn (win or
+     * loss), the enemies and the gem spawner are skipped, but listeners are still told.
+     *
+     * @param direction which way the hero tries to go
+     * @return what happened, see MoveOutcome and TurnEffect
+     * @throws NullPointerException if direction is null
+     */
+    public final TurnResult move(Direction direction) {
+<span class="fc" id="L52">        Objects.requireNonNull(direction);</span>
+
+<span class="fc" id="L54">        MoveOutcome outcome = moveHero(direction);                  // 1</span>
+<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (outcome != MoveOutcome.MOVED) {</span>
+<span class="fc" id="L56">            return new TurnResult(outcome, List.of());</span>
+        }
+
+<span class="fc" id="L59">        List&lt;TurnEffect&gt; effects = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L60">        applyCell(effects);                                         // 2</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (!state.getStatus().isFinished()) {</span>
+<span class="fc" id="L62">            moveEnemies(effects);                                   // 3</span>
+<span class="fc" id="L63">            recheckCollisions(effects);                             // 4</span>
+        }
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (!state.getStatus().isFinished()) {</span>
+<span class="fc" id="L66">            maybeSpawnGem(effects);                                 // 5</span>
+        }
+<span class="fc" id="L68">        notifyListeners(effects);                                   // 6</span>
+<span class="fc" id="L69">        return new TurnResult(MoveOutcome.MOVED, effects);</span>
+    }
+
+    /**
+     * Step 1: tries to move the hero one cell and counts the turn if it worked.
+     *
+     * @param direction which way to go
+     * @return MOVED, or the reason the move was refused (nothing may change in that case)
+     */
+    protected abstract MoveOutcome moveHero(Direction direction);
+
+    /**
+     * Step 2: lets the cell the hero stands on act on her (well, loophole, exit), and checks
+     * if she walked into an enemy.
+     *
+     * @param effects the list of this turn, add what happened to it
+     */
+    protected abstract void applyCell(List&lt;TurnEffect&gt; effects);
+
+    /**
+     * Step 4: checks again if the hero and an enemy share a cell, because the enemies have
+     * just moved. Needed for an enemy that walks into the hero.
+     *
+     * @param effects the list of this turn, add what happened to it
+     */
+    protected abstract void recheckCollisions(List&lt;TurnEffect&gt; effects);
+
+    /**
+     * Step 3 (hook): moves the enemies. Does nothing here, so enemies stand still until
+     * a subclass uses a movement strategy.
+     *
+     * @param effects the list of this turn
+     */
+    protected void moveEnemies(List&lt;TurnEffect&gt; effects) {
+        // nothing yet
+<span class="fc" id="L104">    }</span>
+
+    /**
+     * Step 5 (hook): may put a new gem on the board. Does nothing here.
+     *
+     * @param effects the list of this turn
+     */
+    protected void maybeSpawnGem(List&lt;TurnEffect&gt; effects) {
+        // nothing yet
+<span class="fc" id="L113">    }</span>
+
+    /**
+     * Step 6 (hook): tells the listeners (the HUD and others) what happened. Does nothing
+     * here. It runs after every played turn, also the turn that ends the game.
+     *
+     * @param effects what happened in this turn
+     */
+    protected void notifyListeners(List&lt;TurnEffect&gt; effects) {
+        // nothing yet
+<span class="fc" id="L123">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

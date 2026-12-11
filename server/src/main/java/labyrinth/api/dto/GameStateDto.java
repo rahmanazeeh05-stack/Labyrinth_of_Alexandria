@@ -17,6 +17,8 @@ import java.util.List;
  * @param gems gem positions currently on the board
  * @param events events produced by the most recent turn, in order
  * @param hud the values the HUD displays
+ * @param score the final score; {@code null} while the game is IN_PROGRESS and
+ *              filled in once the status is WON or LOST
  */
 public record GameStateDto(
         String gameId,
@@ -30,5 +32,6 @@ public record GameStateDto(
         List<PositionDto> enemies,
         List<PositionDto> gems,
         List<EventDto> events,
-        HudDto hud) {
+        HudDto hud,
+        ScoreDto score) {
 }

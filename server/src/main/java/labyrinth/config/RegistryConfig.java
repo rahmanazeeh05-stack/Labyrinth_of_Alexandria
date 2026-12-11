@@ -1,6 +1,9 @@
 package labyrinth.config;
 
+import labyrinth.domain.strategy.GreedyChaseStrategy;
 import labyrinth.domain.strategy.LevelStrategyFactory;
+import labyrinth.domain.strategy.RandomWalkStrategy;
+import labyrinth.domain.strategy.ShortestPathChaseStrategy;
 import labyrinth.facade.GameRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,6 +35,9 @@ public class RegistryConfig {
      */
     @Bean
     public LevelStrategyFactory levelStrategyFactory() {
-        return LevelStrategyFactory.withDefaultLevels();
+        return new LevelStrategyFactory()
+                .register("EASY", 2, new RandomWalkStrategy())
+                .register("MEDIUM", 3, new GreedyChaseStrategy())
+                .register("HARD", 4, new ShortestPathChaseStrategy());
     }
 }

@@ -1,5 +1,6 @@
 package labyrinth.domain.engine;
 
+import labyrinth.domain.creation.StandardInhabitantFactory;
 import labyrinth.domain.model.Direction;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.GameStatus;
@@ -23,7 +24,7 @@ class GameSessionTest {
     private GameSession session(Maze maze, int lives, Gem... gems) {
         GameState state = new GameState(maze, new Hero(maze.entrance().get(), lives), List.of(), List.of(gems));
         RandomSource random = new SeededRandom(1);
-        GameEngine engine = new GameEngine(state, new GemSpawner(random, 0, 0), EnemyMover.STAND_STILL, random);
+        GameEngine engine = new GameEngine(state, new GemSpawner(random, new StandardInhabitantFactory(), 0, 0), EnemyMover.STAND_STILL, random);
         return new GameSession(state, engine, clock, 123L, "MEDIUM");
     }
 

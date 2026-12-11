@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EngineGame.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.facade</a> &gt; <span class="el_source">EngineGame.java</span></div><h1>EngineGame.java</h1><pre class="source lang-java linenums">package labyrinth.facade;
+
+import java.util.List;
+import java.util.function.UnaryOperator;
+import labyrinth.api.dto.GameStateDto;
+import labyrinth.api.dto.HudDto;
+import labyrinth.domain.creation.GameSessionBuilder;
+import labyrinth.domain.engine.GameSession;
+import labyrinth.domain.engine.TurnResult;
+import labyrinth.domain.events.EventLogListener;
+import labyrinth.domain.events.GameEvent;
+import labyrinth.domain.events.SimpleEventPublisher;
+import labyrinth.domain.model.Direction;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.strategy.LevelStrategyFactory;
+
+/**
+ * A live game backed by the real engine. It adapts the domain session to the
+ * {@link PlayableGame} the facade works with: it collects the events of each
+ * turn through an observer, turns rejected moves into facade exceptions and
+ * rebuilds the session on restart with the same maze, level and seed.
+ */
+final class EngineGame implements PlayableGame {
+
+    private final String id;
+    private final String player;
+    private final Maze maze;
+    private final String level;
+    private final long seed;
+    private final LevelStrategyFactory levels;
+    private final UnaryOperator&lt;GameSessionBuilder&gt; tuning;
+
+    private GameSession session;
+    private EventLogListener log;
+    private HudProjector hud;
+<span class="fc" id="L36">    private List&lt;GameEvent&gt; lastEvents = List.of();</span>
+
+    /**
+     * Creates a game with the default session settings.
+     *
+     * @param id the game id
+     * @param player the player name
+     * @param maze the maze to play on
+     * @param level a level registered in the factory
+     * @param seed seed for reproducible randomness, or null to pick one
+     * @param levels the registered levels
+     */
+    EngineGame(String id, String player, Maze maze, String level, Long seed, LevelStrategyFactory levels) {
+<span class="fc" id="L49">        this(id, player, maze, level, seed, levels, UnaryOperator.identity());</span>
+<span class="fc" id="L50">    }</span>
+
+    /**
+     * Creates a game and lets the caller adjust the session builder, for
+     * example to switch gems off in a test.
+     *
+     * @param id the game id
+     * @param player the player name
+     * @param maze the maze to play on
+     * @param level a level registered in the factory
+     * @param seed seed for reproducible randomness, or null to pick one
+     * @param levels the registered levels
+     * @param tuning applied to the builder after the level is configured
+     */
+    EngineGame(String id, String player, Maze maze, String level, Long seed,
+<span class="fc" id="L65">               LevelStrategyFactory levels, UnaryOperator&lt;GameSessionBuilder&gt; tuning) {</span>
+<span class="fc" id="L66">        this.id = id;</span>
+<span class="fc" id="L67">        this.player = player;</span>
+<span class="fc" id="L68">        this.maze = maze;</span>
+<span class="fc" id="L69">        this.level = level;</span>
+<span class="fc bfc" id="L70" title="All 2 branches covered.">        this.seed = seed != null ? seed : System.nanoTime();</span>
+<span class="fc" id="L71">        this.levels = levels;</span>
+<span class="fc" id="L72">        this.tuning = tuning;</span>
+<span class="fc" id="L73">        newSession();</span>
+<span class="fc" id="L74">    }</span>
+
+    @Override
+    public String id() {
+<span class="fc" id="L78">        return id;</span>
+    }
+
+    /**
+     * Name of the player who started this game.
+     *
+     * @return the player name
+     */
+    String player() {
+<span class="fc" id="L87">        return player;</span>
+    }
+
+    @Override
+    public synchronized void move(Direction d) {
+<span class="fc" id="L92">        TurnResult result = session.move(d);</span>
+<span class="pc bpc" id="L93" title="2 of 5 branches missed.">        switch (result.outcome()) {</span>
+<span class="fc" id="L94">            case MOVED -&gt; lastEvents = log.drain();</span>
+<span class="fc" id="L95">            case BLOCKED_BY_WALL -&gt; throw new IllegalMoveException(&quot;Cannot move &quot; + d + &quot;: there is a wall&quot;);</span>
+<span class="nc" id="L96">            case OFF_GRID -&gt; throw new IllegalMoveException(&quot;Cannot move &quot; + d + &quot;: that leaves the maze&quot;);</span>
+<span class="fc" id="L97">            case GAME_FINISHED -&gt; throw new GameFinishedException(id);</span>
+        }
+<span class="fc" id="L99">    }</span>
+
+    @Override
+    public synchronized void reset() {
+<span class="fc" id="L103">        newSession();</span>
+<span class="fc" id="L104">    }</span>
+
+    @Override
+    public synchronized GameStateDto toDto() {
+<span class="fc" id="L108">        return GameStateAssembler.toDto(id, session, lastEvents, hud.hud());</span>
+    }
+
+    @Override
+    public synchronized HudDto toHud() {
+<span class="fc" id="L113">        return hud.hud();</span>
+    }
+
+    private void newSession() {
+<span class="fc" id="L117">        EventLogListener listener = new EventLogListener();</span>
+<span class="fc" id="L118">        SimpleEventPublisher publisher = new SimpleEventPublisher();</span>
+<span class="fc" id="L119">        publisher.subscribe(listener);</span>
+<span class="fc" id="L120">        GameSessionBuilder builder = levels.configure(new GameSessionBuilder().maze(maze).seed(seed), level)</span>
+<span class="fc" id="L121">                .eventPublisher(publisher);</span>
+<span class="fc" id="L122">        session = tuning.apply(builder).build();</span>
+<span class="fc" id="L123">        hud = new HudProjector(maze, session.getLevel(),</span>
+<span class="fc" id="L124">                session.getState().getHero().getPosition(), session.getState().getHero().getLives());</span>
+<span class="fc" id="L125">        publisher.subscribe(hud);</span>
+<span class="fc" id="L126">        log = listener;</span>
+<span class="fc" id="L127">        lastEvents = List.of();</span>
+<span class="fc" id="L128">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

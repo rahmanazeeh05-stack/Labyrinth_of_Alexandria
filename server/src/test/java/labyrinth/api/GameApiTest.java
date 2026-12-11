@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import labyrinth.domain.model.Direction;
 import org.mockito.Mockito;
 
-@WebMvcTest({GameController.class, MazeController.class})
+@WebMvcTest({GameController.class, MazeController.class, LevelController.class})
 class GameApiTest {
 
     private static final String START_BODY =
@@ -61,11 +61,21 @@ class GameApiTest {
     }
 
     @Test
+    void listLevelsReturnsTheIdsInOrder() throws Exception {
+        Mockito.when(facade.listLevels()).thenReturn(java.util.List.of("EASY", "MEDIUM", "HARD"));
+        mvc.perform(get("/api/levels"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0]", is("EASY")))
+                .andExpect(jsonPath("$[2]", is("HARD")));
+    }
+
+    @Test
     void listMazesReturnsCatalogue() throws Exception {
         Mockito.when(facade.listMazes()).thenReturn(realFacade().listMazes());
         mvc.perform(get("/api/mazes"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$", hasSize(4)))
                 .andExpect(jsonPath("$[0].id", is("catacombs")));
     }
 
@@ -79,7 +89,8 @@ class GameApiTest {
                 .andExpect(header().string("Location", "/api/games/" + state.gameId()))
                 .andExpect(jsonPath("$.status", is("IN_PROGRESS")))
                 .andExpect(jsonPath("$.hero.lives", is(3)))
-                .andExpect(jsonPath("$.hud.level", is("EASY")));
+                .andExpect(jsonPath("$.hud.level", is("EASY")))
+                .andExpect(jsonPath("$.score").value(org.hamcrest.Matchers.nullValue()));
         Mockito.verify(facade).startGame("jana", "catacombs", "EASY", 7L);
     }
 

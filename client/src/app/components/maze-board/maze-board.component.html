@@ -1,0 +1,93 @@
+<div class="board-viewport" role="region" aria-label="Kom el Shoqafa 3D Catacombs">
+  <div #canvasHost class="canvas-host"></div>
+
+  <div class="camera-bar" role="group" aria-label="Camera perspective">
+    <button
+      type="button"
+      class="cam-btn"
+      [class.active]="cameraMode === '1st'"
+      (click)="setCameraMode('1st')"
+    >
+      1st-Person
+    </button>
+    <button
+      type="button"
+      class="cam-btn"
+      [class.active]="cameraMode === '3rd'"
+      (click)="setCameraMode('3rd')"
+    >
+      3rd-Person
+    </button>
+    <button
+      type="button"
+      class="cam-btn"
+      [class.active]="cameraMode === 'closeup'"
+      (click)="cameraMode === 'closeup' ? cycleCloseUpTarget() : setCameraMode('closeup')"
+    >
+      {{ cameraMode === 'closeup' ? closeUpLabel : 'Close-Up' }}
+    </button>
+    <button
+      type="button"
+      class="cam-btn"
+      [class.active]="cameraMode === 'iso'"
+      (click)="setCameraMode('iso')"
+    >
+      3D Top-Down
+    </button>
+  </div>
+
+  <div class="dpad" role="group" aria-label="Movement controls">
+    <button
+      type="button"
+      class="dpad-btn up"
+      [disabled]="controlsDisabled"
+      (pointerdown)="holdStart('UP')"
+      (pointerup)="holdEnd('UP')"
+      (pointerleave)="holdEnd('UP')"
+      (pointercancel)="holdEnd('UP')"
+      (click)="$event.detail === 0 && emitMove('UP')"
+      aria-label="Move North"
+    >
+      ↑
+    </button>
+    <button
+      type="button"
+      class="dpad-btn left"
+      [disabled]="controlsDisabled"
+      (pointerdown)="holdStart('LEFT')"
+      (pointerup)="holdEnd('LEFT')"
+      (pointerleave)="holdEnd('LEFT')"
+      (pointercancel)="holdEnd('LEFT')"
+      (click)="$event.detail === 0 && emitMove('LEFT')"
+      aria-label="Move West"
+    >
+      ←
+    </button>
+    <button
+      type="button"
+      class="dpad-btn down"
+      [disabled]="controlsDisabled"
+      (pointerdown)="holdStart('DOWN')"
+      (pointerup)="holdEnd('DOWN')"
+      (pointerleave)="holdEnd('DOWN')"
+      (pointercancel)="holdEnd('DOWN')"
+      (click)="$event.detail === 0 && emitMove('DOWN')"
+      aria-label="Move South"
+    >
+      ↓
+    </button>
+    <button
+      type="button"
+      class="dpad-btn right"
+      [disabled]="controlsDisabled"
+      (pointerdown)="holdStart('RIGHT')"
+      (pointerup)="holdEnd('RIGHT')"
+      (pointerleave)="holdEnd('RIGHT')"
+      (pointercancel)="holdEnd('RIGHT')"
+      (click)="$event.detail === 0 && emitMove('RIGHT')"
+      aria-label="Move East"
+    >
+      →
+    </button>
+  </div>
+</div>

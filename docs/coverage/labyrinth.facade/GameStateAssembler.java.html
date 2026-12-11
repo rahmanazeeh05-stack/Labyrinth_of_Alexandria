@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GameStateAssembler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.facade</a> &gt; <span class="el_source">GameStateAssembler.java</span></div><h1>GameStateAssembler.java</h1><pre class="source lang-java linenums">package labyrinth.facade;
+
+import java.util.ArrayList;
+import java.util.List;
+import labyrinth.api.dto.EventDto;
+import labyrinth.api.dto.GameStateDto;
+import labyrinth.api.dto.HeroDto;
+import labyrinth.api.dto.HudDto;
+import labyrinth.api.dto.PositionDto;
+import labyrinth.api.dto.ScoreDto;
+import labyrinth.domain.engine.GameSession;
+import labyrinth.domain.engine.Score;
+import labyrinth.domain.events.GameEvent;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.GameState;
+import labyrinth.domain.model.Gem;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.Position;
+
+/**
+ * Converts the domain objects of a session into the DTOs of the API, so the
+ * JSON shape can change without touching the domain.
+ */
+final class GameStateAssembler {
+
+    private GameStateAssembler() {
+    }
+
+    /**
+     * Builds the full snapshot of a session.
+     *
+     * @param id the game id to report
+     * @param session the session to read
+     * @param events the events of the most recent turn
+     * @param hud the HUD built from the events, it is not computed here
+     * @return the snapshot sent to the client
+     */
+    static GameStateDto toDto(String id, GameSession session, List&lt;GameEvent&gt; events, HudDto hud) {
+<span class="fc" id="L39">        GameState state = session.getState();</span>
+<span class="fc" id="L40">        Maze maze = state.getMaze();</span>
+<span class="fc" id="L41">        List&lt;PositionDto&gt; enemies = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        for (Enemy enemy : state.getEnemies()) {</span>
+<span class="fc" id="L43">            enemies.add(position(enemy.getPosition()));</span>
+<span class="fc" id="L44">        }</span>
+<span class="fc" id="L45">        List&lt;PositionDto&gt; gems = new ArrayList&lt;&gt;();</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">        for (Gem gem : state.getGems()) {</span>
+<span class="nc" id="L47">            gems.add(position(gem.position()));</span>
+<span class="nc" id="L48">        }</span>
+<span class="fc" id="L49">        List&lt;EventDto&gt; eventDtos = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L50" title="All 2 branches covered.">        for (GameEvent event : events) {</span>
+<span class="fc" id="L51">            eventDtos.add(new EventDto(event.type(), event.turn()));</span>
+<span class="fc" id="L52">        }</span>
+<span class="fc" id="L53">        Position hero = state.getHero().getPosition();</span>
+<span class="fc" id="L54">        return new GameStateDto(</span>
+                id,
+<span class="fc" id="L56">                state.getStatus().name(),</span>
+<span class="fc" id="L57">                session.getLevel(),</span>
+<span class="fc" id="L58">                state.getTurn(),</span>
+<span class="fc" id="L59">                maze.getWidth(),</span>
+<span class="fc" id="L60">                maze.getHeight(),</span>
+<span class="fc" id="L61">                cells(maze),</span>
+<span class="fc" id="L62">                new HeroDto(hero.x(), hero.y(), state.getHero().getLives()),</span>
+                enemies,
+                gems,
+                eventDtos,
+                hud,
+<span class="fc" id="L67">                toScore(session));</span>
+    }
+
+    /**
+     * Builds the final score of a session. The score is only meaningful at the
+     * end of a game, so it is reported only once the game is WON or LOST.
+     *
+     * @param session the session to read
+     * @return the score, or {@code null} while the game is still IN_PROGRESS
+     */
+    static ScoreDto toScore(GameSession session) {
+<span class="fc bfc" id="L78" title="All 2 branches covered.">        if (!session.getState().getStatus().isFinished()) {</span>
+<span class="fc" id="L79">            return null;</span>
+        }
+<span class="fc" id="L81">        Score score = session.score();</span>
+<span class="fc" id="L82">        return new ScoreDto(score.gemsCollected(), score.turns(),</span>
+<span class="fc" id="L83">                score.livesRemaining(), score.elapsedSeconds());</span>
+    }
+
+    private static List&lt;List&lt;String&gt;&gt; cells(Maze maze) {
+<span class="fc" id="L87">        List&lt;List&lt;String&gt;&gt; rows = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L88" title="All 2 branches covered.">        for (int y = 0; y &lt; maze.getHeight(); y++) {</span>
+<span class="fc" id="L89">            List&lt;String&gt; row = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L90" title="All 2 branches covered.">            for (int x = 0; x &lt; maze.getWidth(); x++) {</span>
+<span class="fc" id="L91">                row.add(maze.typeAt(new Position(x, y)).name());</span>
+            }
+<span class="fc" id="L93">            rows.add(row);</span>
+        }
+<span class="fc" id="L95">        return rows;</span>
+    }
+
+    private static PositionDto position(Position p) {
+<span class="fc" id="L99">        return new PositionDto(p.x(), p.y());</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

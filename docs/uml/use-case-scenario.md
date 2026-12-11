@@ -1,37 +1,45 @@
-# Use case scenario: Move Hero (play one turn)
+# Use Case: Move Hero (play one turn)
 
-**Actor:** Player
-**Goal:** advance the game by one turn in a chosen direction.
-**Preconditions:** a game exists and its status is IN_PROGRESS (the player used Start Game).
-**Postcondition on success:** the turn counter is one higher, the hero, enemies, gems and lives are updated, and the HUD shows the new values.
+**Primary actor:** Player
+**Scope:** Labyrinth of Alexandria (Angular client + Spring Boot server)
+**Goal:** Advance the game by one turn by moving the hero one cell.
 
-## Main flow
-1. The player presses an arrow key or an on-screen button.
-2. The client sends the direction to the server.
-3. The system validates the move: the target cell is inside the maze and is not a wall (include: Validate Move).
-4. The hero moves to the target cell.
-5. The system applies the effect of that cell (include: Apply Cell Effects). On plain floor nothing happens.
-6. Every enemy takes one step, following the strategy of the current level (include: Move Enemies). Enemies never enter walls, wells, loopholes or a cell held by another enemy.
-7. The system checks again whether an enemy and the hero share a cell.
-8. With probability p, and while fewer than G gems are on the board, a new gem appears on a free floor cell.
-9. The system publishes the events of the turn: hero moved, enemies moved and anything below that happened (include: Update HUD from Events).
-10. The system returns the new state with those events.
-11. The client updates the board and the HUD from the events (hearts, position, turn, gems, compass).
+## Preconditions
+- A game exists and its status is `IN_PROGRESS`.
+- The client holds a valid `gameId`.
 
-## Extensions and alternative flows
-- **A1, illegal move (at step 3).** The target is a wall or outside the maze. The system rejects the move with an error, no turn is consumed and nothing changes. The client shows the message and the player moves again.
-- **A2, game already finished (at step 3).** The status is WON or LOST. The system rejects the move with a conflict error. The player can restart or delete the game.
-- **A3, unknown game (at step 3).** The game id does not exist, for example after the server restarted. The system answers not found and the client offers to start a new game.
-- **B1, well (at step 5, extend: Lose Life).** The hero loses one life and returns to the entrance. Flow continues at step 6.
-- **B2, loophole (at step 5, extend: Teleport Through Loophole).** The hero is moved to the partner loophole and does not lose a life. Arriving by teleport does not trigger the loophole again.
-- **B3, gem (at step 4 or 5, extend: Collect Gem).** The hero collects the gem on the target cell, the gem count goes up by one and the hero gains one life, never above five. The gem disappears.
-- **B4, enemy contact (at step 6 or 7, extend: Lose Life).** The hero walks into an enemy, or an enemy steps onto the hero. The hero loses one life and returns to the entrance.
-- **C1, exit (at step 5, extend: Win Game).** The hero reaches an exit. The status becomes WON, the game-ended event is published and further moves are refused (A2).
-- **C2, last life lost (after B1 or B4, extend: Lose Game).** Lives reach zero. The status becomes LOST, the game-ended event is published and further moves are refused (A2).
-- **D1, server error.** Anything unexpected returns a generic error with no internal details. The turn is not shown as played and the player can try again.
+## Postconditions (success)
+- The turn counter is incremented and the new game state is displayed.
+- The HUD reflects lives, position, turn, gems, level and compass bearing.
+- The game is `IN_PROGRESS`, `WON` or `LOST`.
 
-## Other use cases in one line each
-- **Start Game:** the player picks a maze and a level (include: Choose Maze and Level) and the system creates a game with the hero on the entrance, three lives and turn 0. Unknown maze or level: the system rejects the request.
-- **View HUD:** the player sees lives, position, turn, gems, level and a compass arrow towards the nearest exit. The values come from the server and are refreshed from the events of each turn.
-- **Restart Game:** the system resets the same game (same maze, level and seed) to its initial state.
-- **Delete Game:** the system removes the game; its id then answers not found.
+## Main scenario
+1. The Player presses an arrow key or an on-screen button (UP, DOWN, LEFT, RIGHT).
+2. The client locks input and sends `POST /api/games/{id}/moves` with the direction.
+3. The server moves the hero one cell. *(include: Apply Cell Effects)*
+4. The server applies the effects of the new cell. For a plain `FLOOR` cell nothing happens.
+5. Every enemy moves one cell according to the level's strategy. *(include: Move Enemies)*
+6. The server re-checks collisions between hero and enemies.
+7. The server may spawn a gem on a free `FLOOR` cell, with probability p and never more than G gems on the board. *(include: Spawn Gem)*
+8. The server publishes the turn's events to its observers and returns the new state together with the events of the turn. *(include: Update HUD)*
+9. The client emits the events through `GameEventService`; the `HudComponent` and the board update from them and input is unlocked.
+
+## Alternative flows
+
+| # | Branch point | Condition | Behaviour |
+|---|---|---|---|
+| A1 | Step 3 | Target cell is a `WALL` or off the grid | *Reject Illegal Move.* The server answers 400. No turn is consumed and nothing changes. The client shows a short message and unlocks input. |
+| A2 | Step 4 | Cell contains a gem | *Collect Gem.* Lives +1 (capped at 5), the gem disappears, `GemCollected` is published. |
+| A3 | Step 4 | Cell is a `WELL` | *Fall Into Well.* *(include: Lose Life)* The hero loses one life and returns to the `ENTRANCE`; `LifeLost` is published. |
+| A4 | Step 4 | Cell is a `LOOPHOLE` | *Take Loophole.* The hero is teleported to the partner loophole. No life is lost. The partner does not trigger again on arrival. `TeleportedThroughLoophole` is published. |
+| A5 | Step 4 | Cell is an `EXIT` | *Win Game.* Status becomes `WON`, `GameEnded` is published, and the flow continues at A9. |
+| A6 | Steps 3 and 6 | An enemy occupies the hero's cell (hero walked into it, or an enemy walked into the hero) | *Meet Enemy.* *(include: Lose Life)* The hero loses one life and returns to the `ENTRANCE`; `LifeLost` is published. |
+| A7 | After any life loss (A3, A6) | Lives reach 0 | *Lose Game.* Status becomes `LOST`, `GameEnded` is published, and the flow continues at A9. |
+| A8 | Step 2 | Server answers 404 (unknown game) or 409 (game already finished) | *Show Error Message.* The client displays the server's `message` field, keeps the previous state and unlocks input. For 409 the client offers Restart. |
+| A9 | Step 8 | Status is `WON` or `LOST` | *View Final Score.* The client shows the end screen with gems collected, turns taken, lives remaining and elapsed time, all taken from the server response. Further moves are refused with 409. |
+
+## Notes on the model
+- **Single actor.** Enemies, gem spawning and the HUD feed are internal behaviour of the system, not external actors, so only the Player appears. The game rules all run on the server; the client only sends the move and renders the result.
+- **include vs. extend.** Steps that happen on every turn (cell effects, enemy movement, gem spawning, HUD update) are `«include»`. Outcomes that happen only under a condition (illegal move, gem, well, loophole, exit, enemy contact, zero lives, errors) are `«extend»`, each labelled with its condition.
+- **Shared sub-behaviour.** *Lose Life* is included by both *Fall Into Well* and *Meet Enemy*, because both have the same effect: lose a life and return to the entrance. *Lose Game* extends *Lose Life* under the condition lives = 0.
+- **Start Game** includes *Choose Maze* and *Choose Level*. Switching level is done by starting a new game or restarting.
