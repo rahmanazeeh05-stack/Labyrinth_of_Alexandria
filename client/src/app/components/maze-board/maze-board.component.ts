@@ -139,6 +139,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly pendingAttackTarget = new THREE.Vector3();
   /** Turn of the last LifeLost event already turned into an attack. */
   private lastAttackTurn = -1;
+  /** Turn of the last GameEnded (LOST) event already turned into roars. */
+  private lastRoarTurn = -1;
   private readonly enemyPhase: number[] = [];
   private readonly guardianAnimators: GuardianAnimator[] = [];
   private walkPhase = 0;
@@ -524,7 +526,22 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.enemyTargets[idx].set(nx, 0, nz);
     });
     this.syncPendingAttackEvent();
+    this.syncGameEndedRoarEvent();
     this.syncGems();
+  }
+
+  /**
+   * On a backend GameEnded with status LOST, every guardian roars once.
+   * Nothing else triggers roar; in particular it is never inferred from
+   * positions or from the hero being caught.
+   */
+  private syncGameEndedRoarEvent(): void {
+    const ended = this.gameState.events.find((e) => e.type === 'GameEnded' && e.status === 'LOST');
+    if (!ended || ended.turn === this.lastRoarTurn) {
+      return;
+    }
+    this.lastRoarTurn = ended.turn;
+    this.guardianAnimators.forEach((animator) => animator.playRoar());
   }
 
   /**
@@ -574,6 +591,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.enemyTurnTarget.length = 0;
     this.enemyPhase.length = 0;
     this.enemySnapPending.length = 0;
+    this.pendingAttackIndex = -1;
+    this.lastAttackTurn = -1;
+    this.lastRoarTurn = -1;
     this.heroX.snap(this.currentFocus.x);
     this.heroZ.snap(this.currentFocus.z);
     this.heroTurn.snap(this.displayYaw);

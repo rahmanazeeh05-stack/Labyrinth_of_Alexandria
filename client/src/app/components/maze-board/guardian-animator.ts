@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
-/** Guardian animation states. Roar is added in a later step (see below). */
 export enum GuardianAnimState {
   Idle,
   Walk,
   Turn,
   Attack,
+  Roar,
 }
 
 export type GuardianTurnDirection = 'left' | 'right';
@@ -70,7 +70,9 @@ function measuredHipsYaw(clip: THREE.AnimationClip | undefined): number {
  *     holds the object yaw while the clip plays, then adds the measured hips
  *     angle to the yaw when the clip finishes
  *   - attack plays only on a backend LifeLost with cause ENEMY, on the
- *     guardian at enemyIndex; roar (later step) only on a backend GameEnded
+ *     guardian at enemyIndex
+ *   - roar plays only on a backend GameEnded with status LOST, once per
+ *     guardian (queued behind that guardian's attack when both arrive)
  *   - neither is ever inferred from positions
  *
  * Each guardian gets its own AnimationMixer (created here, once) and exactly
@@ -85,6 +87,7 @@ export class GuardianAnimator {
   private readonly turnLeftAction: THREE.AnimationAction | null;
   private readonly turnRightAction: THREE.AnimationAction | null;
   private readonly attackAction: THREE.AnimationAction | null;
+  private readonly roarAction: THREE.AnimationAction | null;
   /** Measured net hips yaw per turn clip (radians, signed), from the clips. */
   private readonly turnAngles: Readonly<Record<GuardianTurnDirection, number>>;
   private currentState: GuardianAnimState | null = null;
@@ -93,6 +96,9 @@ export class GuardianAnimator {
   private pendingFinishedTurnAngle: number | null = null;
   private finishedTurnAngle: number | null = null;
   private pendingFinishedAttack = false;
+  private pendingFinishedRoar = false;
+  /** A roar requested while attacking; played when the attack finishes. */
+  private pendingRoar = false;
   private disposed = false;
 
   constructor(mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) {
@@ -135,6 +141,13 @@ export class GuardianAnimator {
       this.attackAction.clampWhenFinished = true;
     }
 
+    const roarClip = animations.find((a) => a.name === 'roar');
+    this.roarAction = roarClip ? this.mixer.clipAction(roarClip) : null;
+    if (this.roarAction) {
+      this.roarAction.loop = THREE.LoopOnce;
+      this.roarAction.clampWhenFinished = true;
+    }
+
     this.mixer.addEventListener('finished', this.handleFinished);
 
     // Start in idle directly: there is no previous action to cross-fade from.
@@ -156,6 +169,9 @@ export class GuardianAnimator {
     }
     if (this.currentState === GuardianAnimState.Attack && event.action === this.attackAction) {
       this.pendingFinishedAttack = true;
+    }
+    if (this.currentState === GuardianAnimState.Roar && event.action === this.roarAction) {
+      this.pendingFinishedRoar = true;
     }
   };
 
@@ -245,6 +261,31 @@ export class GuardianAnimator {
       this.currentAction = null;
     }
     this.pendingFinishedAttack = false;
+    this.pendingRoar = false;
+  }
+
+  /** True while the roar clip is playing (LoopOnce, clamped at its end pose). */
+  get isRoaring(): boolean {
+    return this.currentState === GuardianAnimState.Roar;
+  }
+
+  /**
+   * Play the roar clip once. Only called for a backend GameEnded with
+   * status LOST. When this guardian is mid-attack (the final catch), the
+   * roar is queued and plays right after the attack instead of cutting it.
+   * Returns false when there is no roar clip or one is already playing.
+   */
+  playRoar(): boolean {
+    if (this.disposed || !this.roarAction || this.currentState === GuardianAnimState.Roar) {
+      return false;
+    }
+    if (this.isAttacking) {
+      this.pendingRoar = true;
+      return true;
+    }
+    this.pendingFinishedRoar = false;
+    this.transitionTo(this.roarAction, GuardianAnimState.Roar, 1);
+    return true;
   }
 
   /**
@@ -271,18 +312,38 @@ export class GuardianAnimator {
       return;
     }
 
+    if (this.currentState === GuardianAnimState.Roar) {
+      this.mixer.update(delta);
+      if (this.pendingFinishedRoar) {
+        this.pendingFinishedRoar = false;
+        if (speed < IDLE_SPEED_THRESHOLD) {
+          this.transitionTo(this.idleAction, GuardianAnimState.Idle, 1);
+        } else {
+          const timeScale = THREE.MathUtils.clamp(speed / WALK_BASE_SPEED, WALK_TIME_SCALE_MIN, WALK_TIME_SCALE_MAX);
+          this.transitionTo(this.walkAction, GuardianAnimState.Walk, timeScale);
+        }
+      }
+      return;
+    }
+
     if (this.currentState === GuardianAnimState.Attack) {
       if (speed >= IDLE_SPEED_THRESHOLD) {
         // The guardian is gliding: walk wins over the attack clip. Falling
         // through cross-fades from the attack into walk below.
         this.pendingFinishedAttack = false;
+        this.pendingRoar = false;
       } else {
         this.mixer.update(delta);
         if (this.pendingFinishedAttack) {
           this.pendingFinishedAttack = false;
-          // Cross-fade back based on glide speed (idle while held at the
-          // catch cell; the caller resumes the glide after this frame).
-          if (speed < IDLE_SPEED_THRESHOLD) {
+          if (this.pendingRoar) {
+            // Final catch: the game is lost, so roar right after the attack.
+            this.pendingRoar = false;
+            this.pendingFinishedRoar = false;
+            this.transitionTo(this.roarAction, GuardianAnimState.Roar, 1);
+          } else if (speed < IDLE_SPEED_THRESHOLD) {
+            // Cross-fade back based on glide speed (idle while held at the
+            // catch cell; the caller resumes the glide after this frame).
             this.transitionTo(this.idleAction, GuardianAnimState.Idle, 1);
           } else {
             const timeScale = THREE.MathUtils.clamp(speed / WALK_BASE_SPEED, WALK_TIME_SCALE_MIN, WALK_TIME_SCALE_MAX);
@@ -319,6 +380,9 @@ export class GuardianAnimator {
     this.turnRightAction?.stop();
     this.attackAction?.stop();
     this.pendingFinishedAttack = false;
+    this.roarAction?.stop();
+    this.pendingFinishedRoar = false;
+    this.pendingRoar = false;
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     this.currentAction = null;
