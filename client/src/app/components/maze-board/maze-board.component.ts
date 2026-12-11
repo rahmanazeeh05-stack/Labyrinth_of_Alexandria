@@ -133,6 +133,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly enemyHeading: number[] = [];
   /** Target cell snapshot taken when an in-place turn clip starts (cut detection). */
   private readonly enemyTurnTarget: THREE.Vector3[] = [];
+  /** Guardian index with a backend-confirmed catch waiting to play its attack, or -1. */
+  private pendingAttackIndex = -1;
+  /** Catch-cell snapshot for the pending/playing attack (a new target cuts it). */
+  private readonly pendingAttackTarget = new THREE.Vector3();
+  /** Turn of the last LifeLost event already turned into an attack. */
+  private lastAttackTurn = -1;
   private readonly enemyPhase: number[] = [];
   private readonly guardianAnimators: GuardianAnimator[] = [];
   private walkPhase = 0;
@@ -517,7 +523,41 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
       this.enemyTargets[idx].set(nx, 0, nz);
     });
+    this.syncPendingAttackEvent();
     this.syncGems();
+  }
+
+  /**
+   * Records a backend-confirmed catch (LifeLost, cause ENEMY, enemyIndex)
+   * as a pending attack for that guardian. The clip itself starts when the
+   * guardian arrives at its catch cell (see updateGuardians); a newer move
+   * supersedes it and walking wins. Nothing is inferred from positions.
+   */
+  private syncPendingAttackEvent(): void {
+    if (
+      this.pendingAttackIndex >= 0 &&
+      this.pendingAttackIndex < this.enemyTargets.length &&
+      !this.guardianAnimators[this.pendingAttackIndex]?.isAttacking
+    ) {
+      const pendingTarget = this.enemyTargets[this.pendingAttackIndex];
+      if (pendingTarget.x !== this.pendingAttackTarget.x || pendingTarget.z !== this.pendingAttackTarget.z) {
+        this.pendingAttackIndex = -1;
+      }
+    }
+
+    const lost = this.gameState.events.find(
+      (e) => e.type === 'LifeLost' && e.cause === 'ENEMY' && typeof e.enemyIndex === 'number',
+    );
+    if (!lost || lost.turn === this.lastAttackTurn) {
+      return;
+    }
+    this.lastAttackTurn = lost.turn;
+    const idx = lost.enemyIndex as number;
+    if (idx < 0 || idx >= this.gameState.enemies.length || !this.enemyTargets[idx]) {
+      return;
+    }
+    this.pendingAttackIndex = idx;
+    this.pendingAttackTarget.copy(this.enemyTargets[idx]);
   }
 
   private buildActors(): void {
@@ -718,6 +758,59 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           mesh.rotation.y = turn.value;
           return;
         }
+      }
+
+      // Attack clip playing: hold the catch cell while facing the hero until
+      // it finishes. A new target means a move arrived during the attack —
+      // cut it and let walking win (fall through to the normal glide below).
+      if (animator?.isAttacking) {
+        const attackCut =
+          snapNow || target.x !== this.pendingAttackTarget.x || target.z !== this.pendingAttackTarget.z;
+        if (attackCut) {
+          animator.cancelAttack();
+          this.pendingAttackIndex = -1;
+        } else {
+          if (this.reducedMotion) {
+            turn.snap(this.enemyHeading[idx]);
+          } else {
+            turn.update(this.enemyHeading[idx], GUARDIAN_TURN_SMOOTH_TIME, delta, MAX_TURN_SPEED);
+          }
+          animator.update(delta, 0);
+          if (!animator.isAttacking) {
+            this.pendingAttackIndex = -1;
+          }
+          mesh.position.set(x.value, 0, z.value);
+          mesh.rotation.y = turn.value;
+          return;
+        }
+      }
+
+      // A pending attack (backend LifeLost ENEMY at this index) starts when
+      // the catcher arrives at its catch cell. Facing the hero uses only
+      // positions the backend sent, and only rotates the mesh.
+      if (
+        animator &&
+        !snapNow &&
+        this.pendingAttackIndex === idx &&
+        distance <= HEADING_MIN_DISTANCE &&
+        speedBefore < TURN_IN_PLACE_MAX_SPEED
+      ) {
+        if (animator.isTurning) {
+          animator.cancelTurn();
+        }
+        const enemy = this.gameState.enemies[idx];
+        const hero = this.gameState.hero;
+        if (enemy && (hero.x !== enemy.x || hero.y !== enemy.y)) {
+          this.enemyHeading[idx] = Math.atan2(hero.x - enemy.x, hero.y - enemy.y);
+        }
+        if (animator.playAttack()) {
+          turn.update(this.enemyHeading[idx], GUARDIAN_TURN_SMOOTH_TIME, delta, MAX_TURN_SPEED);
+          animator.update(delta, 0);
+          mesh.position.set(x.value, 0, z.value);
+          mesh.rotation.y = turn.value;
+          return;
+        }
+        this.pendingAttackIndex = -1;
       }
 
       // Start an in-place turn only from rest, for a clear heading change

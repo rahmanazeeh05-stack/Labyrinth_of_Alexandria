@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 
-/** Guardian animation states. Attack/Roar are added in later steps (see below). */
+/** Guardian animation states. Roar is added in a later step (see below). */
 export enum GuardianAnimState {
   Idle,
   Walk,
   Turn,
+  Attack,
 }
 
 export type GuardianTurnDirection = 'left' | 'right';
@@ -29,6 +30,8 @@ const IDLE_SPEED_THRESHOLD = 0.05;
  * back over 0.25 s would visibly wobble the already-rotated body.
  */
 const TURN_FINISH_FADE_SECONDS = 0.05;
+/** Attack clip playback rate (1 = real time; lowered temporarily only to capture a screenshot). */
+const ATTACK_TIME_SCALE = 1;
 
 /**
  * Net hips yaw of a turn clip, measured from its own hips quaternion track
@@ -66,8 +69,9 @@ function measuredHipsYaw(clip: THREE.AnimationClip | undefined): number {
  *   - turn clips play only in place (heading changes from rest); the caller
  *     holds the object yaw while the clip plays, then adds the measured hips
  *     angle to the yaw when the clip finishes
- *   - attack/roar (later step) play only on backend events, never inferred
- *     from positions
+ *   - attack plays only on a backend LifeLost with cause ENEMY, on the
+ *     guardian at enemyIndex; roar (later step) only on a backend GameEnded
+ *   - neither is ever inferred from positions
  *
  * Each guardian gets its own AnimationMixer (created here, once) and exactly
  * one active action at a time (plus the outgoing action during a cross-fade).
@@ -80,6 +84,7 @@ export class GuardianAnimator {
   private readonly walkAction: THREE.AnimationAction | null;
   private readonly turnLeftAction: THREE.AnimationAction | null;
   private readonly turnRightAction: THREE.AnimationAction | null;
+  private readonly attackAction: THREE.AnimationAction | null;
   /** Measured net hips yaw per turn clip (radians, signed), from the clips. */
   private readonly turnAngles: Readonly<Record<GuardianTurnDirection, number>>;
   private currentState: GuardianAnimState | null = null;
@@ -87,6 +92,7 @@ export class GuardianAnimator {
   private activeTurnAngle: number | null = null;
   private pendingFinishedTurnAngle: number | null = null;
   private finishedTurnAngle: number | null = null;
+  private pendingFinishedAttack = false;
   private disposed = false;
 
   constructor(mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) {
@@ -121,6 +127,14 @@ export class GuardianAnimator {
       left: measuredHipsYaw(turnLeftClip),
       right: measuredHipsYaw(turnRightClip),
     };
+
+    const attackClip = animations.find((a) => a.name === 'attack');
+    this.attackAction = attackClip ? this.mixer.clipAction(attackClip) : null;
+    if (this.attackAction) {
+      this.attackAction.loop = THREE.LoopOnce;
+      this.attackAction.clampWhenFinished = true;
+    }
+
     this.mixer.addEventListener('finished', this.handleFinished);
 
     // Start in idle directly: there is no previous action to cross-fade from.
@@ -139,6 +153,9 @@ export class GuardianAnimator {
       // Consumed after mixer.update returns, so the fade to idle below does
       // not re-enter the mixer while it is still updating.
       this.pendingFinishedTurnAngle = this.activeTurnAngle;
+    }
+    if (this.currentState === GuardianAnimState.Attack && event.action === this.attackAction) {
+      this.pendingFinishedAttack = true;
     }
   };
 
@@ -201,6 +218,35 @@ export class GuardianAnimator {
     return angle;
   }
 
+  /** True while the attack clip is playing (LoopOnce, clamped at its end pose). */
+  get isAttacking(): boolean {
+    return this.currentState === GuardianAnimState.Attack;
+  }
+
+  /**
+   * Play the attack clip once. Only called for a backend LifeLost with
+   * cause ENEMY, on the guardian at enemyIndex — never inferred here.
+   * Returns false when there is no attack clip or one is already playing.
+   */
+  playAttack(): boolean {
+    if (this.disposed || this.isAttacking || !this.attackAction) {
+      return false;
+    }
+    this.pendingFinishedAttack = false;
+    this.transitionTo(this.attackAction, GuardianAnimState.Attack, ATTACK_TIME_SCALE);
+    return true;
+  }
+
+  /** Cut a playing attack clip immediately (the guardian started gliding: walk wins). */
+  cancelAttack(): void {
+    this.attackAction?.stop();
+    if (this.currentState === GuardianAnimState.Attack) {
+      this.currentState = null;
+      this.currentAction = null;
+    }
+    this.pendingFinishedAttack = false;
+  }
+
   /**
    * Drive the animation from the measured glide speed (world units per second).
    * Below IDLE_SPEED_THRESHOLD the guardian idles; otherwise it walks with
@@ -223,6 +269,28 @@ export class GuardianAnimator {
         this.transitionTo(this.idleAction, GuardianAnimState.Idle, 1, TURN_FINISH_FADE_SECONDS);
       }
       return;
+    }
+
+    if (this.currentState === GuardianAnimState.Attack) {
+      if (speed >= IDLE_SPEED_THRESHOLD) {
+        // The guardian is gliding: walk wins over the attack clip. Falling
+        // through cross-fades from the attack into walk below.
+        this.pendingFinishedAttack = false;
+      } else {
+        this.mixer.update(delta);
+        if (this.pendingFinishedAttack) {
+          this.pendingFinishedAttack = false;
+          // Cross-fade back based on glide speed (idle while held at the
+          // catch cell; the caller resumes the glide after this frame).
+          if (speed < IDLE_SPEED_THRESHOLD) {
+            this.transitionTo(this.idleAction, GuardianAnimState.Idle, 1);
+          } else {
+            const timeScale = THREE.MathUtils.clamp(speed / WALK_BASE_SPEED, WALK_TIME_SCALE_MIN, WALK_TIME_SCALE_MAX);
+            this.transitionTo(this.walkAction, GuardianAnimState.Walk, timeScale);
+          }
+        }
+        return;
+      }
     }
 
     if (speed < IDLE_SPEED_THRESHOLD) {
@@ -249,6 +317,8 @@ export class GuardianAnimator {
     this.walkAction?.stop();
     this.turnLeftAction?.stop();
     this.turnRightAction?.stop();
+    this.attackAction?.stop();
+    this.pendingFinishedAttack = false;
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     this.currentAction = null;
