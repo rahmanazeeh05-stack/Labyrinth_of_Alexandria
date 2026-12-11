@@ -10,6 +10,51 @@ interface CachedGltfTemplate {
 const gltfLoader = new GLTFLoader();
 const templateCache = new Map<string, Promise<CachedGltfTemplate | null>>();
 
+/**
+ * Bounding box of the posed body at idle time 0, SkinnedMesh vertices only
+ * (staff and other plain meshes are excluded). Returns null when there is
+ * no idle clip or no skinned mesh, so callers can fall back to setFromObject.
+ * The temporary mixer is released afterwards; the template keeps the idle
+ * pose, which is also the pose each GuardianAnimator starts from.
+ */
+function measurePosedSkinnedBox(
+  root: THREE.Group,
+  animations: readonly THREE.AnimationClip[],
+): THREE.Box3 | null {
+  const idleClip = animations.find((a) => a.name === 'idle');
+  if (!idleClip) {
+    return null;
+  }
+
+  const measureMixer = new THREE.AnimationMixer(root);
+  const idleAction = measureMixer.clipAction(idleClip);
+  idleAction.play();
+  measureMixer.setTime(0);
+  root.updateMatrixWorld(true);
+
+  const box = new THREE.Box3();
+  const vertex = new THREE.Vector3();
+  root.traverse((obj) => {
+    const skinned = obj as THREE.SkinnedMesh;
+    if (!skinned.isSkinnedMesh) {
+      return;
+    }
+    const position = skinned.geometry.getAttribute('position');
+    if (!position) {
+      return;
+    }
+    for (let i = 0; i < position.count; i++) {
+      skinned.getVertexPosition(i, vertex);
+      vertex.applyMatrix4(skinned.matrixWorld);
+      box.expandByPoint(vertex);
+    }
+  });
+
+  measureMixer.stopAllAction();
+  measureMixer.uncacheRoot(measureMixer.getRoot());
+  return box.isEmpty() ? null : box;
+}
+
 function loadNormalizedGltf(url: string, targetHeight: number): Promise<CachedGltfTemplate | null> {
   const cached = templateCache.get(url);
   if (cached) {
@@ -20,17 +65,22 @@ function loadNormalizedGltf(url: string, targetHeight: number): Promise<CachedGl
       url,
       (gltf) => {
         const root = gltf.scene;
-        const box = new THREE.Box3().setFromObject(root);
+        // Measure height in the posed idle (time 0), over SkinnedMesh parts
+        // only. The bind pose is a T-pose with a sideways staff, so the old
+        // setFromObject(root) measured arms-out/staff bounds (Y = 1.900),
+        // not the standing body (idle Y = 1.878 for anubis.glb).
+        // getVertexPosition applies skinning, unlike geometry bounding boxes.
+        const posedBox = measurePosedSkinnedBox(root, gltf.animations);
+        const box = posedBox ?? new THREE.Box3().setFromObject(root);
         const size = new THREE.Vector3();
         box.getSize(size);
         const scale = size.y > 0 ? targetHeight / size.y : 1;
         root.scale.setScalar(scale);
 
-        // Ground min.y = 0 and center X/Z
-        const scaledBox = new THREE.Box3().setFromObject(root);
+        // Ground min.y = 0 and center X/Z, using the same posed box.
         const center = new THREE.Vector3();
-        scaledBox.getCenter(center);
-        root.position.set(-center.x, -scaledBox.min.y, -center.z);
+        box.getCenter(center);
+        root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
 
         root.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
@@ -55,7 +105,7 @@ function attachGltfWithFallback(
   url: string,
   targetHeight: number,
   fallbackBuilder: () => THREE.Group,
-  onMixerReady?: (mixer: THREE.AnimationMixer) => void,
+  onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void,
 ): THREE.Group {
   const container = new THREE.Group();
   const fallback = fallbackBuilder();
@@ -70,9 +120,9 @@ function attachGltfWithFallback(
     container.add(cloned);
 
     if (template.animations.length > 0 && onMixerReady) {
-      const mixer = new THREE.AnimationMixer(cloned);
-      mixer.clipAction(template.animations[0]).play();
-      onMixerReady(mixer);
+      // Do NOT autoplay animations[0] here. Each guardian gets its own
+      // AnimationMixer via GuardianAnimator, which picks clips by name.
+      onMixerReady(container, template.animations);
     }
   });
 
@@ -80,15 +130,17 @@ function attachGltfWithFallback(
 }
 
 export function createHeroModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
-  return attachGltfWithFallback('/models/explorer.glb', 1.7, buildHumanExplorer, onMixerReady);
+  void onMixerReady;
+  return buildHumanExplorer();
 }
 
-export function createGuardianModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
+export function createGuardianModel(onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void): THREE.Group {
   return attachGltfWithFallback('/models/anubis.glb', 1.9, buildAnubisGuardian, onMixerReady);
 }
 
 export function createGemModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
-  return attachGltfWithFallback('/models/gem.glb', 0.65, buildCarnelianScarab, onMixerReady);
+  void onMixerReady;
+  return buildCarnelianScarab();
 }
 
 export function buildHumanExplorer(): THREE.Group {
