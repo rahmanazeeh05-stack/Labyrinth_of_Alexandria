@@ -1,6 +1,7 @@
 import {
   AfterViewInit,
   Component,
+  inject,
   ElementRef,
   EventEmitter,
   HostListener,
@@ -15,9 +16,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Direction, GameState } from '../../models/game.models';
+import { GameEventService } from '../../services/game-event.service';
 import {
   KOM_CELL_SIZE,
+  SceneEffects,
   buildKomElShoqafaScene,
+  createSceneEffects,
 } from './kom-el-shoqafa-builder';
 import {
   createGemModel,
@@ -57,8 +61,13 @@ const MAX_TURN_SPEED = 14;
 const CHAIN_DISTANCE = KOM_CELL_SIZE * 0.6;
 /** Walking pace while a key is held: one step per this many milliseconds (bigger = slower). */
 const HELD_STEP_INTERVAL_MS = 400;
-/** Minimum time between two 90-degree turns, so a held key does not spin the hero. */
-const TURN_INTERVAL_MS = 150;
+/**
+ * A turn happens once per key press (holding the key does not keep turning). This is only a
+ * guard against a key bouncing or a double click: two presses closer than this count as one.
+ */
+const TURN_INTERVAL_MS = 120;
+/** The HUD compass only hears about a new heading when it changed by at least this many degrees. */
+const HEADING_EMIT_STEP_DEG = 0.25;
 /** A standing hero starts walking once the turn is nearly finished (radians, about 20 degrees). */
 const TURN_BEFORE_WALK = 0.35;
 /** Any jump bigger than this (loophole, respawn, restart) snaps instead of sliding through walls. */
@@ -84,6 +93,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('canvasHost', { static: true }) private readonly canvasHost!: ElementRef<HTMLDivElement>;
 
   cameraMode: CameraMode = '1st';
+
+  private readonly eventService = inject(GameEventService);
+  private readonly effects: SceneEffects = createSceneEffects();
+  private lastEmittedHeading = Number.NaN;
 
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.25, 110);
@@ -199,15 +212,13 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.held.delete(direction);
   }
 
-  /** Repeats the held keys every frame: LEFT / RIGHT keep turning, UP / DOWN keep walking. */
+  /**
+   * Repeats the held keys every frame, but only for walking (UP / DOWN). LEFT / RIGHT are not
+   * repeated: one press turns the view exactly 90 degrees, however long the key stays down.
+   */
   private driveHeldKeys(): void {
     if (this.held.size === 0) {
       return;
-    }
-    const left = this.held.has('LEFT');
-    const right = this.held.has('RIGHT');
-    if (left !== right) {
-      this.emitMove(left ? 'LEFT' : 'RIGHT');
     }
     const walk: Direction | null = this.held.has('UP') ? 'UP' : this.held.has('DOWN') ? 'DOWN' : null;
     if (walk && performance.now() - this.lastStepAt >= HELD_STEP_INTERVAL_MS) {
@@ -525,6 +536,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     if (this.lastGridKey !== gridKey) {
       this.disposeObjectTree(this.boardGroup);
       this.sconceSpots.length = 0;
+      this.effects.spinners.length = 0;
+      this.effects.pulses.length = 0;
       buildKomElShoqafaScene(
         this.boardGroup,
         this.gameState.cells,
@@ -532,6 +545,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.gameState.height,
         this.textures,
         this.sconceSpots,
+        this.effects,
       );
       this.lastGridKey = gridKey;
     }
@@ -668,6 +682,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.driveHeldKeys();
       this.updateHero(delta);
       this.updateGuardians(delta, elapsed);
+      this.updateSceneEffects(delta, elapsed);
+      this.publishHeading();
 
       if (!this.reducedMotion) {
         this.lanternLight.intensity = 1.65 + Math.sin(elapsed * 5.5) * 0.1;
@@ -692,6 +708,34 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.renderer?.render(this.scene, this.camera);
     };
     tick();
+  }
+
+  /** Spins the loophole vortexes and breathes the exit light and the pit glow. */
+  private updateSceneEffects(delta: number, elapsed: number): void {
+    if (this.reducedMotion) {
+      return;
+    }
+    for (const spinner of this.effects.spinners) {
+      spinner.object.rotation.z += spinner.speed * delta;
+    }
+    for (const pulse of this.effects.pulses) {
+      const wave = 0.5 + 0.5 * Math.sin(elapsed * pulse.speed + pulse.phase);
+      pulse.material.opacity = pulse.base + pulse.amplitude * wave;
+    }
+  }
+
+  /**
+   * Tells the HUD compass which way the explorer looks. Heading is a compass angle: 0 = north
+   * (map up, world -z), 90 = east, clockwise. The body faces (sin yaw, cos yaw) in (x, z), so
+   * heading = 180 - yaw in degrees (yaw PI faces up = 0, yaw PI/2 faces right = 90).
+   */
+  private publishHeading(): void {
+    const heading = (((180 - THREE.MathUtils.radToDeg(this.displayYaw)) % 360) + 360) % 360;
+    const moved = Math.abs(((heading - this.lastEmittedHeading + 540) % 360) - 180);
+    if (Number.isNaN(this.lastEmittedHeading) || moved >= HEADING_EMIT_STEP_DEG) {
+      this.lastEmittedHeading = heading;
+      this.eventService.emitHeading(heading);
+    }
   }
 
   /** Gives the few real wall lights to the sconces nearest to the hero (a fixed number of lights). */
@@ -838,7 +882,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const child = root.children[0];
       root.remove(child);
       this.disposeObjectTree(child);
-      if (child instanceof THREE.Mesh || child instanceof THREE.Points) {
+      if (child instanceof THREE.Sprite) {
+        child.material.dispose();
+      } else if (child instanceof THREE.Mesh || child instanceof THREE.Points) {
         child.geometry.dispose();
         if (Array.isArray(child.material)) {
           child.material.forEach((m) => m.dispose());
