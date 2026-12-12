@@ -1,0 +1,38 @@
+<div class="toggles" role="group" aria-label="Audio">
+  <button
+    type="button"
+    class="icon-btn sound-btn"
+    [class.muted]="audio.soundMuted"
+    [attr.aria-pressed]="audio.soundMuted"
+    [attr.aria-label]="audio.soundMuted ? 'Unmute sound' : 'Mute sound'"
+    [title]="audio.soundMuted ? 'Sound: off' : 'Sound: on'"
+    (click)="audio.toggleSound()"
+  >
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor" fill-opacity="0.25" />
+      @if (audio.soundMuted) {
+        <path d="M16 9.5l5 5M21 9.5l-5 5" />
+      } @else {
+        <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
+      }
+    </svg>
+  </button>
+  <button
+    type="button"
+    class="icon-btn music-btn"
+    [class.muted]="audio.musicMuted"
+    [attr.aria-pressed]="audio.musicMuted"
+    [attr.aria-label]="audio.musicMuted ? 'Unmute music' : 'Mute music'"
+    [title]="audio.musicMuted ? 'Music: off' : 'Music: on'"
+    (click)="audio.toggleMusic()"
+  >
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 17.5V6l10-2v11.5" />
+      <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
+      <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
+      @if (audio.musicMuted) {
+        <path d="M3 3l18 18" />
+      }
+    </svg>
+  </button>
+</div>

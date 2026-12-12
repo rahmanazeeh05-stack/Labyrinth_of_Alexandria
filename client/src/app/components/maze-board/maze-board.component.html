@@ -2,6 +2,7 @@
   <div #canvasHost class="canvas-host"></div>
 
   <div class="camera-bar" role="group" aria-label="Camera perspective">
+    <span class="cam-hint" title="Press C to switch to the next view">C</span>
     <button
       type="button"
       class="cam-btn"
@@ -32,7 +33,7 @@
       [class.active]="cameraMode === 'iso'"
       (click)="setCameraMode('iso')"
     >
-      3D Top-Down
+      2D View
     </button>
   </div>
 </div>
