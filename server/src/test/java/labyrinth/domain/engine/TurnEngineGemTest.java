@@ -61,12 +61,12 @@ class TurnEngineGemTest {
     }
 
     @Test
-    void gemAndEnemyOnTheSameCellGiveTheLifeAndThenTakeOne() {
+    void gemAndEnemyOnTheSameCellStillCostsALife() {
         Position cell = new Position(1, 1);
         GameState state = game(3, List.of(new Enemy(cell)), new Gem(cell));
         TurnResult result = new TurnEngine(state).move(Direction.RIGHT);
         assertEquals(List.of(TurnEffect.GEM_COLLECTED, TurnEffect.LIFE_LOST_TO_ENEMY), result.effects());
-        assertEquals(3, state.getHero().getLives());
+        assertEquals(2, state.getHero().getLives());
     }
 
     @Test
