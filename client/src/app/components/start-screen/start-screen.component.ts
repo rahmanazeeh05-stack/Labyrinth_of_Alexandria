@@ -31,6 +31,8 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
   @Output() readonly startRequested = new EventEmitter<CreateGameRequest>();
   @Output() readonly retryMazesRequested = new EventEmitter<void>();
   @Output() readonly snapshotRequested = new EventEmitter<void>();
+  /** Rendering-only option (lantern-only lighting); never sent to the backend. */
+  @Output() readonly darkModeChange = new EventEmitter<boolean>();
 
   @ViewChild('backdropHost', { static: true }) private readonly backdropHost!: ElementRef<HTMLDivElement>;
 
@@ -38,10 +40,12 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
   selectedMazeId = '';
   selectedLevel: Level = '';
   seedInput = '';
+  /** Dark mode (lantern only). Default OFF; purely a client rendering option. */
+  darkMode = false;
 
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(55, 1, 0.1, 60);
-  private readonly clock = new THREE.Clock();
+  private readonly timer = new THREE.Timer();
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private renderer: THREE.WebGLRenderer | null = null;
   private animationFrameId: number | null = null;
@@ -76,6 +80,7 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
+    this.timer.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();
@@ -87,6 +92,7 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
       }
     });
     this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
   }
 
   get canSubmit(): boolean {
@@ -152,9 +158,11 @@ export class StartScreenComponent implements AfterViewInit, OnChanges, OnDestroy
     }
 
     window.addEventListener('resize', this.handleResize);
+    this.timer.connect(document);
     const tick = (): void => {
       this.animationFrameId = requestAnimationFrame(tick);
-      const t = this.reducedMotion ? 0 : this.clock.getElapsedTime();
+      this.timer.update();
+      const t = this.reducedMotion ? 0 : this.timer.getElapsed();
       this.camera.position.set(Math.sin(t * 0.2) * 0.6, 1.65, 5.5 - Math.sin(t * 0.15) * 0.8);
       this.camera.lookAt(0.5, 1.35, -4);
       this.renderer?.render(this.scene, this.camera);
