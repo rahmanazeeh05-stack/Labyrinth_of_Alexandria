@@ -70,6 +70,16 @@
         }
       </div>
 
+      <label class="dark-toggle">
+        <input
+          type="checkbox"
+          name="darkMode"
+          [(ngModel)]="darkMode"
+          (ngModelChange)="darkModeChange.emit($event)"
+        />
+        <span>Dark mode (lantern only)</span>
+      </label>
+
       <div class="cta-stack">
         <button type="submit" class="btn-enter" [disabled]="!canSubmit">
           {{ isStarting ? 'Opening Shaft...' : 'Enter Catacombs' }}

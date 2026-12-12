@@ -85,6 +85,8 @@ const TURN_IN_PLACE_MAX_SPEED = 0.05;
 export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input({ required: true }) gameState!: GameState;
   @Input() isMoving = false;
+  /** Rendering-only lantern lighting option (default OFF); never a game rule. */
+  @Input() darkMode = false;
   @Output() readonly moveRequested = new EventEmitter<Direction>();
 
   @ViewChild('canvasHost', { static: true }) private readonly canvasHost!: ElementRef<HTMLDivElement>;
@@ -206,6 +208,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['darkMode']) {
+      this.applyLightingMode();
+    }
     if (changes['gameState'] && this.renderer) {
       this.syncBoard();
     }
@@ -395,6 +400,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     this.lastCameraFocus.copy(this.currentFocus);
     this.lastCameraYaw = this.displayYaw;
+    this.applyCameraLighting(mode);
+    this.applyLightingMode();
+  }
+
+  /** Per-camera-mode lighting (the normal, non-dark look). */
+  private applyCameraLighting(mode: CameraMode): void {
     if (mode === 'iso') {
       this.fog.density = 0.005;
       this.hemiLight.intensity = 0.55;
@@ -410,6 +421,33 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.hemiLight.intensity = 0.1;
       this.overviewDirLight.intensity = 0.0;
       this.scene.environmentIntensity = 0.08;
+    }
+  }
+
+  /**
+   * Dark mode (lantern only) is a client rendering option, never a rule:
+   * near-black background, exponential fog, faint ambient, directional light
+   * off — the explorer's hand-lantern PointLight becomes the main light, so
+   * guardians/wells/gems are only seen inside its range. OFF restores the
+   * current lighting unchanged. The DOM HUD (including the compass) is not
+   * part of the scene and stays readable in both modes.
+   */
+  private applyLightingMode(): void {
+    if (!this.renderer) {
+      return;
+    }
+    if (this.darkMode) {
+      this.scene.background = new THREE.Color(0x030303);
+      this.scene.fog = new THREE.FogExp2(0x030303, 0.055);
+      this.hemiLight.intensity = 0.04;
+      this.overviewDirLight.visible = false;
+      this.scene.environmentIntensity = 0;
+      this.lanternLight.intensity = 0;
+    } else {
+      this.scene.background = new THREE.Color(0x0c0906);
+      this.scene.fog = this.fog;
+      this.overviewDirLight.visible = true;
+      this.applyCameraLighting(this.cameraMode);
     }
   }
 
@@ -816,7 +854,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.updateGuardians(delta, elapsed);
 
       if (!this.reducedMotion) {
-        this.lanternLight.intensity = 1.65 + Math.sin(elapsed * 5.5) * 0.1;
+        this.lanternLight.intensity = this.darkMode ? 0 : 1.65 + Math.sin(elapsed * 5.5) * 0.1;
         if (this.lanternParts) {
           // Deterministic time-based flicker (view layer only, no Math.random).
           this.lanternParts.light.intensity =
