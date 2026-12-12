@@ -28,16 +28,20 @@ function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
   return cached;
 }
 
-function swapInProp(
+export function swapInProp(
   container: THREE.Group,
   url: string,
   remove: (child: THREE.Object3D) => boolean,
+  scale = 1,
+  yOffset = 0,
 ): void {
   void loadPropTemplate(url).then((template) => {
     if (!template) {
       return;
     }
     const clone = template.clone(true);
+    clone.scale.setScalar(scale);
+    clone.position.y = yOffset;
     clone.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         (obj as THREE.Mesh).castShadow = true;
@@ -248,8 +252,9 @@ function buildCanopicJar(
   variant: 'alabaster' | 'terracotta' | 'faience',
   scale: number,
   mats: SharedMaterials,
-  headType: 'jackal' | 'falcon' | 'baboon' | 'human' = 'jackal',
+  headType?: 'jackal' | 'falcon' | 'baboon' | 'human',
 ): THREE.Group {
+  const lid = headType ?? 'jackal';
   const jar = new THREE.Group();
   const bodyMat =
     variant === 'alabaster'
@@ -275,14 +280,14 @@ function buildCanopicJar(
   collar.position.y = 0.23 * scale;
   jar.add(collar);
 
-  const headMat = headType === 'jackal' ? mats.darkStone : bodyMat;
+  const headMat = lid === 'jackal' ? mats.darkStone : bodyMat;
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.062 * scale, 12, 10), headMat);
   head.scale.set(0.92, 1.18, 0.95);
   head.position.y = 0.295 * scale;
   head.castShadow = true;
   jar.add(head);
 
-  if (headType === 'jackal') {
+  if (lid === 'jackal') {
     for (const sx of [-0.028, 0.028]) {
       const ear = new THREE.Mesh(new THREE.ConeGeometry(0.016 * scale, 0.065 * scale, 6), headMat);
       ear.position.set(sx * scale, 0.375 * scale, -0.01 * scale);
@@ -292,17 +297,30 @@ function buildCanopicJar(
     snout.rotation.x = Math.PI / 2;
     snout.position.set(0, 0.285 * scale, 0.06 * scale);
     jar.add(snout);
-  } else if (headType === 'falcon') {
+  } else if (lid === 'falcon') {
     const beak = new THREE.Mesh(new THREE.ConeGeometry(0.018 * scale, 0.045 * scale, 6), mats.gold);
     beak.rotation.x = Math.PI / 2 + 0.3;
     beak.position.set(0, 0.285 * scale, 0.058 * scale);
     jar.add(beak);
-  } else if (headType === 'baboon') {
+  } else   if (lid === 'baboon') {
     const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.046 * scale, 0.04 * scale, 0.05 * scale), headMat);
     muzzle.position.set(0, 0.28 * scale, 0.045 * scale);
     jar.add(muzzle);
   }
 
+  // User scan swap (assets-source/props/prepare_one.py): blue jackal jar,
+  // falcon/baboon/human jars, sand jar for the generic lid.
+  const jarFile =
+    headType === 'falcon'
+      ? 'canopic-jar-falcon.glb'
+      : headType === 'baboon'
+        ? 'canopic-jar-baboon.glb'
+        : headType === 'human'
+          ? 'canopic-jar-human.glb'
+          : headType === 'jackal'
+            ? 'canopic-jar-blue.glb'
+            : 'canopic-jar-sand.glb';
+  swapInProp(jar, `/models/props/${jarFile}`, () => true, scale * 1.11);
   return jar;
 }
 
@@ -317,6 +335,7 @@ function buildUshabti(mats: SharedMaterials, scale = 1): THREE.Group {
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.034 * scale, 10, 8), mats.faience);
   head.position.y = 0.2 * scale;
   fig.add(head);
+  swapInProp(fig, '/models/props/ushabti.glb', () => true, scale * 1.17);
   return fig;
 }
 
@@ -351,6 +370,9 @@ function buildSekhmetStatue(mats: SharedMaterials): THREE.Group {
   solarDisk.position.set(0, 1.2, 0);
   statue.add(solarDisk);
 
+  // User scan (1.glb Sekhmet, prepared at 0.9 m): scaled to the alcove
+  // statue's 1.32 m footprint height when the swap lands.
+  swapInProp(statue, '/models/props/sekhmet.glb', () => true, 1.47);
   return statue;
 }
 
@@ -399,6 +421,7 @@ function buildFloorBrazier(
   mats: SharedMaterials,
   effects?: SceneEffects,
   phase = 0,
+  kind: 'standing' | 'low' = 'standing',
 ): THREE.Group {
   const group = new THREE.Group();
 
@@ -436,7 +459,12 @@ function buildFloorBrazier(
   fire.name = 'propFlame';
   fire.position.y = 0.72;
   group.add(fire);
-  swapInProp(group, '/models/props/floor-sconce.glb', (c) => c.name === 'propBody' || c.name === 'propFlame');
+  swapInProp(
+    group,
+    kind === 'low' ? '/models/props/brazier.glb' : '/models/props/floor-sconce.glb',
+    (c) => c.name === 'propBody' || c.name === 'propFlame',
+    kind === 'low' ? 1 : 0.85,
+  );
 
   if (effects) {
     effects.pulses.push({
@@ -475,6 +503,12 @@ function buildSpiralStaircase(wx: number, wz: number, mats: SharedMaterials): TH
   const shaftLight = new THREE.PointLight(0xf0dfc2, 1.6, 12, 1.4);
   shaftLight.position.set(0, KOM_WALL_HEIGHT - 0.3, 0);
   group.add(shaftLight);
+
+  for (const sx of [-1.05, 1.05]) {
+    const sekhmet = buildSekhmetStatue(mats);
+    sekhmet.position.set(sx, 0.08, -0.55);
+    group.add(sekhmet);
+  }
 
   return group;
 }
@@ -533,10 +567,14 @@ function buildMonumentalExit(
     relief.position.set(side * 0.98, 1.08, 0.32);
     group.add(relief);
 
-    const brazier = buildFloorBrazier(mats, effects, wx + side);
+    const brazier = buildFloorBrazier(mats, effects, wx + side, 'low');
     brazier.scale.setScalar(0.85);
     brazier.position.set(side * 1.15, 0.14, 0.64);
     group.add(brazier);
+
+    const sekhmet = buildSekhmetStatue(mats);
+    sekhmet.position.set(side * 1.85, 0, 0.5);
+    group.add(sekhmet);
   }
 
   // Carved winged sun disk + golden solar medallion on the lintel

@@ -12,7 +12,10 @@ from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 THUMBS = os.path.join(HERE, "thumbs")
 os.makedirs(THUMBS, exist_ok=True)
-CANDIDATES = ["0.glb", "1.glb", "3.glb", "wall torch.glb"]
+import sys
+
+_argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+CANDIDATES = _argv if _argv else ["0.glb", "1.glb", "3.glb", "wall torch.glb"]
 
 
 def clear_scene():

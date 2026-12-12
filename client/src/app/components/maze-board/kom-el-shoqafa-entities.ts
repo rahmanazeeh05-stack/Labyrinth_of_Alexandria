@@ -262,14 +262,17 @@ export function buildLantern(): LanternParts {
   grip.add(bail);
 
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8), goldMat);
+  stem.name = 'lanternBodyPart';
   stem.position.y = -0.07;
   body.add(stem);
 
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, 0.028, 14), goldMat);
+  cap.name = 'lanternBodyPart';
   cap.position.y = -0.095;
   body.add(cap);
 
   const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.044, 0.085, 14), glassMat);
+  glass.name = 'lanternBodyPart';
   glass.position.y = -0.145;
   body.add(glass);
 
@@ -282,6 +285,7 @@ export function buildLantern(): LanternParts {
   body.add(flame);
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.022, 14), goldMat);
+  base.name = 'lanternBodyPart';
   base.position.y = -0.198;
   body.add(base);
 
