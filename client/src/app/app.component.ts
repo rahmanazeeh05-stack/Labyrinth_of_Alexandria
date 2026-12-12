@@ -35,6 +35,8 @@ export class AppComponent implements OnInit {
 
   gameState: GameState | null = null;
   errorMessage: string | null = null;
+  /** Client rendering option from the start screen; never sent to the backend. */
+  darkMode = false;
 
   ngOnInit(): void {
     this.loadMazes();
@@ -171,6 +173,7 @@ export class AppComponent implements OnInit {
     if (!activeId || this.isOfflinePreview) {
       this.gameState = null;
       this.isOfflinePreview = false;
+      this.darkMode = false;
       this.errorMessage = null;
       return;
     }
@@ -182,6 +185,7 @@ export class AppComponent implements OnInit {
         finalize(() => {
           this.isEndingAction = false;
           this.gameState = null;
+          this.darkMode = false;
           this.errorMessage = null;
         }),
         takeUntilDestroyed(this.destroyRef),

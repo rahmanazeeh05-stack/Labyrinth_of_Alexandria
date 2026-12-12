@@ -42,9 +42,17 @@ export interface Hero extends Position {
   readonly lives: number;
 }
 
+export type LifeLossCause = 'WELL' | 'ENEMY';
+
 export interface GameEvent {
   readonly type: EventType;
   readonly turn: number;
+  /** LifeLost only: what cost the life. Null/absent on other events. */
+  readonly cause?: LifeLossCause | null;
+  /** LifeLost by an enemy only: index of the catching enemy in enemy order. */
+  readonly enemyIndex?: number | null;
+  /** GameEnded only: how the game finished. */
+  readonly status?: GameStatus | null;
 }
 
 export interface Hud {

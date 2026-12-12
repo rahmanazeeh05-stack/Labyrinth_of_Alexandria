@@ -39,7 +39,7 @@ public final class ObservableGameEngine extends GameEngine {
 
     @Override
     protected void notifyListeners(List<TurnEffect> effects) {
-        for (GameEvent event : translator.translate(state(), effects)) {
+        for (GameEvent event : translator.translate(state(), effects, enemyCollisionIndex())) {
             publisher.publish(event);
         }
     }

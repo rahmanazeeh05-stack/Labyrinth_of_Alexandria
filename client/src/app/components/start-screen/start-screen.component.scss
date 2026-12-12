@@ -270,6 +270,32 @@ input {
   }
 }
 
+.dark-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 12px $title-font;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(233, 207, 152, 0.75);
+  cursor: pointer;
+
+  input {
+    accent-color: #c99a45;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
 @media (max-width: 520px) {
   .maps {
     grid-template-columns: 1fr;

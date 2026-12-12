@@ -56,11 +56,33 @@ public sealed interface GameEvent {
      * @param turn the turn number
      * @param cause a well or an enemy
      * @param livesLeft how many lives she has at the end of the turn
+     * @param enemyIndex index (in enemy order) of the enemy that caught her,
+     *                   or {@code null} when a well cost the life
      */
-    record LifeLost(int turn, LifeLossCause cause, int livesLeft) implements GameEvent {
-        /** Checks the cause is given. */
+    record LifeLost(int turn, LifeLossCause cause, int livesLeft, Integer enemyIndex) implements GameEvent {
+        /** Checks the cause is given and matches the enemy index. */
         public LifeLost {
             Objects.requireNonNull(cause);
+            if (cause == LifeLossCause.ENEMY && enemyIndex == null) {
+                throw new IllegalArgumentException("an enemy life loss needs the enemy index");
+            }
+            if (cause == LifeLossCause.WELL && enemyIndex != null) {
+                throw new IllegalArgumentException("a well life loss has no enemy index");
+            }
+            if (enemyIndex != null && enemyIndex < 0) {
+                throw new IllegalArgumentException("the enemy index cannot be negative");
+            }
+        }
+
+        /**
+         * Creates a life loss without an enemy index (for a well).
+         *
+         * @param turn the turn number
+         * @param cause a well or an enemy (an enemy needs the canonical constructor)
+         * @param livesLeft how many lives she has at the end of the turn
+         */
+        public LifeLost(int turn, LifeLossCause cause, int livesLeft) {
+            this(turn, cause, livesLeft, null);
         }
     }
 

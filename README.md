@@ -23,6 +23,7 @@ Requirements: Java 17+, Maven 3.9+, Node 20+. The Angular dev server forwards `/
 - Adding a level is one new strategy class plus one `register(...)` call in `RegistryConfig`.
 - Sensing radius: MEDIUM uses r = 4, measured as Manhattan distance between the enemy and the hero, walls ignored. If the hero is within r the enemy takes the legal step that most reduces that distance (it can get stuck behind a wall); beyond r it moves like EASY. HARD has no radius: every turn it recomputes the BFS shortest path to the hero wherever she is, as spec section 2.3 asks. It only wanders when no path exists (for example while the hero stands on a loophole, which enemies cannot enter).
 - Fog-of-war: not implemented as a game rule. The server always sends the full grid and the client shows it all. The 3D client uses atmospheric distance fog purely as a visual effect; it hides nothing from the player in game terms.
+- Dark mode / fog-of-war: optional, client-side lighting only; backend and API unchanged.
 - Score: shown on the end screen once the game is WON or LOST, computed only on the server (`score` in the GameState, `null` while in progress). Elapsed time stops at the turn that ended the game.
 
 ## Controls
