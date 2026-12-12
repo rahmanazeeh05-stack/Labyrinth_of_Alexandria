@@ -26,6 +26,7 @@ import {
 } from './kom-el-shoqafa-entities';
 import { DampedAngle, DampedValue, shortestAngle } from './smooth-motion';
 import { GuardianAnimator } from './guardian-animator';
+import { ExplorerAnimator } from './explorer-animator';
 import {
   KomElShoqafaTextureSet,
   createKomElShoqafaTextures,
@@ -143,6 +144,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private lastRoarTurn = -1;
   private readonly enemyPhase: number[] = [];
   private readonly guardianAnimators: GuardianAnimator[] = [];
+  /** Set only while the real explorer GLB is in use; null = procedural fallback. */
+  private explorerAnimator: ExplorerAnimator | null = null;
   private walkPhase = 0;
   // A jump of the server position (loophole, respawn, restart) must snap. It is detected when the
   // new state arrives, by comparing the old and the new cell, never by the distance to the model
@@ -197,6 +200,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     window.removeEventListener('resize', this.handleResize);
     this.timer.dispose();
+    this.explorerAnimator?.dispose();
     this.guardianAnimators.forEach((a) => a.dispose());
     this.disposeObjectTree(this.boardGroup);
     this.disposeObjectTree(this.actorGroup);
@@ -579,6 +583,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   private buildActors(): void {
     // Release mixers/actions before disposing the meshes they animate.
+    this.explorerAnimator?.dispose();
+    this.explorerAnimator = null;
     this.guardianAnimators.forEach((a) => a.dispose());
     this.guardianAnimators.length = 0;
     this.disposeObjectTree(this.actorGroup);
@@ -604,7 +610,13 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
     };
 
-    this.heroMesh = createHeroModel();
+    const registerExplorer = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
+      if (this.heroMesh === mesh) {
+        this.explorerAnimator?.dispose();
+        this.explorerAnimator = new ExplorerAnimator(mesh, animations);
+      }
+    };
+    this.heroMesh = createHeroModel(registerExplorer);
     this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
     this.heroMesh.rotation.y = this.displayYaw;
     this.heroMesh.visible = this.cameraMode !== '1st';
@@ -712,8 +724,18 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     this.currentFocus.set(this.heroX.value, 0, this.heroZ.value);
 
-    // Walking rhythm: one stride per cell, strength follows the real speed (zero when standing).
     const moving = this.reducedMotion ? 0 : Math.hypot(this.heroX.velocity, this.heroZ.velocity);
+    if (this.explorerAnimator) {
+      // Real GLB explorer: motion clips driven by the glide speed, no bob.
+      this.explorerAnimator.update(delta, moving);
+      if (this.heroMesh) {
+        this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+        this.heroMesh.rotation.y = this.displayYaw;
+        this.heroMesh.rotation.z = 0;
+      }
+      return;
+    }
+    // Procedural fallback only: walking rhythm follows the real speed.
     const amount = Math.min(1, moving / MAX_WALK_SPEED);
     this.walkPhase += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
     this.bobOffset = Math.sin(this.walkPhase * 2) * HEAD_BOB * amount;
