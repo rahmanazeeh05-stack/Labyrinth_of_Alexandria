@@ -34,10 +34,20 @@ export interface SceneEffects {
   readonly spinners: Spinner[];
   readonly pulses: Pulse[];
   readonly sparks: SparkEmitter[];
+  readonly ambientFlames: THREE.Object3D[];
+  readonly ambientPointLights: THREE.PointLight[];
+  motes: THREE.Points | null;
 }
 
 export function createSceneEffects(): SceneEffects {
-  return { spinners: [], pulses: [], sparks: [] };
+  return {
+    spinners: [],
+    pulses: [],
+    sparks: [],
+    ambientFlames: [],
+    ambientPointLights: [],
+    motes: null,
+  };
 }
 
 // Colour language, so the three special cells are never mistaken for each other:
@@ -335,6 +345,7 @@ function buildOfferingBowl(
   group.add(flame);
 
   if (effects) {
+    effects.ambientFlames.push(ember, flame);
     effects.pulses.push({
       material: flameMat,
       base: 0.72,
@@ -386,6 +397,7 @@ function buildFloorBrazier(
   group.add(fire);
 
   if (effects) {
+    effects.ambientFlames.push(coals, fire);
     effects.pulses.push({
       material: fireMat,
       base: 0.7,
@@ -398,7 +410,12 @@ function buildFloorBrazier(
   return group;
 }
 
-function buildSpiralStaircase(wx: number, wz: number, mats: SharedMaterials): THREE.Group {
+function buildSpiralStaircase(
+  wx: number,
+  wz: number,
+  mats: SharedMaterials,
+  effects?: SceneEffects,
+): THREE.Group {
   const group = new THREE.Group();
   group.position.set(wx, 0, wz);
 
@@ -422,6 +439,7 @@ function buildSpiralStaircase(wx: number, wz: number, mats: SharedMaterials): TH
   const shaftLight = new THREE.PointLight(0xf0dfc2, 1.6, 12, 1.4);
   shaftLight.position.set(0, KOM_WALL_HEIGHT - 0.3, 0);
   group.add(shaftLight);
+  effects?.ambientPointLights.push(shaftLight);
 
   return group;
 }
@@ -560,6 +578,7 @@ function buildMonumentalExit(
   const exitLight = new THREE.PointLight(0xfff0cc, 1.85, 18, 1.4);
   exitLight.position.set(0, 2.2, 0);
   group.add(exitLight);
+  effects?.ambientPointLights.push(exitLight);
 
   return group;
 }
@@ -1015,6 +1034,7 @@ function addWallSconce(
     sparks.position.set(lateralOffset, 0.24, 0.2);
     sconce.add(sparks);
     effects.sparks.push({ positions: posAttr, phases, count, speed: 0.75 });
+    effects.ambientFlames.push(coal, outerFlame, innerFlame, sparks);
   }
 
   if (lightSpots) {
@@ -1413,6 +1433,9 @@ export function buildKomElShoqafaScene(
     }),
   );
   group.add(motes);
+  if (effects) {
+    effects.motes = motes;
+  }
 
   const wallGeo = new THREE.BoxGeometry(KOM_CELL_SIZE, KOM_WALL_HEIGHT, KOM_CELL_SIZE);
   const plainTopWallMats = [mats.wall, mats.wall, mats.wallTopPlain, mats.wall, mats.wall, mats.wall];
@@ -1522,7 +1545,7 @@ export function buildKomElShoqafaScene(
 
         group.add(wallGroup);
       } else if (cell === 'ENTRANCE') {
-        group.add(buildSpiralStaircase(wx, wz, mats));
+        group.add(buildSpiralStaircase(wx, wz, mats, effects));
       } else if (cell === 'EXIT') {
         group.add(buildMonumentalExit(wx, wz, mats, textures, effects));
       } else if (cell === 'WELL') {

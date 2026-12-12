@@ -8,6 +8,25 @@
   height: 100%;
 }
 
+.tunnel-vision {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  background: radial-gradient(
+    circle closest-side at 50% 52%,
+    rgba(0, 0, 0, 0) 54%,
+    rgba(0, 0, 0, 0.42) 72%,
+    rgba(0, 0, 0, 0.92) 88%,
+    #000000 97%
+  );
+
+  &.active {
+    opacity: 1;
+  }
+}
+
 .camera-bar {
   position: fixed;
   bottom: 18px;
