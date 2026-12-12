@@ -146,6 +146,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly guardianAnimators: GuardianAnimator[] = [];
   /** Set only while the real explorer GLB is in use; null = procedural fallback. */
   private explorerAnimator: ExplorerAnimator | null = null;
+  /** Snapshots taken when a hero turn clip starts (move-arrival cut detection). */
+  private readonly heroTurnSnapshotTarget = new THREE.Vector3();
+  private heroTurnSnapshotYaw = 0;
   private walkPhase = 0;
   // A jump of the server position (loophole, respawn, restart) must snap. It is detected when the
   // new state arrives, by comparing the old and the new cell, never by the distance to the model
@@ -247,6 +250,32 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Turns the first-person view by 90 degrees without moving (a pure view change). */
   private turnView(side: 'LEFT' | 'RIGHT'): void {
     this.heroYaw += side === 'LEFT' ? Math.PI / 2 : -Math.PI / 2;
+    this.tryStartHeroTurnClip();
+  }
+
+  /**
+   * Starts the explorer's in-place turn clip for a view turn made from rest.
+   * Only a clear heading change short of 180 degrees gets a clip; turns while
+   * walking and 180-degree turns use DampedAngle alone. Never gates input:
+   * the clip is cut by the next move (see updateHero).
+   */
+  private tryStartHeroTurnClip(): void {
+    const animator = this.explorerAnimator;
+    if (!animator || this.reducedMotion || animator.isTurning) {
+      return;
+    }
+    if (Math.hypot(this.heroX.velocity, this.heroZ.velocity) >= TURN_IN_PLACE_MAX_SPEED) {
+      return;
+    }
+    const delta = shortestAngle(this.heroTurn.value, this.heroYaw);
+    const absDelta = Math.abs(delta);
+    if (absDelta < TURN_IN_PLACE_MIN_ANGLE || absDelta > TURN_IN_PLACE_MAX_ANGLE) {
+      return;
+    }
+    if (animator.startTurn(delta > 0 ? 'left' : 'right')) {
+      this.heroTurnSnapshotTarget.copy(this.targetFocus);
+      this.heroTurnSnapshotYaw = this.heroYaw;
+    }
   }
 
   /** The world direction the hero currently faces (the body only ever faces one of the four). */
@@ -695,6 +724,38 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   /** Moves and turns the explorer for one frame. Position and facing follow springs, not straight lines. */
   private updateHero(delta: number): void {
+    // Explorer turn clip in place: hold position and yaw at the old heading
+    // until it finishes, unless a new move (new target, new view heading or
+    // a respawn/teleport snap) arrived meanwhile — then cut the clip, snap
+    // to the current heading and walk. Animations never gate input.
+    if (this.explorerAnimator?.isTurning && !this.reducedMotion) {
+      const moveArrived =
+        this.heroSnapPending ||
+        this.heroYaw !== this.heroTurnSnapshotYaw ||
+        this.targetFocus.x !== this.heroTurnSnapshotTarget.x ||
+        this.targetFocus.z !== this.heroTurnSnapshotTarget.z;
+      if (moveArrived) {
+        this.explorerAnimator.cancelTurn();
+        this.heroTurn.snap(this.heroYaw);
+        this.displayYaw = this.heroTurn.value;
+        // Fall through to the normal glide below.
+      } else {
+        this.explorerAnimator.update(delta, 0);
+        const finishedAngle = this.explorerAnimator.consumeFinishedTurnAngle();
+        if (finishedAngle !== null) {
+          this.heroTurn.snap(this.heroTurn.value + finishedAngle);
+        }
+        this.displayYaw = this.heroTurn.value;
+        this.currentFocus.set(this.heroX.value, 0, this.heroZ.value);
+        if (this.heroMesh) {
+          this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+          this.heroMesh.rotation.y = this.displayYaw;
+          this.heroMesh.rotation.z = 0;
+        }
+        return;
+      }
+    }
+
     if (this.reducedMotion) {
       this.heroTurn.snap(this.heroYaw);
     } else {
