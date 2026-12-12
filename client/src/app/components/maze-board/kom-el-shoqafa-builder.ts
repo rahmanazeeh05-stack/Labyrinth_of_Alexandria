@@ -992,7 +992,7 @@ function addWallSconce(
     );
 
     // Rising glowing ember/spark dots drifting up from the torch fire
-    const count = 12;
+    const count = 6;
     const arr = new Float32Array(count * 3);
     const phases: number[] = [];
     for (let i = 0; i < count; i++) {
