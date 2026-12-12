@@ -29,6 +29,7 @@ import {
   createGuardianModel,
   createHeroModel,
   LanternParts,
+  measureAnimatedMinY,
 } from './kom-el-shoqafa-entities';
 import { DampedAngle, DampedValue, shortestAngle } from './smooth-motion';
 import { GuardianAnimator } from './guardian-animator';
@@ -188,6 +189,15 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private teleportFadeStart = -1;
   /** Original transparent/opacity per hero material, captured at fade start. */
   private readonly teleportMaterials = new Map<THREE.Material, { transparent: boolean; opacity: number }>();
+  /** Floor meshes for grounding raycasts (recollected whenever the board rebuilds). */
+  private floorMeshes: THREE.Mesh[] = [];
+  /** Cached floor-top Y per maze cell (floor height is constant within a cell). */
+  private readonly floorTopCache = new Map<string, number>();
+  private readonly groundRaycaster = new THREE.Raycaster();
+  /** Lowest animated (idle/walk) SkinnedMesh Y per actor; 0 for fallback models. */
+  private heroGroundOffsetY = 0;
+  private readonly guardianGroundOffsetY: number[] = [];
+
   private walkPhase = 0;
   // A jump of the server position (loophole, respawn, restart) must snap. It is detected when the
   // new state arrives, by comparing the old and the new cell, never by the distance to the model
@@ -651,6 +661,13 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.effects,
         this.ceilingGroup,
       );
+      this.floorMeshes = [];
+      this.boardGroup.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          this.floorMeshes.push(obj as THREE.Mesh);
+        }
+      });
+      this.floorTopCache.clear();
       this.lastGridKey = gridKey;
     }
 
@@ -860,8 +877,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.explorerAnimator?.dispose();
     this.explorerAnimator = null;
     this.lanternParts = null;
+    this.heroGroundOffsetY = 0;
     this.guardianAnimators.forEach((a) => a.dispose());
     this.guardianAnimators.length = 0;
+    this.guardianGroundOffsetY.length = 0;
     this.disposeObjectTree(this.actorGroup);
     this.enemyMeshes.length = 0;
     this.enemyTargets.length = 0;
@@ -884,6 +903,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const registerGuardian = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
       const idx = this.enemyMeshes.indexOf(mesh);
       if (idx >= 0) {
+        this.guardianGroundOffsetY[idx] = measureAnimatedMinY(mesh, animations);
         this.guardianAnimators[idx] = new GuardianAnimator(mesh, animations);
       }
     };
@@ -891,6 +911,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const registerExplorer = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
       if (this.heroMesh === mesh) {
         this.explorerAnimator?.dispose();
+        this.heroGroundOffsetY = measureAnimatedMinY(mesh, animations);
         this.explorerAnimator = new ExplorerAnimator(mesh, animations);
         if (!this.lanternParts) {
           this.lanternParts = attachLanternToExplorer(mesh);
@@ -898,7 +919,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
     };
     this.heroMesh = createHeroModel(registerExplorer);
-    this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+    this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.heroGroundOffsetY), this.currentFocus.z);
     this.heroMesh.rotation.y = this.displayYaw;
     this.heroMesh.visible = this.cameraMode !== '1st';
     this.actorGroup.add(this.heroMesh);
@@ -918,6 +939,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.enemyTurnTarget.push(new THREE.Vector3(enemy.x * KOM_CELL_SIZE, 0, enemy.y * KOM_CELL_SIZE));
       this.enemySnapPending.push(false);
       this.enemyPhase.push(idx0 * 1.3);
+      this.guardianGroundOffsetY.push(0);
     }
     this.actorsGameId = this.gameState.gameId;
   }
@@ -1056,6 +1078,38 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     });
   }
 
+  /**
+   * Floor-top Y under (x, z), measured by a downward raycast against the
+   * board meshes (first up-facing hit below 1.5 m), cached per maze cell.
+   * Falls back to 0 (the maze floor plane) when nothing is hit.
+   */
+  private floorTopYAt(x: number, z: number): number {
+    const key = `${Math.round(x / KOM_CELL_SIZE)},${Math.round(z / KOM_CELL_SIZE)}`;
+    const cached = this.floorTopCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let top = 0;
+    this.groundRaycaster.set(new THREE.Vector3(x, 6, z), new THREE.Vector3(0, -1, 0));
+    for (const hit of this.groundRaycaster.intersectObjects(this.floorMeshes, false)) {
+      if (!hit.face || hit.point.y >= 1.5) {
+        continue;
+      }
+      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      if (normal.y > 0.5) {
+        top = hit.point.y;
+        break;
+      }
+    }
+    this.floorTopCache.set(key, top);
+    return top;
+  }
+
+  /** Group Y that puts the actor's lowest animated vertex exactly on the floor. */
+  private groundedY(x: number, z: number, bboxMinY: number): number {
+    return this.floorTopYAt(x, z) - bboxMinY;
+  }
+
   /** Moves and turns the explorer for one frame. Position and facing follow springs, not straight lines. */
   private updateHero(delta: number): void {
     // Explorer turn clip in place: hold position and yaw at the old heading
@@ -1082,7 +1136,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.displayYaw = this.heroTurn.value;
         this.currentFocus.set(this.heroX.value, 0, this.heroZ.value);
         if (this.heroMesh) {
-          this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+          this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.heroGroundOffsetY), this.currentFocus.z);
           this.heroMesh.rotation.y = this.displayYaw;
           this.heroMesh.rotation.z = 0;
         }
@@ -1124,7 +1178,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       // Real GLB explorer: motion clips driven by the glide speed, no bob.
       this.explorerAnimator.update(delta, moving);
       if (this.heroMesh) {
-        this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+        this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.heroGroundOffsetY), this.currentFocus.z);
         this.heroMesh.rotation.y = this.displayYaw;
         this.heroMesh.rotation.z = 0;
         this.heroMesh.scale.setScalar(this.applyTeleportFade());
@@ -1136,7 +1190,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.walkPhase += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
     this.bobOffset = Math.sin(this.walkPhase * 2) * HEAD_BOB * amount;
     if (this.heroMesh) {
-      this.heroMesh.position.set(this.currentFocus.x, Math.abs(Math.sin(this.walkPhase * 2)) * 0.06 * amount, this.currentFocus.z);
+      this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.heroGroundOffsetY) + Math.abs(Math.sin(this.walkPhase * 2)) * 0.06 * amount, this.currentFocus.z);
       this.heroMesh.rotation.y = this.displayYaw;
       this.heroMesh.rotation.z = Math.sin(this.walkPhase) * 0.05 * amount;
       this.heroMesh.scale.setScalar(this.applyTeleportFade());
@@ -1193,7 +1247,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
             turn.snap(turn.value + finishedAngle);
             this.enemyTurnTarget[idx]?.copy(target);
           }
-          mesh.position.set(x.value, 0, z.value);
+          mesh.position.set(x.value, this.groundedY(x.value, z.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
           mesh.rotation.y = turn.value;
           return;
         }
@@ -1218,7 +1272,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           if (!animator.isAttacking) {
             this.pendingAttackIndex = -1;
           }
-          mesh.position.set(x.value, 0, z.value);
+          mesh.position.set(x.value, this.groundedY(x.value, z.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
           mesh.rotation.y = turn.value;
           return;
         }
@@ -1245,7 +1299,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         if (animator.playAttack()) {
           turn.update(this.enemyHeading[idx], GUARDIAN_TURN_SMOOTH_TIME, delta, MAX_TURN_SPEED);
           animator.update(delta, 0);
-          mesh.position.set(x.value, 0, z.value);
+          mesh.position.set(x.value, this.groundedY(x.value, z.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
           mesh.rotation.y = turn.value;
           return;
         }
@@ -1262,7 +1316,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           if (animator.startTurn(headingDelta > 0 ? 'left' : 'right')) {
             this.enemyTurnTarget[idx]?.copy(target);
             animator.update(delta, 0);
-            mesh.position.set(x.value, 0, z.value);
+            mesh.position.set(x.value, this.groundedY(x.value, z.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
             mesh.rotation.y = turn.value;
             return;
           }
@@ -1286,7 +1340,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const moving = this.reducedMotion ? 0 : Math.hypot(x.velocity, z.velocity);
       if (animator) {
         // GLB loaded: no procedural bob, animator drives the animation
-        mesh.position.set(x.value, 0, z.value);
+        mesh.position.set(x.value, this.groundedY(x.value, z.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
         mesh.rotation.y = turn.value;
         animator.update(delta, moving);
       } else {
@@ -1295,7 +1349,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.enemyPhase[idx] += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
         const phase = this.enemyPhase[idx];
         const idleFloat = this.reducedMotion ? 0 : Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
-        mesh.position.set(x.value, idleFloat + Math.abs(Math.sin(phase * 2)) * 0.06 * amount, z.value);
+        mesh.position.set(x.value, this.groundedY(x.value, z.value, this.guardianGroundOffsetY[idx] ?? 0) + idleFloat + Math.abs(Math.sin(phase * 2)) * 0.06 * amount, z.value);
         mesh.rotation.y = turn.value;
         mesh.rotation.z = Math.sin(phase) * 0.05 * amount;
       }
