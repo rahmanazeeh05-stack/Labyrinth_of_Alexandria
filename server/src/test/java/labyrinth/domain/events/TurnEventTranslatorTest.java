@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class TurnEventTranslatorTest {
 
@@ -35,15 +36,17 @@ class TurnEventTranslatorTest {
     }
 
     @Test
-    void aWellGivesALifeLostEventWithItsCause() {
+    void aWellGivesALifeLostEventWithItsCauseAndNoEnemyIndex() {
         List<GameEvent> events = translator.translate(state(List.of(), List.of()), List.of(TurnEffect.LIFE_LOST_TO_WELL));
-        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.WELL, 3), events.get(1));
+        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.WELL, 3, null), events.get(1));
+        assertNull(((GameEvent.LifeLost) events.get(1)).enemyIndex());
     }
 
     @Test
-    void anEnemyGivesALifeLostEventWithItsCause() {
-        List<GameEvent> events = translator.translate(state(List.of(), List.of()), List.of(TurnEffect.LIFE_LOST_TO_ENEMY));
-        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.ENEMY, 3), events.get(1));
+    void anEnemyGivesALifeLostEventWithItsCauseAndEnemyIndex() {
+        List<GameEvent> events = translator.translate(state(List.of(), List.of()), List.of(TurnEffect.LIFE_LOST_TO_ENEMY), 1);
+        assertEquals(new GameEvent.LifeLost(3, GameEvent.LifeLossCause.ENEMY, 3, 1), events.get(1));
+        assertEquals(1, ((GameEvent.LifeLost) events.get(1)).enemyIndex());
     }
 
     @Test

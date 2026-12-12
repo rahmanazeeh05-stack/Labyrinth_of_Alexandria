@@ -30,6 +30,8 @@ export class StartScreenComponent implements AfterViewInit, OnChanges {
   @Output() readonly startRequested = new EventEmitter<CreateGameRequest>();
   @Output() readonly retryMazesRequested = new EventEmitter<void>();
   @Output() readonly snapshotRequested = new EventEmitter<void>();
+  /** Rendering-only option (lantern-only lighting); never sent to the backend. */
+  @Output() readonly darkModeChange = new EventEmitter<boolean>();
 
   @ViewChild('bgVideo', { static: true }) private readonly bgVideo!: ElementRef<HTMLVideoElement>;
 
@@ -39,6 +41,8 @@ export class StartScreenComponent implements AfterViewInit, OnChanges {
   selectedMazeId = '';
   selectedLevel: Level = '';
   seedInput = '';
+  /** Dark mode (lantern only). Default OFF; purely a client rendering option. */
+  darkMode = false;
 
   ngAfterViewInit(): void {
     const video = this.bgVideo.nativeElement;

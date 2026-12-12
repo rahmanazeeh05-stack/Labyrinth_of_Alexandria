@@ -1,9 +1,16 @@
 package labyrinth.domain.events;
 
 import labyrinth.domain.creation.GameSessionBuilder;
+import labyrinth.domain.creation.StandardInhabitantFactory;
+import labyrinth.domain.engine.EnemyMover;
 import labyrinth.domain.engine.GameSession;
+import labyrinth.domain.engine.GemSpawner;
+import labyrinth.domain.engine.SeededRandom;
 import labyrinth.domain.model.Direction;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.GameStatus;
+import labyrinth.domain.model.Hero;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.Position;
 import labyrinth.domain.model.TestMazes;
@@ -12,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Real sessions with the real engine: moves go in, events come out of the publisher. */
@@ -41,6 +49,24 @@ class GameEventsFlowTest {
                 new GameEvent.HeroMoved(1, new Position(2, 1)),
                 new GameEvent.HeroMoved(2, new Position(1, 1)),
                 new GameEvent.LifeLost(2, GameEvent.LifeLossCause.WELL, 2)), log.events());
+        assertNull(((GameEvent.LifeLost) log.events().get(2)).enemyIndex());
+    }
+
+    @Test
+    void walkingIntoTheSecondEnemyReportsItsIndex() {
+        publisher.subscribe(log);
+        Maze maze = corridor("#S....E#");
+        GameState state = new GameState(maze, new Hero(new Position(1, 1)),
+                List.of(new Enemy(new Position(5, 1)), new Enemy(new Position(2, 1))), List.of());
+        var random = new SeededRandom(1);
+        ObservableGameEngine engine = new ObservableGameEngine(state,
+                new GemSpawner(random, new StandardInhabitantFactory(), 0, 0),
+                EnemyMover.STAND_STILL, random, publisher);
+        engine.move(Direction.RIGHT); // onto enemy index 1 at (2,1), back to the entrance
+        assertEquals(new GameEvent.LifeLost(1, GameEvent.LifeLossCause.ENEMY, 2, 1),
+                log.events().stream()
+                        .filter(e -> e instanceof GameEvent.LifeLost)
+                        .findFirst().orElseThrow());
     }
 
     @Test

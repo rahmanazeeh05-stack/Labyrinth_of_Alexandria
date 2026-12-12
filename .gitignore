@@ -10,3 +10,15 @@ client/.angular/
 *.iml
 .vscode/
 .DS_Store
+# Source art / oversized intermediates (runtime models live in client/public/models/)
+node_modules/
+assets-source/backup/
+assets-source/explorer/*_2M.glb
+*_2M.glb
+*.big.glb
+*.blend
+*.fbx
+.tmp-*/
+client/.tmp-*/
+# Screenshots belong in docs/screenshots/, not the repo root
+/*.png
