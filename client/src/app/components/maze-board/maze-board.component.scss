@@ -21,6 +21,20 @@
   z-index: 10;
 }
 
+.cam-hint {
+  align-self: center;
+  min-width: 22px;
+  padding: 2px 6px;
+  margin-right: 2px;
+  border: 1px solid rgba(151, 131, 115, 0.55);
+  border-radius: 4px;
+  color: var(--palette-dust);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
 .cam-btn {
   padding: 6px 12px;
   border: none;

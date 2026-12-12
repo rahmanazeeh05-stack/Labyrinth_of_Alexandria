@@ -48,7 +48,7 @@ final class GameStateAssembler {
         }
         List<EventDto> eventDtos = new ArrayList<>();
         for (GameEvent event : events) {
-            eventDtos.add(new EventDto(event.type(), event.turn()));
+            eventDtos.add(toEventDto(event));
         }
         Position hero = state.getHero().getPosition();
         return new GameStateDto(
@@ -81,6 +81,26 @@ final class GameStateAssembler {
         Score score = session.score();
         return new ScoreDto(score.gemsCollected(), score.turns(),
                 score.livesRemaining(), score.elapsedSeconds());
+    }
+
+    /**
+     * Flattens one domain event for the client, keeping the fields that event
+     * carries: cause and enemy index for LifeLost, status for GameEnded.
+     *
+     * @param event the domain event
+     * @return the DTO sent to the client
+     */
+    static EventDto toEventDto(GameEvent event) {
+        String cause = null;
+        Integer enemyIndex = null;
+        String status = null;
+        if (event instanceof GameEvent.LifeLost lost) {
+            cause = lost.cause().name();
+            enemyIndex = lost.enemyIndex();
+        } else if (event instanceof GameEvent.GameEnded ended) {
+            status = ended.status().name();
+        }
+        return new EventDto(event.type(), event.turn(), cause, enemyIndex, status);
     }
 
     private static List<List<String>> cells(Maze maze) {
