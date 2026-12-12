@@ -10,12 +10,13 @@ import {
   ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AudioTogglesComponent } from '../audio-toggles/audio-toggles.component';
 import { CreateGameRequest, Level, MazeSummary } from '../../models/game.models';
 
 @Component({
   selector: 'app-start-screen',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, AudioTogglesComponent],
   templateUrl: './start-screen.component.html',
   styleUrl: './start-screen.component.scss',
 })
@@ -32,6 +33,8 @@ export class StartScreenComponent implements AfterViewInit, OnChanges {
 
   @ViewChild('bgVideo', { static: true }) private readonly bgVideo!: ElementRef<HTMLVideoElement>;
 
+  /** Which tab is open: the form to start a game, or the story and controls. */
+  activeTab: 'play' | 'howto' = 'play';
   playerName = '';
   selectedMazeId = '';
   selectedLevel: Level = '';

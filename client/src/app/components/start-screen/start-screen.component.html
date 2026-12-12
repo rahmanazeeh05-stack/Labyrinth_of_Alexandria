@@ -11,6 +11,10 @@
   ></video>
   <div class="shade" aria-hidden="true"></div>
 
+  <div class="top-bar">
+    <app-audio-toggles></app-audio-toggles>
+  </div>
+
   <main class="start-main">
     <svg class="scarab" viewBox="0 0 220 60" fill="none" stroke="#e9cf98" stroke-width="2" aria-hidden="true">
       <path d="M110 8c-8 0-13 6-13 14s5 14 13 14 13-6 13-14-5-14-13-14z" fill="#b8924d" />
@@ -27,6 +31,49 @@
       </div>
     }
 
+    <div class="tabs" role="tablist" aria-label="Start screen">
+      <button type="button" role="tab" [attr.aria-selected]="activeTab === 'play'" (click)="activeTab = 'play'">
+        Play
+      </button>
+      <button type="button" role="tab" [attr.aria-selected]="activeTab === 'howto'" (click)="activeTab = 'howto'">
+        How to Play
+      </button>
+    </div>
+
+    @if (activeTab === 'howto') {
+      <section class="panel howto" role="tabpanel" aria-label="How to play">
+        <div class="lbl">THE STORY</div>
+        <p class="story">
+          Beneath Alexandria lie the catacombs of Kom El-Shoqafa: three levels of galleries, burial
+          chambers and dead ends, found in 1900 when a donkey fell through the ground. You are lowered
+          in with a lamp, a rope and three lives. Somewhere in the dark there is a way out.
+        </p>
+        <p class="story goal"><strong>Goal:</strong> reach the exit alive. Lose all your lives and the labyrinth keeps you.</p>
+
+        <div class="lbl">DANGERS &amp; HELP</div>
+        <ul class="facts">
+          <li><b>Guardians</b> patrol the galleries. Touch one and lose a life.</li>
+          <li><b>Wells</b> are unlit shafts. Step in and lose a life.</li>
+          <li><b>Loopholes</b> hurl you to another part of the maze. No damage.</li>
+          <li><b>Gems</b> appear at random and give you one more life.</li>
+          <li><b>Compass</b> (top right) always points towards the exit.</li>
+        </ul>
+
+        <div class="lbl">CONTROLS</div>
+        <table class="keys">
+          <tbody>
+            <tr><th><kbd>↑</kbd> <kbd>W</kbd></th><td>Walk forward</td></tr>
+            <tr><th><kbd>↓</kbd> <kbd>S</kbd></th><td>Step backward</td></tr>
+            <tr><th><kbd>←</kbd> <kbd>A</kbd> <kbd>→</kbd> <kbd>D</kbd></th><td>Turn left / right</td></tr>
+            <tr><th><kbd>C</kbd></th><td>Next view: 1st person, 3rd person, close-up, 2D view</td></tr>
+            <tr><th>Wheel + drag</th><td>Press the mouse wheel and drag to turn the camera (3D views)</td></tr>
+            <tr><th>Scroll</th><td>Zoom the camera</td></tr>
+            <tr><th>2D view</th><td>Left-drag turns, right-drag pans</td></tr>
+          </tbody>
+        </table>
+        <button type="button" class="snapshot" (click)="activeTab = 'play'">Back to the start</button>
+      </section>
+    } @else {
     <form class="panel" (ngSubmit)="submit()">
       <div class="lbl">EXPLORER</div>
       <div class="fields">
@@ -88,5 +135,6 @@
         Preview Static Snapshot
       </button>
     </form>
+    }
   </main>
 </div>
