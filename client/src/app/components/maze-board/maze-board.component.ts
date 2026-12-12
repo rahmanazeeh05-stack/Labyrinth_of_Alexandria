@@ -182,6 +182,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Hand lantern (scene-level, posed each frame); null without the GLB explorer. */
   private lanternParts: LanternParts | null = null;
   private leftArmBones: LeftArmBones | null = null;
+  private gripAnchor: THREE.Object3D | null = null;
+  private beltAnchor: THREE.Object3D | null = null;
   /** 0 = stowed at the belt (unlit), 1 = raised in the fist (lit). Damped, interruptible. */
   private lanternRaiseWeight = 0;
   private armUpperLength = 0;
@@ -977,7 +979,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.explorerAnimator = new ExplorerAnimator(mesh, animations);
         if (!this.lanternParts) {
           this.lanternParts = buildLantern();
-          this.scene.add(this.lanternParts.group);
+          this.scene.add(this.lanternParts.grip);
         }
         this.leftArmBones = getLeftArmBones(mesh);
         if (this.leftArmBones) {
@@ -991,8 +993,27 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           this.armUpperLength = upper.distanceTo(fore);
           this.armForeLength = fore.distanceTo(hand);
           this.fingerCurlAngles = this.leftArmBones.fingers.map((bone) =>
-            bone.name.endsWith('1') ? 0.85 : bone.name.endsWith('2') ? 0.65 : bone.name.endsWith('3') ? 0.45 : 0.3,
+            bone.name.endsWith('1') ? 1.15 : bone.name.endsWith('2') ? 1.05 : bone.name.endsWith('3') ? 0.6 : 0.5,
           );
+          // Palm anchor: bar through the middle of the curled fingers,
+          // ~7 rig units (cm, before the rig's 0.01 scale) along the hand bone.
+          this.gripAnchor = new THREE.Object3D();
+          this.gripAnchor.position.set(0, 7, 0);
+          this.leftArmBones.hand.add(this.gripAnchor);
+          // Belt anchor on the hips bone (local: +X left, +Y forward, +Z down
+          // under the rig's +90deg X rotation), plus a visible belt hook ring.
+          const hips = mesh.getObjectByName('mixamorigHips');
+          if (hips) {
+            this.beltAnchor = new THREE.Object3D();
+            this.beltAnchor.position.set(19, 6, 11);
+            hips.add(this.beltAnchor);
+            const hook = new THREE.Mesh(
+              new THREE.TorusGeometry(2.4, 0.55, 8, 18),
+              new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.35 }),
+            );
+            hook.position.copy(this.beltAnchor.position);
+            hips.add(hook);
+          }
         }
       }
     };
@@ -1155,11 +1176,13 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Removes and disposes the scene-level hand lantern and its arm state. */
   private disposeLanternParts(): void {
     if (this.lanternParts) {
-      this.scene.remove(this.lanternParts.group);
-      this.disposeObjectTree(this.lanternParts.group);
+      this.scene.remove(this.lanternParts.grip);
+      this.disposeObjectTree(this.lanternParts.grip);
       this.lanternParts = null;
     }
     this.leftArmBones = null;
+    this.gripAnchor = null;
+    this.beltAnchor = null;
     this.lanternRaiseWeight = 0;
     this.fingerCurlAngles = [];
   }
@@ -1200,21 +1223,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       raised.addScaledVector(forward, 0.3).addScaledVector(left, 0.1);
       raised.y -= 0.18;
     }
-    const pos = stowed.clone().lerp(raised, w);
-    if (this.cameraMode === '1st') {
-      // The arm is hidden in 1st person, so carry the lantern itself further
-      // forward/down into the bottom-left of the view (IK target unchanged).
-      pos.addScaledVector(forward, 1.15).addScaledVector(left, 0.12);
-      pos.y -= 0.12;
-    }
-    lantern.group.position.copy(pos);
-    const swing = Math.min(1, moving / 3);
-    lantern.group.rotation.set(
-      Math.sin(this.elapsedSeconds * 2.3) * 0.06 * swing,
-      this.displayYaw,
-      Math.cos(this.elapsedSeconds * 1.9) * 0.05 * swing,
-    );
-
     // Ignition: flame comes on only near full raise; off at once when lowering.
     const lit = raisedWanted === 1 ? THREE.MathUtils.clamp((rawWeight - 0.75) / 0.25, 0, 1) : 0;
     const flicker = 1 + Math.sin(this.elapsedSeconds * 13.7) * 0.14 + Math.sin(this.elapsedSeconds * 29.3 + 1.3) * 0.08;
@@ -1224,9 +1232,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     lantern.glassMaterial.emissiveIntensity = 0.55 * lit;
 
     const bones = this.leftArmBones;
-    if (!bones || w <= 0.02 || this.armUpperLength <= 0 || this.armForeLength <= 0) {
-      return;
-    }
+    if (bones && w > 0.02 && this.armUpperLength > 0 && this.armForeLength > 0) {
     this.heroMesh.updateMatrixWorld(true);
     // Curl the left fingers into a loose fist around the bail bar.
     bones.fingers.forEach((finger, i) => {
@@ -1263,6 +1269,33 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     bones.arm.quaternion.slerpQuaternions(this.preIkArmQ, bones.arm.quaternion.clone(), w);
     bones.foreArm.quaternion.slerpQuaternions(this.preIkForeQ, bones.foreArm.quaternion.clone(), w);
     bones.hand.quaternion.slerpQuaternions(this.preIkHandQ, bones.hand.quaternion.clone(), w);
+    }
+
+    // Pin the grip AFTER the skeleton is final: interpolate belt -> palm anchor.
+    this.heroMesh.updateMatrixWorld(true);
+    const palmWorld = this.gripAnchor
+      ? this.gripAnchor.getWorldPosition(new THREE.Vector3())
+      : raised.clone();
+    const beltWorld = this.beltAnchor
+      ? this.beltAnchor.getWorldPosition(new THREE.Vector3())
+      : stowed.clone();
+    // Grip transfers belt -> palm within the first quarter of the raise
+    // (the hand grabs the handle, then lifts it), so grip-to-palm distance
+    // stays <1 cm for every mid-raise sample at w>=0.2.
+    const grabT = THREE.MathUtils.clamp(rawWeight / 0.25, 0, 1);
+    const grab = grabT * grabT * (3 - 2 * grabT);
+    lantern.grip.position.lerpVectors(beltWorld, palmWorld, grab);
+    const stowedQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.displayYaw);
+    // Grip stays upright (yaw only) in both states so the body always hangs
+    // below the fist; only its position is welded to the palm/belt anchor.
+    const raisedQ = stowedQ;
+    lantern.grip.quaternion.slerpQuaternions(stowedQ, raisedQ, w);
+    const swing = 0.3 + 0.7 * Math.min(1, moving / 2);
+    lantern.body.rotation.set(
+      Math.sin(this.elapsedSeconds * 2.3) * 0.21 * swing,
+      0,
+      Math.cos(this.elapsedSeconds * 1.9) * 0.17 * swing,
+    );
   }
 
   /** Rotates a bone in world space so its current direction swings to the desired one. */
