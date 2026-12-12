@@ -1,69 +1,94 @@
+// Gold on stone look of the animated start screen
+$gold: #e9cf98;
+$gold-dark: #b8924d;
+$ink: rgba(16, 10, 6, 0.62);
+$line: rgba(233, 207, 152, 0.32);
+$title-font: 'Cinzel', 'Trajan Pro', Georgia, serif;
+
 .start-viewport {
   position: fixed;
   inset: 0;
   overflow: hidden;
+  background: #0d0906;
+  color: $gold;
+  font-family: $title-font;
 }
 
-.backdrop-host {
+.bg-video {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   z-index: 0;
 }
 
-.scrim {
+.shade {
   position: fixed;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    rgba(16, 9, 4, 0.88) 0%,
-    rgba(16, 9, 4, 0.44) 55%,
-    rgba(16, 9, 4, 0.16) 100%
-  );
   z-index: 1;
   pointer-events: none;
+  background: radial-gradient(ellipse at 50% 55%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.4) 100%);
 }
 
-.start-rail {
-  position: fixed;
-  left: 48px;
-  top: 50%;
-  transform: translateY(-50%);
-  max-width: min(420px, calc(100vw - 48px));
-  border-left: 2px solid var(--palette-sandstone);
-  padding-left: 22px;
+.start-main {
+  position: relative;
+  z-index: 2;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  z-index: 10;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  overflow: auto;
 }
 
-.kicker {
-  font-size: 10px;
-  letter-spacing: 0.34em;
-  text-transform: uppercase;
-  color: var(--palette-taupe);
+.scarab {
+  width: 130px;
+  max-width: 36vw;
+  height: auto;
+  filter: drop-shadow(0 2px 6px #000);
 }
 
-.tr-title {
-  font-family: var(--font-display);
-  font-size: clamp(26px, 3.6vw, 38px);
-  font-weight: 800;
-  line-height: 1.06;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--palette-chalk);
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.9);
+h1 {
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  font-size: clamp(32px, 6.5vw, 70px);
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 3px 14px #000, 0 0 2px #000;
+}
+
+// thin gold line with a diamond in the middle
+.rule {
+  position: relative;
+  width: min(520px, 80vw);
+  height: 1px;
+  margin: 2px 0 8px;
+  background: linear-gradient(90deg, transparent, $gold-dark, transparent);
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -4px;
+    width: 9px;
+    height: 9px;
+    transform: translateX(-50%) rotate(45deg);
+    background: $gold-dark;
+  }
 }
 
 .error-strip {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 12px;
   background: rgba(81, 49, 22, 0.82);
   border-left: 2px solid var(--accent-crimson);
   color: var(--palette-chalk);
+  font-family: Georgia, serif;
   font-size: 12px;
 
   button {
@@ -75,87 +100,154 @@
   }
 }
 
-.rail-form {
+.panel {
+  width: min(620px, 100%);
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 14px;
 }
 
-.input-row {
+.lbl {
   display: flex;
-  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  color: rgba(233, 207, 152, 0.65);
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(233, 207, 152, 0.35));
+  }
+
+  &::after {
+    transform: scaleX(-1);
+  }
 }
 
-.line-input {
-  width: 180px;
-  padding: 6px 0;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid rgba(151, 131, 115, 0.5);
-  color: var(--palette-chalk);
-  font-size: 13px;
+.fields {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  width: 100%;
+}
+
+input {
+  width: 170px;
+  max-width: 46%;
+  padding: 8px 10px;
+  font-family: Georgia, serif;
+  font-size: 15px;
+  text-align: center;
+  color: $gold;
+  background: $ink;
+  border: 1px solid $line;
+  border-radius: 5px;
   outline: none;
 
+  &::placeholder {
+    color: rgba(233, 207, 152, 0.4);
+  }
+
   &:focus {
-    border-bottom-color: var(--palette-chalk);
+    border-color: $gold;
+    box-shadow: 0 0 0 2px rgba(233, 207, 152, 0.15);
   }
 }
 
-.seed-input {
-  width: 80px;
+.note {
+  font-family: Georgia, serif;
+  font-size: 13px;
+  color: rgba(233, 207, 152, 0.65);
 }
 
-.muted-note {
-  font-size: 12px;
-  color: var(--palette-dust);
+.maps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
 }
 
-.inline-select {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.tag-opt {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid transparent;
-  padding: 2px 0;
-  font-size: 12px;
-  color: var(--palette-taupe);
+.map {
+  padding: 13px 10px;
+  font: 600 14px/1.25 $title-font;
+  letter-spacing: 0.03em;
+  color: $gold;
+  background: $ink;
+  border: 1px solid $line;
+  border-radius: 6px;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
 
   &:hover {
-    color: var(--palette-dust);
+    border-color: $gold;
+    background: rgba(60, 40, 18, 0.6);
   }
 
-  &.selected {
-    color: var(--palette-chalk);
-    border-bottom-color: var(--palette-chalk);
-    font-weight: 600;
+  &[aria-pressed='true'] {
+    background: linear-gradient(#e8cf94, #bf9c5a);
+    color: #2a1d0c;
+    border-color: #f3dfae;
+    box-shadow: 0 0 14px rgba(233, 207, 152, 0.35);
   }
 }
 
-.cta-stack {
+.diff {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 6px;
+  padding: 4px;
+  background: $ink;
+  border: 1px solid $line;
+  border-radius: 999px;
+
+  button {
+    padding: 7px 20px;
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    color: rgba(233, 207, 152, 0.65);
+    font: 600 13px $title-font;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+
+    &:hover {
+      color: #fff3d6;
+    }
+
+    &[aria-pressed='true'] {
+      background: rgba(233, 207, 152, 0.2);
+      color: #fff3d6;
+      box-shadow: inset 0 0 0 1px $gold;
+    }
+  }
 }
 
-.btn-enter {
-  padding: 11px 28px;
-  background: var(--palette-chalk);
-  color: var(--palette-umber);
-  border: none;
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+.enter {
+  margin-top: 8px;
+  padding: 14px 56px;
+  font: 700 clamp(17px, 2.6vw, 22px) $title-font;
+  letter-spacing: 0.12em;
+  color: #f3e3b8;
+  text-shadow: 0 1px 2px #000;
   cursor: pointer;
+  border: 1px solid rgba(233, 207, 152, 0.6);
+  border-radius: 4px;
+  background: linear-gradient(rgba(120, 86, 40, 0.85), rgba(74, 50, 22, 0.9));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), inset 0 0 0 3px rgba(20, 12, 5, 0.35),
+    inset 0 0 0 4px rgba(233, 207, 152, 0.25);
+  transition: 0.2s;
+
+  &:hover:not(:disabled) {
+    background: linear-gradient(rgba(150, 108, 50, 0.92), rgba(92, 62, 28, 0.95));
+    border-color: $gold;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6), 0 0 16px rgba(233, 207, 152, 0.3),
+      inset 0 0 0 3px rgba(20, 12, 5, 0.35), inset 0 0 0 4px rgba(233, 207, 152, 0.4);
+  }
 
   &:disabled {
     opacity: 0.45;
@@ -163,26 +255,31 @@
   }
 }
 
-.btn-snapshot {
+.snapshot {
+  padding: 4px 0;
   background: transparent;
   border: none;
-  padding: 4px 0;
-  font-family: var(--font-display);
-  font-size: 12px;
+  font: 12px $title-font;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--palette-dust);
+  color: rgba(233, 207, 152, 0.6);
   cursor: pointer;
 
   &:hover {
-    color: var(--palette-chalk);
+    color: $gold;
   }
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+@media (max-width: 520px) {
+  .maps {
+    grid-template-columns: 1fr;
+  }
+
+  .diff button {
+    padding: 7px 13px;
+  }
+
+  .enter {
+    padding: 14px 26px;
+  }
 }
