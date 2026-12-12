@@ -45,10 +45,22 @@
     <!-- Middle: room for the Settings button, then gems, turn, level and position -->
     <div class="center-cluster">
       <div class="gems-turn" [class.plaque-pop]="activeReaction === 'GemCollected'">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-          <ellipse cx="12" cy="13" rx="6" ry="8" fill="#a82814" stroke="#dcd6d0" stroke-width="1.5" />
-          <line x1="12" y1="8" x2="12" y2="21" stroke="#dcd6d0" stroke-width="1" />
-          <circle cx="12" cy="5.5" r="2.2" fill="#a82814" stroke="#dcd6d0" stroke-width="1" />
+        <svg class="gem-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <defs>
+            <linearGradient id="gemFacet" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ff7a63" />
+              <stop offset="100%" stop-color="#a82814" />
+            </linearGradient>
+          </defs>
+          <!-- cut gemstone: crown, girdle and pavilion facets -->
+          <polygon points="6,3 18,3 22,9 12,22 2,9" fill="url(#gemFacet)" stroke="#dcd6d0" stroke-width="1.2" stroke-linejoin="round" />
+          <polygon points="6,3 9,9 2,9" fill="#ff9d8a" fill-opacity="0.75" />
+          <polygon points="6,3 18,3 15,9 9,9" fill="#ffc2b5" fill-opacity="0.6" />
+          <polygon points="18,3 22,9 15,9" fill="#d9442f" fill-opacity="0.8" />
+          <polygon points="2,9 9,9 12,22" fill="#c43a26" fill-opacity="0.85" />
+          <polygon points="9,9 15,9 12,22" fill="#8c1d10" fill-opacity="0.7" />
+          <polygon points="15,9 22,9 12,22" fill="#a82814" fill-opacity="0.9" />
+          <path d="M2,9 H22 M9,9 L6,3 M15,9 L18,3 M9,9 L12,22 M15,9 L12,22" fill="none" stroke="#f3e6df" stroke-width="0.6" stroke-opacity="0.8" />
         </svg>
         <span>{{ data.gems }} · T{{ data.turn }}</span>
       </div>
