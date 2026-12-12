@@ -32,16 +32,50 @@
     </div>
 
     <!-- Top-Center Cluster (1): Sun-Dial Compass (2) rotated by bearingDeg -->
-    <div class="center-cluster" [attr.aria-label]="'Exit bearing ' + data.bearingDeg + ' degrees'">
-      <svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true">
-        <polygon points="32,2 37,10 27,10" fill="#978373" />
-        <circle cx="32" cy="32" r="24" fill="rgba(81,49,22,0.55)" stroke="#978373" stroke-width="2" />
-        <g class="compass-needle" [style.transform]="compassStyle">
-          <polygon points="32,10 36,32 32,28 28,32" fill="#dcd6d0" />
-          <circle cx="32" cy="32" r="4" fill="#b9ada2" />
+    <div
+      class="center-cluster"
+      [attr.aria-label]="'Nearest exit lies ' + exitCardinal + ', bearing ' + (data.bearingDeg | number: '1.0-0') + ' degrees'"
+      title="Needle points to the nearest exit relative to where you look. The number is the exit's compass direction (0 = north, 90 = east), not a distance."
+    >
+      <svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <radialGradient id="brassBezel" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#e3c078" />
+            <stop offset="55%" stop-color="#a8803c" />
+            <stop offset="100%" stop-color="#5a401a" />
+          </radialGradient>
+          <radialGradient id="dialFace" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stop-color="#2b2116" />
+            <stop offset="80%" stop-color="#17110b" />
+            <stop offset="100%" stop-color="#0d0906" />
+          </radialGradient>
+        </defs>
+        <!-- Brass suspension ring -->
+        <circle cx="32" cy="4.5" r="2.8" fill="none" stroke="#c8a258" stroke-width="1.6" />
+        <!-- Outer aged brass case -->
+        <circle cx="32" cy="34" r="27" fill="url(#brassBezel)" stroke="#3d2a12" stroke-width="1.2" />
+        <circle cx="32" cy="34" r="23.5" fill="url(#dialFace)" stroke="#7a5b2b" stroke-width="1.2" />
+        <!-- Subtle degree ticks -->
+        <g stroke="#9a8058" stroke-width="1" opacity="0.7">
+          <line x1="32" y1="11.5" x2="32" y2="15" />
+          <line x1="32" y1="53" x2="32" y2="56.5" />
+          <line x1="9.5" y1="34" x2="13" y2="34" />
+          <line x1="51" y1="34" x2="54.5" y2="34" />
+          <line x1="16.1" y1="18.1" x2="18.4" y2="20.4" />
+          <line x1="47.9" y1="18.1" x2="45.6" y2="20.4" />
+          <line x1="16.1" y1="49.9" x2="18.4" y2="47.6" />
+          <line x1="47.9" y1="49.9" x2="45.6" y2="47.6" />
+        </g>
+        <!-- Inner brass ring -->
+        <circle cx="32" cy="34" r="16" fill="none" stroke="#7a5b2b" stroke-width="0.8" opacity="0.55" />
+        <!-- Rotating two-tone magnetic needle -->
+        <g class="compass-needle" style="transform-origin: 32px 34px" [style.transform]="compassStyle">
+          <polygon points="32,14 35.5,34 28.5,34" fill="#c94a34" stroke="#f0d9a8" stroke-width="0.6" />
+          <polygon points="32,54 35.5,34 28.5,34" fill="#6b5c4a" stroke="#3a2f24" stroke-width="0.6" />
+          <circle cx="32" cy="34" r="3.4" fill="#d9b76c" stroke="#4d3716" stroke-width="1" />
         </g>
       </svg>
-      <span class="bearing-txt">{{ data.bearingDeg }}°</span>
+      <span class="bearing-txt">{{ data.bearingDeg | number: '1.0-0' }}° {{ exitCardinal }}</span>
     </div>
 
     <!-- Top-Right Cluster (1): Scarab Gem (1) + Turn / Level -->

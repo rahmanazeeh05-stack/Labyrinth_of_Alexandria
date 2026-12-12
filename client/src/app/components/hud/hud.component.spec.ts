@@ -41,12 +41,46 @@ describe('HudComponent', () => {
     const lostHearts = root.querySelectorAll('.hearts svg.heart-lost');
     expect(lostHearts.length).toBe(2);
     expect(root.querySelector('.coords-txt')?.textContent?.trim()).toBe('X:4 Y:7');
-    expect(root.querySelector('.bearing-txt')?.textContent?.trim()).toBe('135°');
+    expect(root.querySelector('.bearing-txt')?.textContent?.trim()).toBe('135° SE');
     expect(root.querySelector('.gems-turn')?.textContent).toContain('2 · T12');
     expect(root.querySelector('.level-tag')?.textContent?.trim()).toBe('HARD');
 
+    // The explorer looks north (heading 0), so the needle shows the raw bearing.
     const needle = root.querySelector('.compass-needle') as SVGGElement | null;
     expect(needle?.style.transform).toBe('rotate(135deg)');
+  });
+
+  it('should turn the needle against the view: exit due east, looking east = straight ahead', () => {
+    eventService.emitTurnUpdate({ ...sampleHud, bearingDeg: 90 }, []);
+    eventService.emitHeading(90);
+    fixture.detectChanges();
+
+    const needle = fixture.nativeElement.querySelector('.compass-needle') as SVGGElement | null;
+    expect(needle?.style.transform).toBe('rotate(0deg)');
+  });
+
+  it('should show the exit on the left after turning right, and behind after turning round', () => {
+    eventService.emitTurnUpdate({ ...sampleHud, bearingDeg: 0 }, []); // exit due north
+    eventService.emitHeading(90); // looking east: north is on the left
+    fixture.detectChanges();
+    const needle = fixture.nativeElement.querySelector('.compass-needle') as SVGGElement | null;
+    expect(needle?.style.transform).toBe('rotate(-90deg)');
+
+    eventService.emitHeading(180); // looking south: north is behind
+    fixture.detectChanges();
+    expect(Math.abs(parseFloat(needle?.style.transform.replace(/[^\d.-]/g, '') ?? '0'))).toBe(180);
+  });
+
+  it('should not spin the long way round when the angle crosses north', () => {
+    eventService.emitTurnUpdate({ ...sampleHud, bearingDeg: 0 }, []);
+    eventService.emitHeading(350);
+    fixture.detectChanges();
+    const needle = fixture.nativeElement.querySelector('.compass-needle') as SVGGElement | null;
+    expect(needle?.style.transform).toBe('rotate(10deg)');
+
+    eventService.emitHeading(5); // a small turn: the needle moves by 15 degrees, not by 345
+    fixture.detectChanges();
+    expect(needle?.style.transform).toBe('rotate(-5deg)');
   });
 
   it('should apply and clear event reaction classes for LifeLost and GemCollected', fakeAsync(() => {
