@@ -17,6 +17,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Direction, GameState } from '../../models/game.models';
 import { GameEventService } from '../../services/game-event.service';
+import { AudioSettingsService } from '../../services/audio-settings.service';
 import {
   KOM_CELL_SIZE,
   SceneEffects,
@@ -80,6 +81,10 @@ const TURN_BEFORE_WALK = 0.35;
 const SNAP_DISTANCE = KOM_CELL_SIZE * 1.5;
 /** An enemy only changes its heading when it still has at least this far to go. */
 const HEADING_MIN_DISTANCE = 0.08;
+/** World distance at which the looping guardian breathing cue starts. */
+const GUARDIAN_BREATH_RANGE = KOM_CELL_SIZE * 2.4;
+/** Treat the hero as translating (boots loop) above this spring speed. */
+const FOOTSTEP_MOVE_SPEED = 0.45;
 /** How many wall sconces really light the scene at once (the nearest ones to the hero). */
 const SCONCE_POOL_SIZE = 6;
 /** Height of the first-person camera bob while walking, in world units (0 switches it off). */
@@ -111,6 +116,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   cameraMode: CameraMode = '1st';
 
   private readonly eventService = inject(GameEventService);
+  private readonly audio = inject(AudioSettingsService);
   private readonly effects: SceneEffects = createSceneEffects();
   private lastEmittedHeading = Number.NaN;
 
@@ -190,6 +196,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private heroTurnSnapshotYaw = 0;
   /** Explorer event clips already started, keyed by turn+type (reset per game). */
   private readonly explorerEventKeys = new Set<string>();
+  /** Sound cues already started, keyed by turn+type (reset per game). */
+  private readonly sfxEventKeys = new Set<string>();
   /** Visual delay before snapping back to ENTRANCE after LifeLost so attack/fall clips play first. */
   private pendingRespawnTimer = -1;
   private pendingFallPlayed = false;
@@ -325,6 +333,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.explorerAnimator?.dispose();
     this.lanternParts = null;
     this.guardianAnimators.forEach((a) => a.dispose());
+    this.audio.setGuardianNear(false);
+    this.audio.setHeroWalking(false, true);
     this.disposeObjectTree(this.boardGroup);
     this.disposeObjectTree(this.ceilingGroup);
     this.disposeObjectTree(this.actorGroup);
@@ -862,8 +872,39 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.cameraTurn.snap(this.heroYaw);
     }
 
+    this.processEventSounds();
     this.processExplorerEvents();
     this.syncEntities();
+  }
+
+  /** Overlay cues for this turn. Music keeps playing on its own element. */
+  private processEventSounds(): void {
+    for (const event of this.gameState.events ?? []) {
+      const key = `${event.turn}:${event.type}`;
+      if (this.sfxEventKeys.has(key)) {
+        continue;
+      }
+      this.sfxEventKeys.add(key);
+      switch (event.type) {
+        case 'GemCollected':
+          this.audio.playGemPickup();
+          break;
+        case 'LifeLost':
+          this.audio.playHit();
+          break;
+        case 'GameEnded':
+          this.audio.setGuardianNear(false);
+          this.audio.setHeroWalking(false, true);
+          if (event.status === 'WON') {
+            this.audio.playVictory();
+          } else if (event.status === 'LOST') {
+            this.audio.playGameOver();
+          }
+          break;
+        default:
+          break;
+      }
+    }
   }
 
   /**
@@ -957,11 +998,13 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   private syncEntities(): void {
-    const needsActors =
-      this.actorsGameId !== this.gameState.gameId ||
-      !this.heroMesh ||
-      this.enemyMeshes.length !== this.gameState.enemies.length;
+    const gameChanged = this.actorsGameId !== this.gameState.gameId;
+    const needsActors = gameChanged || !this.heroMesh || this.enemyMeshes.length !== this.gameState.enemies.length;
     if (needsActors) {
+      if (gameChanged) {
+        this.explorerEventKeys.clear();
+        this.sfxEventKeys.clear();
+      }
       this.buildActors();
     }
     // Enemies are NOT recreated on every turn: they keep their mesh and glide to the new cell.
@@ -1063,7 +1106,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.pendingAttackIndex = -1;
     this.lastAttackTurn = -1;
     this.lastRoarTurn = -1;
-    this.explorerEventKeys.clear();
+    this.audio.setGuardianNear(false);
     this.pendingRespawnTimer = -1;
     this.pendingRespawnTarget = null;
     this.teleportFadeStart = -1;
@@ -1146,6 +1189,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.driveHeldKeys();
       this.updateHero(delta);
       this.updateGuardians(delta, elapsed);
+      this.updateGuardianProximity();
       this.updateSceneEffects(delta, elapsed);
       this.publishHeading();
 
@@ -1300,6 +1344,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.bobOffset = -1.05 * fallProgress;
       }
       this.explorerAnimator?.update(delta, 0);
+      this.syncHeroFootsteps(0);
       if (this.pendingRespawnTimer <= 0) {
         const dest = this.pendingRespawnTarget;
         this.pendingRespawnTimer = -1;
@@ -1372,6 +1417,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.currentFocus.set(this.heroX.value, 0, this.heroZ.value);
 
     const glideSpeed = Math.hypot(this.heroX.velocity, this.heroZ.velocity);
+    this.syncHeroFootsteps(glideSpeed);
     const moving = this.reducedMotion ? 0 : Math.max(glideSpeed, turnError > 0.08 ? 1.8 : 0);
     if (this.explorerAnimator) {
       // Real GLB explorer: motion clips driven by the glide speed, no bob.
@@ -1394,6 +1440,40 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.heroMesh.rotation.z = Math.sin(this.walkPhase) * 0.05 * amount;
       this.heroMesh.scale.setScalar(this.applyTeleportFade());
     }
+  }
+
+  /**
+   * Boots follow forward/back translation only. A held walk key, an in-flight
+   * walk request, or a real glide keeps the loop up; a pure LEFT/RIGHT turn
+   * does not. The audio service itself holds a short grace so a turn that
+   * is followed at once by another step never restarts the clip.
+   */
+  private syncHeroFootsteps(glideSpeed: number): void {
+    if (this.gameState.status !== 'IN_PROGRESS' || this.pendingRespawnTimer > 0) {
+      this.audio.setHeroWalking(false, true);
+      return;
+    }
+    const walking =
+      this.held.has('UP') ||
+      this.held.has('DOWN') ||
+      this.isMoving ||
+      glideSpeed > FOOTSTEP_MOVE_SPEED;
+    this.audio.setHeroWalking(walking);
+  }
+
+  /** Starts the looping breathing cue when any guardian is within a couple of cells. */
+  private updateGuardianProximity(): void {
+    if (this.gameState.status !== 'IN_PROGRESS' || this.enemyX.length === 0) {
+      this.audio.setGuardianNear(false);
+      return;
+    }
+    const hx = this.heroX.value;
+    const hz = this.heroZ.value;
+    const near = this.enemyX.some((x, idx) => {
+      const z = this.enemyZ[idx];
+      return z !== undefined && Math.hypot(x.value - hx, z.value - hz) <= GUARDIAN_BREATH_RANGE;
+    });
+    this.audio.setGuardianNear(near);
   }
 
   /**
