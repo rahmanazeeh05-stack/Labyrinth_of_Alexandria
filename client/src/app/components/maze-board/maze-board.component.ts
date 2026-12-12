@@ -20,9 +20,11 @@ import {
   buildKomElShoqafaScene,
 } from './kom-el-shoqafa-builder';
 import {
+  attachLanternToExplorer,
   createGemModel,
   createGuardianModel,
   createHeroModel,
+  LanternParts,
 } from './kom-el-shoqafa-entities';
 import { DampedAngle, DampedValue, shortestAngle } from './smooth-motion';
 import { GuardianAnimator } from './guardian-animator';
@@ -146,6 +148,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly guardianAnimators: GuardianAnimator[] = [];
   /** Set only while the real explorer GLB is in use; null = procedural fallback. */
   private explorerAnimator: ExplorerAnimator | null = null;
+  /** Hand lantern parented to the left-hand bone; null without the GLB explorer. */
+  private lanternParts: LanternParts | null = null;
+  /** Bone lantern light intensity before flicker (raised by dark mode later). */
+  private lanternBaseIntensity = 2;
   /** Snapshots taken when a hero turn clip starts (move-arrival cut detection). */
   private readonly heroTurnSnapshotTarget = new THREE.Vector3();
   private heroTurnSnapshotYaw = 0;
@@ -212,6 +218,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     window.removeEventListener('resize', this.handleResize);
     this.timer.dispose();
     this.explorerAnimator?.dispose();
+    this.lanternParts = null;
     this.guardianAnimators.forEach((a) => a.dispose());
     this.disposeObjectTree(this.boardGroup);
     this.disposeObjectTree(this.actorGroup);
@@ -713,6 +720,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     // Release mixers/actions before disposing the meshes they animate.
     this.explorerAnimator?.dispose();
     this.explorerAnimator = null;
+    this.lanternParts = null;
     this.guardianAnimators.forEach((a) => a.dispose());
     this.guardianAnimators.length = 0;
     this.disposeObjectTree(this.actorGroup);
@@ -745,6 +753,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       if (this.heroMesh === mesh) {
         this.explorerAnimator?.dispose();
         this.explorerAnimator = new ExplorerAnimator(mesh, animations);
+        if (!this.lanternParts) {
+          this.lanternParts = attachLanternToExplorer(mesh);
+        }
       }
     };
     this.heroMesh = createHeroModel(registerExplorer);
@@ -806,6 +817,11 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
       if (!this.reducedMotion) {
         this.lanternLight.intensity = 1.65 + Math.sin(elapsed * 5.5) * 0.1;
+        if (this.lanternParts) {
+          // Deterministic time-based flicker (view layer only, no Math.random).
+          this.lanternParts.light.intensity =
+            this.lanternBaseIntensity + Math.sin(elapsed * 13.7) * 0.28 + Math.sin(elapsed * 29.3 + 1.3) * 0.16;
+        }
         for (const mixer of this.gemMixers) {
           mixer.update(delta);
         }

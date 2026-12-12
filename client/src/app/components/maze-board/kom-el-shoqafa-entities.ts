@@ -160,6 +160,92 @@ export function createGemModel(onMixerReady?: (mixer: THREE.AnimationMixer) => v
   return buildCarnelianScarab();
 }
 
+export interface LanternParts {
+  readonly group: THREE.Group;
+  readonly light: THREE.PointLight;
+  readonly flame: THREE.Mesh;
+}
+
+/**
+ * Procedural hand lantern (no new asset): gold cap/base, glass body with an
+ * emissive flame sphere, torus ring handle, and a warm PointLight. The group
+ * origin is the grip point; the lantern hangs below it.
+ */
+export function buildLantern(): LanternParts {
+  const group = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.3 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xffc37a,
+    emissive: 0xcc7722,
+    emissiveIntensity: 0.55,
+    transparent: true,
+    opacity: 0.32,
+    roughness: 0.4,
+    metalness: 0,
+  });
+
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.007, 8, 20), goldMat);
+  handle.position.y = -0.02;
+  group.add(handle);
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8), goldMat);
+  stem.position.y = -0.07;
+  group.add(stem);
+
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, 0.028, 14), goldMat);
+  cap.position.y = -0.095;
+  group.add(cap);
+
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.044, 0.085, 14), glassMat);
+  glass.position.y = -0.145;
+  group.add(glass);
+
+  const flame = new THREE.Mesh(
+    new THREE.SphereGeometry(0.017, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffb45e }),
+  );
+  flame.scale.set(1, 1.5, 1);
+  flame.position.y = -0.145;
+  group.add(flame);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.022, 14), goldMat);
+  base.position.y = -0.198;
+  group.add(base);
+
+  const light = new THREE.PointLight(0xffb36b, 2, 18, 2);
+  light.position.y = -0.145;
+  group.add(light);
+
+  return { group, light, flame };
+}
+
+/**
+ * Parents a lantern to the explorer's left-hand bone so it follows the
+ * animation (grip baked by the bone, handle hanging below the fist).
+ * Returns null when the bone is absent (fallback model).
+ */
+export function attachLanternToExplorer(container: THREE.Group): LanternParts | null {
+  let hand: THREE.Object3D | null = null;
+  container.traverse((obj) => {
+    if (obj.name === 'mixamorigLeftHand') {
+      hand = obj;
+    }
+  });
+  if (!hand) {
+    return null;
+  }
+  const lantern = buildLantern();
+  // The Explorer_Rig parent carries scale 0.01 (the GLB is authored in
+  // centimetres under it); compensate so the lantern is metre-sized.
+  lantern.group.scale.setScalar(100);
+  // Bone -Y points back up the forearm; flip so the lantern hangs past the
+  // fist along +Y, and shift a few rig units (cm) out to the fingers.
+  lantern.group.rotation.x = Math.PI;
+  lantern.group.position.set(0, 3, 0);
+  (hand as THREE.Object3D).add(lantern.group);
+  return lantern;
+}
+
 export function buildHumanExplorer(): THREE.Group {
   const group = new THREE.Group();
 
