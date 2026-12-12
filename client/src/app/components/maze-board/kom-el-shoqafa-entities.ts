@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { stripHipsHorizontalDrift } from './explorer-animator';
 
 interface CachedGltfTemplate {
   readonly scene: THREE.Group;
@@ -55,7 +56,11 @@ function measurePosedSkinnedBox(
   return box.isEmpty() ? null : box;
 }
 
-function loadNormalizedGltf(url: string, targetHeight: number): Promise<CachedGltfTemplate | null> {
+function loadNormalizedGltf(
+  url: string,
+  targetHeight: number,
+  stripDriftClips: readonly string[] = [],
+): Promise<CachedGltfTemplate | null> {
   const cached = templateCache.get(url);
   if (cached) {
     return cached;
@@ -65,6 +70,14 @@ function loadNormalizedGltf(url: string, targetHeight: number): Promise<CachedGl
       url,
       (gltf) => {
         const root = gltf.scene;
+        // Strip horizontal root drift from the named clips once, on the
+        // cached template, before any mixer binds them (hit/death fall ~1 m).
+        for (const clipName of stripDriftClips) {
+          const clip = gltf.animations.find((a) => a.name === clipName);
+          if (clip) {
+            stripHipsHorizontalDrift(clip);
+          }
+        }
         // Measure height in the posed idle (time 0), over SkinnedMesh parts
         // only. The bind pose is a T-pose with a sideways staff, so the old
         // setFromObject(root) measured arms-out/staff bounds (Y = 1.900),
@@ -106,12 +119,13 @@ function attachGltfWithFallback(
   targetHeight: number,
   fallbackBuilder: () => THREE.Group,
   onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void,
+  stripDriftClips: readonly string[] = [],
 ): THREE.Group {
   const container = new THREE.Group();
   const fallback = fallbackBuilder();
   container.add(fallback);
 
-  void loadNormalizedGltf(url, targetHeight).then((template) => {
+  void loadNormalizedGltf(url, targetHeight, stripDriftClips).then((template) => {
     if (!template) {
       return;
     }
@@ -129,9 +143,12 @@ function attachGltfWithFallback(
   return container;
 }
 
-export function createHeroModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
-  void onMixerReady;
-  return buildHumanExplorer();
+export function createHeroModel(
+  onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void,
+): THREE.Group {
+  // Scaled to 1.7 m from the posed idle (time 0) SkinnedMesh box, the same
+  // measurement as the guardians. hit/death get their root drift stripped.
+  return attachGltfWithFallback('/models/explorer.glb', 1.7, buildHumanExplorer, onMixerReady, ['hit', 'death']);
 }
 
 export function createGuardianModel(onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void): THREE.Group {
