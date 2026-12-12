@@ -1,6 +1,7 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
+import { GameMenuComponent } from './components/game-menu/game-menu.component';
 import { EndScreenComponent } from './components/end-screen/end-screen.component';
 import { HudComponent } from './components/hud/hud.component';
 import { MazeBoardComponent } from './components/maze-board/maze-board.component';
@@ -17,7 +18,7 @@ import { GameService } from './services/game.service';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [HudComponent, MazeBoardComponent, StartScreenComponent, EndScreenComponent],
+  imports: [GameMenuComponent, HudComponent, MazeBoardComponent, StartScreenComponent, EndScreenComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
 })
@@ -32,6 +33,8 @@ export class AppComponent implements OnInit {
   isMoving = false;
   isEndingAction = false;
   isOfflinePreview = false;
+  /** The settings of the last game that was started, so New Expedition can start a fresh one with them. */
+  private lastRequest: CreateGameRequest | null = null;
 
   gameState: GameState | null = null;
   errorMessage: string | null = null;
@@ -78,6 +81,7 @@ export class AppComponent implements OnInit {
   }
 
   onStartRequested(request: CreateGameRequest): void {
+    this.lastRequest = request;
     this.isStarting = true;
     this.isOfflinePreview = false;
     this.errorMessage = null;
@@ -166,6 +170,44 @@ export class AppComponent implements OnInit {
       });
   }
 
+  /** Settings > Retry: the same game from the beginning. */
+  onRetryRequested(): void {
+    if (this.isOfflinePreview) {
+      this.onSnapshotRequested();
+      return;
+    }
+    this.onRestartRequested();
+  }
+
+  /** Settings > New Expedition: a fresh game with the same maze and difficulty (a new seed unless one was typed). */
+  onNewExpeditionRequested(): void {
+    const request = this.lastRequest;
+    if (!request || this.isOfflinePreview || !this.gameState || this.isEndingAction) {
+      this.onNewGameRequested();
+      return;
+    }
+    const fresh: CreateGameRequest = {
+      playerName: request.playerName,
+      mazeId: request.mazeId,
+      level: request.level,
+    };
+    const oldId = this.gameState.gameId;
+    this.isEndingAction = true;
+    this.gameService
+      .deleteGame(oldId)
+      .pipe(
+        finalize(() => {
+          this.isEndingAction = false;
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () => this.onStartRequested(fresh),
+        error: () => this.onStartRequested(fresh), // the old session may already be gone
+      });
+  }
+
+  /** Settings > Main Menu: back to the start screen. */
   onNewGameRequested(): void {
     const activeId = this.gameState?.gameId;
     if (!activeId || this.isOfflinePreview) {
