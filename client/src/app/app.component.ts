@@ -14,6 +14,7 @@ import {
   MazeSummary,
 } from './models/game.models';
 import { GameService } from './services/game.service';
+import { AudioSettingsService } from './services/audio-settings.service';
 
 @Component({
   selector: 'app-root',
@@ -24,6 +25,7 @@ import { GameService } from './services/game.service';
 })
 export class AppComponent implements OnInit {
   private readonly gameService = inject(GameService);
+  private readonly audio = inject(AudioSettingsService);
   private readonly destroyRef = inject(DestroyRef);
 
   mazes: readonly MazeSummary[] = [];
@@ -40,6 +42,11 @@ export class AppComponent implements OnInit {
   errorMessage: string | null = null;
   /** Client rendering option from the start screen; never sent to the backend. */
   darkMode = false;
+
+  onDarkModeChange(enabled: boolean): void {
+    this.darkMode = enabled;
+    this.audio.setDarkMode(enabled);
+  }
 
   ngOnInit(): void {
     this.loadMazes();
@@ -215,7 +222,7 @@ export class AppComponent implements OnInit {
     if (!activeId || this.isOfflinePreview) {
       this.gameState = null;
       this.isOfflinePreview = false;
-      this.darkMode = false;
+      this.onDarkModeChange(false);
       this.errorMessage = null;
       return;
     }
@@ -227,7 +234,7 @@ export class AppComponent implements OnInit {
         finalize(() => {
           this.isEndingAction = false;
           this.gameState = null;
-          this.darkMode = false;
+          this.onDarkModeChange(false);
           this.errorMessage = null;
         }),
         takeUntilDestroyed(this.destroyRef),

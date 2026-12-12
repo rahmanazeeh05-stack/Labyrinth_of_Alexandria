@@ -6,7 +6,7 @@
     [isStarting]="isStarting"
     [errorMessage]="errorMessage"
     (startRequested)="onStartRequested($event)"
-    (darkModeChange)="darkMode = $event"
+    (darkModeChange)="onDarkModeChange($event)"
     (retryMazesRequested)="loadMazes(); loadLevels()"
     (snapshotRequested)="onSnapshotRequested()"
   ></app-start-screen>

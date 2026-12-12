@@ -1,11 +1,54 @@
 <div class="end-backdrop" role="dialog" aria-modal="true" aria-labelledby="end-title">
   <section class="end-shrine" [class.lost]="!isVictory">
-    <p class="end-kicker">
-      {{ isVictory ? 'Victory · Sunlit Threshold Reached' : 'Defeat · Zero Lives Remaining' }}
+    <div class="crest" aria-hidden="true">
+      @if (isVictory) {
+        <svg class="crest-mark" viewBox="0 0 180 56" fill="none">
+          <path d="M90 10c-7 0-12 6-12 13s5 13 12 13 12-6 12-13-5-13-12-13z" fill="#c9a45a" />
+          <path
+            d="M78 24C58 12 28 20 8 26c32 2 52 6 70 12M102 24c20-12 50-4 70 2-32 2-52 6-70 12"
+            stroke="#e9cf98"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+          <circle cx="90" cy="8" r="2.5" fill="#f3dfae" />
+        </svg>
+      } @else {
+        <svg class="crest-mark fail" viewBox="0 0 180 56" fill="none">
+          <path
+            d="M78 24C58 12 28 20 8 26c32 2 52 6 70 12M102 24c20-12 50-4 70 2-32 2-52 6-70 12"
+            stroke="#c48a5a"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+          <circle cx="90" cy="26" r="11" fill="#2a1810" stroke="#c48a5a" stroke-width="1.6" />
+          <circle cx="85" cy="24" r="1.6" fill="#e8d2b0" />
+          <circle cx="95" cy="24" r="1.6" fill="#e8d2b0" />
+          <path d="M85 32c3 2 7 2 10 0" stroke="#e8d2b0" stroke-width="1.2" stroke-linecap="round" />
+        </svg>
+      }
+    </div>
+
+    <h2 id="end-title">{{ isVictory ? 'Victory' : 'Failed' }}</h2>
+    <p class="end-kicker">{{ isVictory ? 'Chamber Completed' : 'Expedition Ended' }}</p>
+    <p class="end-sub">
+      {{ isVictory ? 'Expedition Successful' : 'You Perished in the Tomb' }}
     </p>
-    <h2 id="end-title">
-      {{ isVictory ? 'Escaped Kom El-Shoqafa' : 'Claimed by the Labyrinth' }}
-    </h2>
+
+    <div class="ornament" aria-hidden="true">
+      @if (isVictory) {
+        <svg class="ornament-mark" viewBox="0 0 28 36" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <circle cx="14" cy="8" r="6" />
+          <path d="M8 16h12M14 16v18" />
+        </svg>
+      } @else {
+        <svg class="ornament-mark" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <ellipse cx="14" cy="11" rx="8" ry="7" />
+          <circle cx="11" cy="10" r="1.2" fill="currentColor" />
+          <circle cx="17" cy="10" r="1.2" fill="currentColor" />
+          <path d="M11 15c2 1.4 4 1.4 6 0" />
+        </svg>
+      }
+    </div>
 
     @if (score; as s) {
       <div class="cartouches">
@@ -29,22 +72,22 @@
     }
 
     <div class="end-actions">
-      <button
-        type="button"
-        class="btn-restart"
-        [disabled]="isBusy"
-        (click)="restartRequested.emit()"
-      >
-        {{ isVictory ? 'Descend Again' : 'Retry Descent' }}
+      <button type="button" class="btn-cta" [disabled]="isBusy" (click)="restartRequested.emit()">
+        {{ isVictory ? 'Next Chamber' : 'Retry Expedition' }}
       </button>
-      <button
-        type="button"
-        class="btn-surface"
-        [disabled]="isBusy"
-        (click)="newGameRequested.emit()"
-      >
-        New Expedition
+      <button type="button" class="btn-ghost" [disabled]="isBusy" (click)="newGameRequested.emit()">
+        Main Menu
       </button>
     </div>
+
+    <p class="end-footer">
+      @if (isVictory) {
+        Treasure Unlocked<br />
+        Victory Achieved
+      } @else {
+        Try Again<br />
+        The Catacombs Claim Another Explorer
+      }
+    </p>
   </section>
 </div>
