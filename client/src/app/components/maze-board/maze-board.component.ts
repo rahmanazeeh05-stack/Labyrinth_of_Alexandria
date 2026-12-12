@@ -24,11 +24,13 @@ import {
   createSceneEffects,
 } from './kom-el-shoqafa-builder';
 import {
-  attachLanternToExplorer,
+  buildLantern,
   createGemModel,
   createGuardianModel,
   createHeroModel,
+  getLeftArmBones,
   LanternParts,
+  LeftArmBones,
   measureAnimatedMinY,
 } from './kom-el-shoqafa-entities';
 import { DampedAngle, DampedValue, shortestAngle } from './smooth-motion';
@@ -174,8 +176,17 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly guardianAnimators: GuardianAnimator[] = [];
   /** Set only while the real explorer GLB is in use; null = procedural fallback. */
   private explorerAnimator: ExplorerAnimator | null = null;
-  /** Hand lantern parented to the left-hand bone; null without the GLB explorer. */
+  /** Hand lantern (scene-level, posed each frame); null without the GLB explorer. */
   private lanternParts: LanternParts | null = null;
+  private leftArmBones: LeftArmBones | null = null;
+  /** 0 = stowed at the belt (unlit), 1 = raised in the fist (lit). Damped, interruptible. */
+  private lanternRaiseWeight = 0;
+  private armUpperLength = 0;
+  private armForeLength = 0;
+  private fingerCurlAngles: number[] = [];
+  private readonly preIkArmQ = new THREE.Quaternion();
+  private readonly preIkForeQ = new THREE.Quaternion();
+  private readonly preIkHandQ = new THREE.Quaternion();
   /** Bone lantern light intensity before flicker (raised by dark mode later). */
   private lanternBaseIntensity = 2;
   /** Snapshots taken when a hero turn clip starts (move-arrival cut detection). */
@@ -306,7 +317,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     window.removeEventListener('resize', this.handleResize);
     this.timer.dispose();
     this.explorerAnimator?.dispose();
-    this.lanternParts = null;
+    this.disposeLanternParts();
     this.guardianAnimators.forEach((a) => a.dispose());
     this.disposeObjectTree(this.boardGroup);
     this.disposeObjectTree(this.ceilingGroup);
@@ -876,7 +887,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     // Release mixers/actions before disposing the meshes they animate.
     this.explorerAnimator?.dispose();
     this.explorerAnimator = null;
-    this.lanternParts = null;
+    this.disposeLanternParts();
     this.heroGroundOffsetY = 0;
     this.guardianAnimators.forEach((a) => a.dispose());
     this.guardianAnimators.length = 0;
@@ -914,7 +925,23 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.heroGroundOffsetY = measureAnimatedMinY(mesh, animations);
         this.explorerAnimator = new ExplorerAnimator(mesh, animations);
         if (!this.lanternParts) {
-          this.lanternParts = attachLanternToExplorer(mesh);
+          this.lanternParts = buildLantern();
+          this.scene.add(this.lanternParts.group);
+        }
+        this.leftArmBones = getLeftArmBones(mesh);
+        if (this.leftArmBones) {
+          mesh.updateMatrixWorld(true);
+          const upper = new THREE.Vector3();
+          const fore = new THREE.Vector3();
+          const hand = new THREE.Vector3();
+          this.leftArmBones.arm.getWorldPosition(upper);
+          this.leftArmBones.foreArm.getWorldPosition(fore);
+          this.leftArmBones.hand.getWorldPosition(hand);
+          this.armUpperLength = upper.distanceTo(fore);
+          this.armForeLength = fore.distanceTo(hand);
+          this.fingerCurlAngles = this.leftArmBones.fingers.map((bone) =>
+            bone.name.endsWith('1') ? 0.85 : bone.name.endsWith('2') ? 0.65 : bone.name.endsWith('3') ? 0.45 : 0.3,
+          );
         }
       }
     };
@@ -981,11 +1008,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
       if (!this.reducedMotion) {
         this.lanternLight.intensity = this.darkMode ? 0 : 1.65 + Math.sin(elapsed * 5.5) * 0.1;
-        if (this.lanternParts) {
-          // Deterministic time-based flicker (view layer only, no Math.random).
-          this.lanternParts.light.intensity =
-            this.lanternBaseIntensity + Math.sin(elapsed * 13.7) * 0.28 + Math.sin(elapsed * 29.3 + 1.3) * 0.16;
-        }
+        // Bone-lantern flicker is applied in updateLanternAndArm (after mixer.update).
         for (const mixer of this.gemMixers) {
           mixer.update(delta);
         }
@@ -1076,6 +1099,134 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       light.intensity = 1.65 * fade;
       light.position.copy(spot);
     });
+  }
+
+  /** Removes and disposes the scene-level hand lantern and its arm state. */
+  private disposeLanternParts(): void {
+    if (this.lanternParts) {
+      this.scene.remove(this.lanternParts.group);
+      this.disposeObjectTree(this.lanternParts.group);
+      this.lanternParts = null;
+    }
+    this.leftArmBones = null;
+    this.lanternRaiseWeight = 0;
+    this.fingerCurlAngles = [];
+  }
+
+  /**
+   * Two-state hand lantern (visual only, never gates input):
+   * STOWED (dark mode off, reduced motion, or game ended) hangs unlit at the
+   * left hip; RAISED (dark mode on while playing) is held forward in a curled
+   * left fist, lit with point + spot lights. The raise weight is damped
+   * (~0.6 s, interruptible by toggling or game end). The left arm is posed
+   * AFTER mixer.update: analytic two-bone IK blended by the raise weight,
+   * fingers curled by the same weight. The lantern itself is scene-level and
+   * stays world-upright with a small damped pendulum swing.
+   */
+  private updateLanternAndArm(delta: number, moving: number): void {
+    const lantern = this.lanternParts;
+    if (!lantern || !this.heroMesh) {
+      return;
+    }
+    const raisedWanted = this.darkMode && !this.reducedMotion && this.gameState.status === 'IN_PROGRESS' ? 1 : 0;
+    this.lanternRaiseWeight = THREE.MathUtils.damp(this.lanternRaiseWeight, raisedWanted, 5, delta);
+    if (Math.abs(this.lanternRaiseWeight - raisedWanted) < 0.002) {
+      this.lanternRaiseWeight = raisedWanted;
+    }
+    const rawWeight = this.lanternRaiseWeight;
+    const w = rawWeight * rawWeight * (3 - 2 * rawWeight);
+
+    const baseY = this.groundedY(this.currentFocus.x, this.currentFocus.z, this.heroGroundOffsetY);
+    const forward = new THREE.Vector3(Math.sin(this.displayYaw), 0, Math.cos(this.displayYaw));
+    const left = new THREE.Vector3(Math.cos(this.displayYaw), 0, -Math.sin(this.displayYaw));
+    const origin = new THREE.Vector3(this.currentFocus.x, baseY, this.currentFocus.z);
+    const stowed = origin.clone().addScaledVector(left, 0.3).addScaledVector(forward, 0.06);
+    stowed.y += 0.86;
+    const raised = origin.clone().addScaledVector(left, 0.18).addScaledVector(forward, 0.52);
+    raised.y += 1.28;
+    if (this.cameraMode === '1st') {
+      // Keep the raised lantern clear of the near plane, bottom-left of view.
+      raised.addScaledVector(forward, 0.3).addScaledVector(left, 0.1);
+      raised.y -= 0.18;
+    }
+    const pos = stowed.clone().lerp(raised, w);
+    if (this.cameraMode === '1st') {
+      // The arm is hidden in 1st person, so carry the lantern itself further
+      // forward/down into the bottom-left of the view (IK target unchanged).
+      pos.addScaledVector(forward, 1.15).addScaledVector(left, 0.12);
+      pos.y -= 0.12;
+    }
+    lantern.group.position.copy(pos);
+    const swing = Math.min(1, moving / 3);
+    lantern.group.rotation.set(
+      Math.sin(this.elapsedSeconds * 2.3) * 0.06 * swing,
+      this.displayYaw,
+      Math.cos(this.elapsedSeconds * 1.9) * 0.05 * swing,
+    );
+
+    // Ignition: flame comes on only near full raise; off at once when lowering.
+    const lit = raisedWanted === 1 ? THREE.MathUtils.clamp((rawWeight - 0.75) / 0.25, 0, 1) : 0;
+    const flicker = 1 + Math.sin(this.elapsedSeconds * 13.7) * 0.14 + Math.sin(this.elapsedSeconds * 29.3 + 1.3) * 0.08;
+    lantern.flame.visible = lit > 0.02;
+    lantern.light.intensity = this.lanternBaseIntensity * flicker * lit;
+    lantern.spot.intensity = 16 * flicker * lit;
+    lantern.glassMaterial.emissiveIntensity = 0.55 * lit;
+
+    const bones = this.leftArmBones;
+    if (!bones || w <= 0.02 || this.armUpperLength <= 0 || this.armForeLength <= 0) {
+      return;
+    }
+    this.heroMesh.updateMatrixWorld(true);
+    // Curl the left fingers into a loose fist around the bail bar.
+    bones.fingers.forEach((finger, i) => {
+      const angle = (this.fingerCurlAngles[i] ?? 0.3) * w;
+      finger.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle));
+    });
+    this.preIkArmQ.copy(bones.arm.quaternion);
+    this.preIkForeQ.copy(bones.foreArm.quaternion);
+    this.preIkHandQ.copy(bones.hand.quaternion);
+
+    // Analytic two-bone IK toward the raised grip point.
+    const shoulder = bones.arm.getWorldPosition(new THREE.Vector3());
+    const pole = forward.clone().multiplyScalar(-0.75).add(new THREE.Vector3(0, -0.45, 0)).addScaledVector(left, 0.6).normalize();
+    const target = raised.clone();
+    const toTarget = target.clone().sub(shoulder);
+    let dist = toTarget.length();
+    const maxDist = (this.armUpperLength + this.armForeLength) * 0.999;
+    if (dist > maxDist) {
+      toTarget.multiplyScalar(maxDist / dist);
+      dist = maxDist;
+    }
+    const dir = toTarget.normalize();
+    const a = (this.armUpperLength ** 2 - this.armForeLength ** 2 + dist ** 2) / (2 * dist);
+    const h = Math.sqrt(Math.max(0, this.armUpperLength ** 2 - a ** 2));
+    const perp = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+    const elbowTarget = shoulder.clone().addScaledVector(dir, a).addScaledVector(perp, h);
+    const elbowNow = bones.foreArm.getWorldPosition(new THREE.Vector3());
+    this.rotateBoneTowards(bones.arm, elbowNow.clone().sub(shoulder), elbowTarget.clone().sub(shoulder));
+    bones.arm.updateWorldMatrix(true, true);
+    const wristNow = bones.hand.getWorldPosition(new THREE.Vector3());
+    const elbowAfter = bones.foreArm.getWorldPosition(new THREE.Vector3());
+    this.rotateBoneTowards(bones.foreArm, wristNow.clone().sub(elbowAfter), target.clone().sub(elbowAfter));
+
+    bones.arm.quaternion.slerpQuaternions(this.preIkArmQ, bones.arm.quaternion.clone(), w);
+    bones.foreArm.quaternion.slerpQuaternions(this.preIkForeQ, bones.foreArm.quaternion.clone(), w);
+    bones.hand.quaternion.slerpQuaternions(this.preIkHandQ, bones.hand.quaternion.clone(), w);
+  }
+
+  /** Rotates a bone in world space so its current direction swings to the desired one. */
+  private rotateBoneTowards(bone: THREE.Object3D, fromDir: THREE.Vector3, toDir: THREE.Vector3): void {
+    if (fromDir.lengthSq() < 1e-8 || toDir.lengthSq() < 1e-8 || !bone.parent) {
+      return;
+    }
+    const delta = new THREE.Quaternion().setFromUnitVectors(fromDir.normalize(), toDir.normalize());
+    const parentWorldQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const local = bone.quaternion.clone();
+    bone.quaternion
+      .copy(parentWorldQ.clone().invert())
+      .multiply(delta)
+      .multiply(parentWorldQ)
+      .multiply(local);
   }
 
   /**
@@ -1183,6 +1334,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.heroMesh.rotation.z = 0;
         this.heroMesh.scale.setScalar(this.applyTeleportFade());
       }
+      this.updateLanternAndArm(delta, moving);
       return;
     }
     // Procedural fallback only: walking rhythm follows the real speed.

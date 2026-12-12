@@ -223,7 +223,9 @@ export function createGemModel(onMixerReady?: (mixer: THREE.AnimationMixer) => v
 export interface LanternParts {
   readonly group: THREE.Group;
   readonly light: THREE.PointLight;
+  readonly spot: THREE.SpotLight;
   readonly flame: THREE.Mesh;
+  readonly glassMaterial: THREE.MeshStandardMaterial;
 }
 
 /**
@@ -272,38 +274,52 @@ export function buildLantern(): LanternParts {
   base.position.y = -0.198;
   group.add(base);
 
+  // Horizontal bail bar through the fist: the curled fingers close over it
+  // and the body hangs below (+Y is up, the group origin is the grip point).
+  const bail = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.11, 8), goldMat);
+  bail.rotation.z = Math.PI / 2;
+  bail.position.y = 0.005;
+  group.add(bail);
+
   const light = new THREE.PointLight(0xffb36b, 2, 18, 2);
   light.position.y = -0.145;
   group.add(light);
 
-  return { group, light, flame };
+  const spot = new THREE.SpotLight(0xffb36b, 0, 13, 0.62, 0.55, 1.4);
+  spot.position.y = -0.145;
+  const spotTarget = new THREE.Object3D();
+  spotTarget.position.set(0, -0.25, 4);
+  group.add(spotTarget);
+  spot.target = spotTarget;
+  group.add(spot);
+
+  return { group, light, spot, flame, glassMaterial: glassMat };
 }
 
-/**
- * Parents a lantern to the explorer's left-hand bone so it follows the
- * animation (grip baked by the bone, handle hanging below the fist).
- * Returns null when the bone is absent (fallback model).
- */
-export function attachLanternToExplorer(container: THREE.Group): LanternParts | null {
-  let hand: THREE.Object3D | null = null;
+export interface LeftArmBones {
+  readonly arm: THREE.Object3D;
+  readonly foreArm: THREE.Object3D;
+  readonly hand: THREE.Object3D;
+  /** Finger joint bones of the left hand (index/middle/ring/pinky/thumb chains). */
+  readonly fingers: THREE.Object3D[];
+}
+
+/** Finds the left arm chain and finger bones by their Mixamo names. */
+export function getLeftArmBones(container: THREE.Group): LeftArmBones | null {
+  const byName = new Map<string, THREE.Object3D>();
   container.traverse((obj) => {
-    if (obj.name === 'mixamorigLeftHand') {
-      hand = obj;
-    }
+    byName.set(obj.name, obj);
   });
-  if (!hand) {
+  const arm = byName.get('mixamorigLeftArm');
+  const foreArm = byName.get('mixamorigLeftForeArm');
+  const hand = byName.get('mixamorigLeftHand');
+  if (!arm || !foreArm || !hand) {
     return null;
   }
-  const lantern = buildLantern();
-  // The Explorer_Rig parent carries scale 0.01 (the GLB is authored in
-  // centimetres under it); compensate so the lantern is metre-sized.
-  lantern.group.scale.setScalar(100);
-  // Bone -Y points back up the forearm; flip so the lantern hangs past the
-  // fist along +Y, and shift a few rig units (cm) out to the fingers.
-  lantern.group.rotation.x = Math.PI;
-  lantern.group.position.set(0, 3, 0);
-  (hand as THREE.Object3D).add(lantern.group);
-  return lantern;
+  const fingers = [...byName.entries()]
+    .filter(([name]) => name.startsWith('mixamorigLeftHand') && name !== 'mixamorigLeftHand' && !name.endsWith('End'))
+    .map(([, obj]) => obj);
+  return { arm, foreArm, hand, fingers };
 }
 
 export function buildHumanExplorer(): THREE.Group {
