@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 
-/** Explorer animation states. Turn/event clips are added in later steps. */
+/** Explorer animation states. Event clips are added in a later step. */
 export enum ExplorerAnimState {
   Idle,
   Walk,
+  Turn,
 }
+
+export type ExplorerTurnDirection = 'left' | 'right';
 
 /** Cross-fade duration between animation states, in seconds. */
 const CROSSFADE_SECONDS = 0.25;
@@ -16,6 +19,38 @@ const WALK_TIME_SCALE_MIN = 0.6;
 const WALK_TIME_SCALE_MAX = 1.6;
 /** Glide speeds below this (world units per second) play idle instead of walk. */
 const IDLE_SPEED_THRESHOLD = 0.05;
+/**
+ * Fade from a finished turn clip back to idle, kept at the 0.05 s cap: the
+ * caller snaps the mesh yaw by the clip's measured hips rotation at the same
+ * moment, so a normal cross-fade would wobble the already-rotated body.
+ */
+const TURN_FINISH_FADE_SECONDS = 0.05;
+
+/**
+ * Net hips yaw of a turn clip, measured from its own hips quaternion track
+ * (first keyframe -> last keyframe, signed about the hips parent's Y axis).
+ * For explorer.glb this is +2.139 rad (turn_left) / -2.139 rad
+ * (turn_right). Sign verified in Node with the posed skeleton: the
+ * shoulder-to-shoulder facing rotates +122.56 deg for turn_left and
+ * -122.56 deg for turn_right in world space — the same sign convention as
+ * the game's yaw (atan2(dx, dz), positive turns the mesh left).
+ */
+function measuredHipsYaw(clip: THREE.AnimationClip | undefined): number {
+  const track = clip?.tracks.find((t) => t.name.endsWith('Hips.quaternion'));
+  if (!track || track.values.length < 8) {
+    return 0;
+  }
+  const values = track.values;
+  const first = new THREE.Quaternion(values[0], values[1], values[2], values[3]);
+  const lastIndex = values.length - 4;
+  const last = new THREE.Quaternion(values[lastIndex], values[lastIndex + 1], values[lastIndex + 2], values[lastIndex + 3]);
+  if (first.dot(last) < 0) {
+    last.set(-last.x, -last.y, -last.z, -last.w);
+  }
+  const relative = first.clone().invert().multiply(last);
+  const angle = 2 * Math.acos(THREE.MathUtils.clamp(Math.abs(relative.w), -1, 1));
+  return angle * Math.sign(relative.y);
+}
 
 /**
  * Removes horizontal root drift from a clip's hips position track by pinning
@@ -51,8 +86,10 @@ export function stripHipsHorizontalDrift(clip: THREE.AnimationClip): void {
 /**
  * Drives the explorer's SkinnedMesh animation. Presentation only: the
  * backend owns every rule, and idle/walk here follows the measured glide
- * speed exactly like the guardians. Event clips (added in a later step)
- * play only on backend events, never inferred from positions.
+ * speed exactly like the guardians. Turn clips play only in place (the
+ * caller holds the mesh yaw, then adds the measured angle on finish).
+ * Event clips (added in a later step) play only on backend events, never
+ * inferred from positions.
  *
  * One AnimationMixer per explorer mesh (there is one hero), clips picked by
  * name, exactly one active action at a time plus the outgoing action during
@@ -62,8 +99,15 @@ export class ExplorerAnimator {
   private readonly mixer: THREE.AnimationMixer;
   private readonly idleAction: THREE.AnimationAction | null;
   private readonly walkAction: THREE.AnimationAction | null;
+  private readonly turnLeftAction: THREE.AnimationAction | null;
+  private readonly turnRightAction: THREE.AnimationAction | null;
+  /** Measured net hips yaw per turn clip (radians, signed), from the clips. */
+  private readonly turnAngles: Readonly<Record<ExplorerTurnDirection, number>>;
   private currentState: ExplorerAnimState | null = null;
   private currentAction: THREE.AnimationAction | null = null;
+  private activeTurnAngle: number | null = null;
+  private pendingFinishedTurnAngle: number | null = null;
+  private finishedTurnAngle: number | null = null;
   private disposed = false;
 
   constructor(mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) {
@@ -84,13 +128,94 @@ export class ExplorerAnimator {
       this.walkAction.clampWhenFinished = false;
     }
 
+    const turnLeftClip = animations.find((a) => a.name === 'turn_left');
+    const turnRightClip = animations.find((a) => a.name === 'turn_right');
+    this.turnLeftAction = turnLeftClip ? this.mixer.clipAction(turnLeftClip) : null;
+    this.turnRightAction = turnRightClip ? this.mixer.clipAction(turnRightClip) : null;
+    for (const turnAction of [this.turnLeftAction, this.turnRightAction]) {
+      if (turnAction) {
+        turnAction.loop = THREE.LoopOnce;
+        turnAction.clampWhenFinished = true;
+      }
+    }
+    this.turnAngles = {
+      left: measuredHipsYaw(turnLeftClip),
+      right: measuredHipsYaw(turnRightClip),
+    };
+    this.mixer.addEventListener('finished', this.handleFinished);
+
     // Start in idle directly: there is no previous action to cross-fade from.
     this.transitionTo(this.idleAction, ExplorerAnimState.Idle, 1);
   }
 
+  private readonly handleFinished = (event: {
+    readonly action: THREE.AnimationAction;
+    readonly direction: number;
+  }): void => {
+    if (
+      this.currentState === ExplorerAnimState.Turn &&
+      (event.action === this.turnLeftAction || event.action === this.turnRightAction) &&
+      this.activeTurnAngle !== null
+    ) {
+      // Consumed after mixer.update returns, so the fade to idle below does
+      // not re-enter the mixer while it is still updating.
+      this.pendingFinishedTurnAngle = this.activeTurnAngle;
+    }
+  };
+
   /** Current state, or null before the first transition / after dispose. */
   get state(): ExplorerAnimState | null {
     return this.currentState;
+  }
+
+  /** True while a turn clip is playing (LoopOnce, clamped at its end pose). */
+  get isTurning(): boolean {
+    return this.currentState === ExplorerAnimState.Turn;
+  }
+
+  /** Measured net hips yaw (radians, signed) that the given turn clip adds. */
+  measuredTurnAngle(direction: ExplorerTurnDirection): number {
+    return this.turnAngles[direction];
+  }
+
+  /**
+   * Start a turn clip in place. The caller holds the mesh yaw at the old
+   * heading while it plays; on finish, consumeFinishedTurnAngle yields the
+   * measured angle to add to the yaw. False if no such clip or already turning.
+   */
+  startTurn(direction: ExplorerTurnDirection): boolean {
+    if (this.disposed || this.isTurning) {
+      return false;
+    }
+    const action = direction === 'left' ? this.turnLeftAction : this.turnRightAction;
+    if (!action) {
+      return false;
+    }
+    this.activeTurnAngle = this.turnAngles[direction];
+    this.pendingFinishedTurnAngle = null;
+    this.finishedTurnAngle = null;
+    this.transitionTo(action, ExplorerAnimState.Turn, 1);
+    return true;
+  }
+
+  /** Cut a playing turn clip immediately (a move arrived during the turn). */
+  cancelTurn(): void {
+    this.turnLeftAction?.stop();
+    this.turnRightAction?.stop();
+    if (this.currentState === ExplorerAnimState.Turn) {
+      this.currentState = null;
+      this.currentAction = null;
+    }
+    this.activeTurnAngle = null;
+    this.pendingFinishedTurnAngle = null;
+    this.finishedTurnAngle = null;
+  }
+
+  /** Measured angle of the turn clip that finished on the latest update, reported once. */
+  consumeFinishedTurnAngle(): number | null {
+    const angle = this.finishedTurnAngle;
+    this.finishedTurnAngle = null;
+    return angle;
   }
 
   /**
@@ -99,6 +224,19 @@ export class ExplorerAnimator {
    */
   update(delta: number, speed: number): void {
     if (this.disposed) {
+      return;
+    }
+
+    if (this.currentState === ExplorerAnimState.Turn) {
+      // A turn clip owns the explorer until it finishes (or the caller cuts
+      // it via cancelTurn); glide speed does not interrupt it here.
+      this.mixer.update(delta);
+      if (this.pendingFinishedTurnAngle !== null) {
+        this.finishedTurnAngle = this.pendingFinishedTurnAngle;
+        this.pendingFinishedTurnAngle = null;
+        this.activeTurnAngle = null;
+        this.transitionTo(this.idleAction, ExplorerAnimState.Idle, 1, TURN_FINISH_FADE_SECONDS);
+      }
       return;
     }
 
@@ -121,8 +259,14 @@ export class ExplorerAnimator {
       return;
     }
     this.disposed = true;
+    this.mixer.removeEventListener('finished', this.handleFinished);
     this.idleAction?.stop();
     this.walkAction?.stop();
+    this.turnLeftAction?.stop();
+    this.turnRightAction?.stop();
+    this.activeTurnAngle = null;
+    this.pendingFinishedTurnAngle = null;
+    this.finishedTurnAngle = null;
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());
     this.currentAction = null;
