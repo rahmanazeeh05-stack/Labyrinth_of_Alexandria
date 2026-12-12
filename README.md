@@ -28,7 +28,7 @@ Requirements: Java 17+, Maven 3.9+, Node 20+. The Angular dev server forwards `/
 
 ## Controls
 
-- Move: arrow keys or W A S D, or the on-screen arrows. One key press is one step. While a step is running (server answer and walk animation) one more press waits in line, the others are ignored. Holding a key does not repeat.
+- Move: arrow keys or W A S D, or the on-screen arrows. Up walks forward, down steps backward, left and right turn the explorer on the spot (a turn is not a game turn and never moves her). Hold a key to keep going: up / down walk at a steady pace (one step every 0.4 s, server permitting), left / right keep turning. Every step is one server turn.
 - Moves into a wall are refused by the server, nothing is animated. After WON or LOST no key works.
 - Camera buttons: 1st-Person (eye height, looks the way the explorer faces), 3rd-Person (follows the explorer), Close-Up (click again to switch between explorer, guardian and gem), 3D Top-Down.
 - Mouse: drag to turn the camera around its target, wheel to zoom. The mouse never moves the explorer. In first person the mouse is off.
@@ -39,7 +39,7 @@ The start screen shows the levels the server sends with `GET /api/levels`. A new
 
 ## API
 
-See [docs/api.md](docs/api.md). Mazes: `catacombs` (text) and `hall` (JSON). Errors are structured JSON with no stack trace.
+See [docs/api.md](docs/api.md). Mazes: `catacombs` (text), `hall` (JSON), `serapeum` (text, 22x16) and `necropolis` (text, 30x22). Errors are structured JSON with no stack trace.
 
 ## Layout
 

@@ -7,7 +7,7 @@
     ["WALL", "FLOOR", "WALL", "LOOPHOLE", "FLOOR", "FLOOR", "FLOOR", "WALL", "FLOOR", "WALL"],
     ["WALL", "FLOOR", "WALL", "FLOOR", "WALL", "WALL", "WALL", "WALL", "FLOOR", "WALL"],
     ["WALL", "FLOOR", "FLOOR", "FLOOR", "WALL", "WELL", "FLOOR", "FLOOR", "FLOOR", "WALL"],
-    ["WALL", "WALL", "WALL", "FLOOR", "WALL", "FLOOR", "WALL", "WALL", "WALL", "WALL"],
+    ["WALL", "WALL", "WALL", "FLOOR", "FLOOR", "FLOOR", "WALL", "WALL", "WALL", "WALL"],
     ["WALL", "LOOPHOLE", "FLOOR", "FLOOR", "WALL", "FLOOR", "FLOOR", "FLOOR", "EXIT", "WALL"],
     ["WALL", "WALL", "WALL", "WALL", "WALL", "WALL", "WALL", "WALL", "WALL", "WALL"]
   ]

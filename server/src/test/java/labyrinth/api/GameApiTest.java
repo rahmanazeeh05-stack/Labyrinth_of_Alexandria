@@ -75,7 +75,7 @@ class GameApiTest {
         Mockito.when(facade.listMazes()).thenReturn(realFacade().listMazes());
         mvc.perform(get("/api/mazes"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$", hasSize(4)))
                 .andExpect(jsonPath("$[0].id", is("catacombs")));
     }
 
