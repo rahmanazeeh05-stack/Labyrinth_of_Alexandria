@@ -34,6 +34,20 @@ public final class TurnEventTranslator {
      * @throws NullPointerException if an argument is null
      */
     public List<GameEvent> translate(GameState state, List<TurnEffect> effects) {
+        return translate(state, effects, null);
+    }
+
+    /**
+     * Builds the events of one played turn, with the index of the enemy that
+     * caught the hero (set by the engine where the collision was detected).
+     *
+     * @param state the game as it is at the end of the turn
+     * @param effects what happened in the turn, see TurnEffect
+     * @param enemyIndex index of the catching enemy, or null for a well / no catch
+     * @return the events, never empty (HeroMoved is always there)
+     * @throws NullPointerException if an argument is null
+     */
+    public List<GameEvent> translate(GameState state, List<TurnEffect> effects, Integer enemyIndex) {
         Objects.requireNonNull(state);
         Objects.requireNonNull(effects);
         int turn = state.getTurn();
@@ -45,7 +59,7 @@ public final class TurnEventTranslator {
         for (TurnEffect effect : effects) {
             switch (effect) {
                 case LIFE_LOST_TO_WELL -> events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.WELL, lives));
-                case LIFE_LOST_TO_ENEMY -> events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.ENEMY, lives));
+                case LIFE_LOST_TO_ENEMY -> events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.ENEMY, lives, enemyIndex));
                 case TELEPORTED -> events.add(new GameEvent.TeleportedThroughLoophole(turn, hero));
                 case GEM_COLLECTED -> events.add(new GameEvent.GemCollected(turn, state.getGemsCollected(), lives));
                 case GEM_SPAWNED -> events.add(new GameEvent.GemSpawned(turn, newestGem(state)));

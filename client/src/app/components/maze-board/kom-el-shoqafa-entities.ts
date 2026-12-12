@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { stripHipsHorizontalDrift } from './explorer-animator';
 
 interface CachedGltfTemplate {
   readonly scene: THREE.Group;
@@ -10,7 +11,56 @@ interface CachedGltfTemplate {
 const gltfLoader = new GLTFLoader();
 const templateCache = new Map<string, Promise<CachedGltfTemplate | null>>();
 
-function loadNormalizedGltf(url: string, targetHeight: number): Promise<CachedGltfTemplate | null> {
+/**
+ * Bounding box of the posed body at idle time 0, SkinnedMesh vertices only
+ * (staff and other plain meshes are excluded). Returns null when there is
+ * no idle clip or no skinned mesh, so callers can fall back to setFromObject.
+ * The temporary mixer is released afterwards; the template keeps the idle
+ * pose, which is also the pose each GuardianAnimator starts from.
+ */
+function measurePosedSkinnedBox(
+  root: THREE.Group,
+  animations: readonly THREE.AnimationClip[],
+): THREE.Box3 | null {
+  const idleClip = animations.find((a) => a.name === 'idle');
+  if (!idleClip) {
+    return null;
+  }
+
+  const measureMixer = new THREE.AnimationMixer(root);
+  const idleAction = measureMixer.clipAction(idleClip);
+  idleAction.play();
+  measureMixer.setTime(0);
+  root.updateMatrixWorld(true);
+
+  const box = new THREE.Box3();
+  const vertex = new THREE.Vector3();
+  root.traverse((obj) => {
+    const skinned = obj as THREE.SkinnedMesh;
+    if (!skinned.isSkinnedMesh) {
+      return;
+    }
+    const position = skinned.geometry.getAttribute('position');
+    if (!position) {
+      return;
+    }
+    for (let i = 0; i < position.count; i++) {
+      skinned.getVertexPosition(i, vertex);
+      vertex.applyMatrix4(skinned.matrixWorld);
+      box.expandByPoint(vertex);
+    }
+  });
+
+  measureMixer.stopAllAction();
+  measureMixer.uncacheRoot(measureMixer.getRoot());
+  return box.isEmpty() ? null : box;
+}
+
+function loadNormalizedGltf(
+  url: string,
+  targetHeight: number,
+  stripDriftClips: readonly string[] = [],
+): Promise<CachedGltfTemplate | null> {
   const cached = templateCache.get(url);
   if (cached) {
     return cached;
@@ -20,17 +70,30 @@ function loadNormalizedGltf(url: string, targetHeight: number): Promise<CachedGl
       url,
       (gltf) => {
         const root = gltf.scene;
-        const box = new THREE.Box3().setFromObject(root);
+        // Strip horizontal root drift from the named clips once, on the
+        // cached template, before any mixer binds them (hit/death fall ~1 m).
+        for (const clipName of stripDriftClips) {
+          const clip = gltf.animations.find((a) => a.name === clipName);
+          if (clip) {
+            stripHipsHorizontalDrift(clip);
+          }
+        }
+        // Measure height in the posed idle (time 0), over SkinnedMesh parts
+        // only. The bind pose is a T-pose with a sideways staff, so the old
+        // setFromObject(root) measured arms-out/staff bounds (Y = 1.900),
+        // not the standing body (idle Y = 1.878 for anubis.glb).
+        // getVertexPosition applies skinning, unlike geometry bounding boxes.
+        const posedBox = measurePosedSkinnedBox(root, gltf.animations);
+        const box = posedBox ?? new THREE.Box3().setFromObject(root);
         const size = new THREE.Vector3();
         box.getSize(size);
         const scale = size.y > 0 ? targetHeight / size.y : 1;
         root.scale.setScalar(scale);
 
-        // Ground min.y = 0 and center X/Z
-        const scaledBox = new THREE.Box3().setFromObject(root);
+        // Ground min.y = 0 and center X/Z, using the same posed box.
         const center = new THREE.Vector3();
-        scaledBox.getCenter(center);
-        root.position.set(-center.x, -scaledBox.min.y, -center.z);
+        box.getCenter(center);
+        root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
 
         root.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
@@ -55,13 +118,14 @@ function attachGltfWithFallback(
   url: string,
   targetHeight: number,
   fallbackBuilder: () => THREE.Group,
-  onMixerReady?: (mixer: THREE.AnimationMixer) => void,
+  onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void,
+  stripDriftClips: readonly string[] = [],
 ): THREE.Group {
   const container = new THREE.Group();
   const fallback = fallbackBuilder();
   container.add(fallback);
 
-  void loadNormalizedGltf(url, targetHeight).then((template) => {
+  void loadNormalizedGltf(url, targetHeight, stripDriftClips).then((template) => {
     if (!template) {
       return;
     }
@@ -70,25 +134,116 @@ function attachGltfWithFallback(
     container.add(cloned);
 
     if (template.animations.length > 0 && onMixerReady) {
-      const mixer = new THREE.AnimationMixer(cloned);
-      mixer.clipAction(template.animations[0]).play();
-      onMixerReady(mixer);
+      // Do NOT autoplay animations[0] here. Each guardian gets its own
+      // AnimationMixer via GuardianAnimator, which picks clips by name.
+      onMixerReady(container, template.animations);
     }
   });
 
   return container;
 }
 
-export function createHeroModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
-  return attachGltfWithFallback('/models/explorer.glb', 1.7, buildHumanExplorer, onMixerReady);
+export function createHeroModel(
+  onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void,
+): THREE.Group {
+  // Scaled to 1.7 m from the posed idle (time 0) SkinnedMesh box, the same
+  // measurement as the guardians. hit/death get their root drift stripped.
+  return attachGltfWithFallback('/models/explorer.glb', 1.7, buildHumanExplorer, onMixerReady, ['hit', 'death']);
 }
 
-export function createGuardianModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
+export function createGuardianModel(onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void): THREE.Group {
   return attachGltfWithFallback('/models/anubis.glb', 1.9, buildAnubisGuardian, onMixerReady);
 }
 
 export function createGemModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
-  return attachGltfWithFallback('/models/gem.glb', 0.65, buildCarnelianScarab, onMixerReady);
+  void onMixerReady;
+  return buildCarnelianScarab();
+}
+
+export interface LanternParts {
+  readonly group: THREE.Group;
+  readonly light: THREE.PointLight;
+  readonly flame: THREE.Mesh;
+}
+
+/**
+ * Procedural hand lantern (no new asset): gold cap/base, glass body with an
+ * emissive flame sphere, torus ring handle, and a warm PointLight. The group
+ * origin is the grip point; the lantern hangs below it.
+ */
+export function buildLantern(): LanternParts {
+  const group = new THREE.Group();
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.3 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xffc37a,
+    emissive: 0xcc7722,
+    emissiveIntensity: 0.55,
+    transparent: true,
+    opacity: 0.32,
+    roughness: 0.4,
+    metalness: 0,
+  });
+
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.007, 8, 20), goldMat);
+  handle.position.y = -0.02;
+  group.add(handle);
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8), goldMat);
+  stem.position.y = -0.07;
+  group.add(stem);
+
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, 0.028, 14), goldMat);
+  cap.position.y = -0.095;
+  group.add(cap);
+
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.044, 0.085, 14), glassMat);
+  glass.position.y = -0.145;
+  group.add(glass);
+
+  const flame = new THREE.Mesh(
+    new THREE.SphereGeometry(0.017, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xffb45e }),
+  );
+  flame.scale.set(1, 1.5, 1);
+  flame.position.y = -0.145;
+  group.add(flame);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.022, 14), goldMat);
+  base.position.y = -0.198;
+  group.add(base);
+
+  const light = new THREE.PointLight(0xffb36b, 2, 18, 2);
+  light.position.y = -0.145;
+  group.add(light);
+
+  return { group, light, flame };
+}
+
+/**
+ * Parents a lantern to the explorer's left-hand bone so it follows the
+ * animation (grip baked by the bone, handle hanging below the fist).
+ * Returns null when the bone is absent (fallback model).
+ */
+export function attachLanternToExplorer(container: THREE.Group): LanternParts | null {
+  let hand: THREE.Object3D | null = null;
+  container.traverse((obj) => {
+    if (obj.name === 'mixamorigLeftHand') {
+      hand = obj;
+    }
+  });
+  if (!hand) {
+    return null;
+  }
+  const lantern = buildLantern();
+  // The Explorer_Rig parent carries scale 0.01 (the GLB is authored in
+  // centimetres under it); compensate so the lantern is metre-sized.
+  lantern.group.scale.setScalar(100);
+  // Bone -Y points back up the forearm; flip so the lantern hangs past the
+  // fist along +Y, and shift a few rig units (cm) out to the fingers.
+  lantern.group.rotation.x = Math.PI;
+  lantern.group.position.set(0, 3, 0);
+  (hand as THREE.Object3D).add(lantern.group);
+  return lantern;
 }
 
 export function buildHumanExplorer(): THREE.Group {
