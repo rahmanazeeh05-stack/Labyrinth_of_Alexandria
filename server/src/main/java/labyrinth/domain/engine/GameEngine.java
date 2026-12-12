@@ -1,5 +1,6 @@
 package labyrinth.domain.engine;
 
+import labyrinth.domain.creation.EnemyPlacement;
 import labyrinth.domain.model.GameState;
 
 import java.util.List;
@@ -36,6 +37,24 @@ public class GameEngine extends TurnEngine {
     @Override
     protected void moveEnemies(List<TurnEffect> effects) {
         enemyMover.moveEnemies(state(), random);
+    }
+
+    /**
+     * After the enemies have taken their step, if the hero lost a life and is still alive,
+     * every guardian is moved away from the ENTRANCE (spec 2.2 is silent on this; see README).
+     * The last life leaves them where they stood, because the game is already over.
+     */
+    @Override
+    protected void recheckCollisions(List<TurnEffect> effects) {
+        super.recheckCollisions(effects);
+        if (!state().getHero().isAlive()) {
+            return;
+        }
+        if (!effects.contains(TurnEffect.LIFE_LOST_TO_WELL)
+                && !effects.contains(TurnEffect.LIFE_LOST_TO_ENEMY)) {
+            return;
+        }
+        EnemyPlacement.relocateAll(state(), random);
     }
 
     @Override
