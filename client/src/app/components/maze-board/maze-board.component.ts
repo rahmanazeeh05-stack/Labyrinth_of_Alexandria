@@ -462,23 +462,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
-  /**
-   * True when the current step is nearly over, for the hero and for every guardian. The next
-   * step may then be requested while the last one is still gliding, so a held key walks on
-   * without stopping at every cell, and no guardian is left more than one cell behind.
-   */
-  private canAcceptStep(): boolean {
-    const heroLeft = Math.hypot(this.targetFocus.x - this.heroX.value, this.targetFocus.z - this.heroZ.value);
-    if (heroLeft > CHAIN_DISTANCE) {
-      return false;
-    }
-    return this.enemyTargets.every((target, idx) => {
-      const x = this.enemyX[idx];
-      const z = this.enemyZ[idx];
-      return !x || !z || Math.hypot(target.x - x.value, target.z - z.value) <= CHAIN_DISTANCE;
-    });
-  }
-
   /** C key: switches to the next view mode (1st person, 3rd person, close-up, 2D view, and round again). */
   cycleCameraMode(): void {
     const next = (CAMERA_ORDER.indexOf(this.cameraMode) + 1) % CAMERA_ORDER.length;
