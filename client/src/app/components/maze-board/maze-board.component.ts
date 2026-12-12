@@ -43,6 +43,9 @@ import {
 
 export type CameraMode = '1st' | '3rd' | 'closeup' | 'iso';
 
+/** The order the C key walks through the four view modes. */
+const CAMERA_ORDER: readonly CameraMode[] = ['1st', '3rd', 'closeup', 'iso'];
+
 const KEY_TO_DIRECTION: Readonly<Record<string, Direction>> = {
   ArrowUp: 'UP',
   ArrowDown: 'DOWN',
@@ -230,12 +233,25 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.renderer.setSize(width, height);
   };
 
+  private readonly preventMiddleClick = (event: MouseEvent): void => {
+    if (event.button === 1) {
+      event.preventDefault();
+    }
+  };
+
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (key === 'c') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.cycleCameraMode();
+      }
+      return;
+    }
     const dir = KEY_TO_DIRECTION[key];
     if (!dir) {
       return;
@@ -315,6 +331,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       cancelAnimationFrame(this.animationFrameId);
     }
     window.removeEventListener('resize', this.handleResize);
+    this.renderer?.domElement.removeEventListener('mousedown', this.preventMiddleClick);
     this.timer.dispose();
     this.explorerAnimator?.dispose();
     this.disposeLanternParts();
@@ -466,8 +483,42 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
+  /** C key: switches to the next view mode (1st person, 3rd person, close-up, 2D view, and round again). */
+  cycleCameraMode(): void {
+    const next = (CAMERA_ORDER.indexOf(this.cameraMode) + 1) % CAMERA_ORDER.length;
+    this.setCameraMode(CAMERA_ORDER[next]);
+  }
+
+  /**
+   * Mouse controls of the camera. In the 3D views the camera turns only while the mouse wheel
+   * is pressed down and dragged (scrolling the wheel still zooms). The 2D view keeps the
+   * classic orbit controls: left button turns, right button pans.
+   */
+  private applyMouseScheme(mode: CameraMode): void {
+    const controls = this.orbitControls;
+    if (!controls) {
+      return;
+    }
+    if (mode === 'iso') {
+      controls.mouseButtons = {
+        LEFT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.DOLLY,
+        RIGHT: THREE.MOUSE.PAN,
+      };
+      controls.enablePan = true;
+    } else {
+      controls.mouseButtons = {
+        LEFT: null,
+        MIDDLE: THREE.MOUSE.ROTATE,
+        RIGHT: null,
+      };
+      controls.enablePan = false;
+    }
+  }
+
   setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
+    this.applyMouseScheme(mode);
     this.camera.far = mode === 'iso' ? 220 : 60;
     this.camera.updateProjectionMatrix();
     if (this.heroMesh) {
@@ -645,6 +696,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.orbitControls.minDistance = 1.2;
     this.orbitControls.maxDistance = 45;
     this.orbitControls.maxPolarAngle = Math.PI / 2 - 0.05;
+    this.applyMouseScheme(this.cameraMode);
+    // Pressing the wheel would start the browser's auto-scroll cursor; the camera needs it instead.
+    this.renderer.domElement.addEventListener('mousedown', this.preventMiddleClick);
 
     this.textures = createKomElShoqafaTextures();
     window.addEventListener('resize', this.handleResize);

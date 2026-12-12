@@ -1424,7 +1424,7 @@ export function buildKomElShoqafaScene(
 
   const overheadRoot = ceilingGroup ?? group;
 
-  // Sculpted painted tomb ceiling (inside ceilingGroup so 3D Top-Down stays unobstructed)
+  // Sculpted painted tomb ceiling (inside ceilingGroup so the 2D View stays unobstructed)
   const ceilingGeo = new THREE.PlaneGeometry(totalW, totalH, width * 2, height * 2);
   const posAttr = ceilingGeo.attributes['position'];
   for (let i = 0; i < posAttr.count; i++) {
