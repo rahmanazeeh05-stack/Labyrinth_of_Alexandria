@@ -1,6 +1,7 @@
 import {
   AfterViewInit,
   Component,
+  inject,
   ElementRef,
   EventEmitter,
   HostListener,
@@ -15,9 +16,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Direction, GameState } from '../../models/game.models';
+import { GameEventService } from '../../services/game-event.service';
 import {
   KOM_CELL_SIZE,
+  SceneEffects,
   buildKomElShoqafaScene,
+  createSceneEffects,
 } from './kom-el-shoqafa-builder';
 import {
   attachLanternToExplorer,
@@ -57,14 +61,23 @@ const GUARDIAN_TURN_SMOOTH_TIME = 0.14;
 /** Speed limits: three cells per second when walking, about 14 radians per second when turning. */
 const MAX_WALK_SPEED = KOM_CELL_SIZE * 3;
 const MAX_TURN_SPEED = 14;
-/** Minimum time between two 90-degree turns, so a held key does not spin the hero. */
-const TURN_INTERVAL_MS = 150;
+/** Walking pace while a key is held: one step per this many milliseconds (bigger = slower). */
+const HELD_STEP_INTERVAL_MS = 400;
+/**
+ * A turn happens once per key press (holding the key does not keep turning). This is only a
+ * guard against a key bouncing or a double click: two presses closer than this count as one.
+ */
+const TURN_INTERVAL_MS = 120;
+/** The HUD compass only hears about a new heading when it changed by at least this many degrees. */
+const HEADING_EMIT_STEP_DEG = 0.25;
 /** A standing hero starts walking once the turn is nearly finished (radians, about 20 degrees). */
 const TURN_BEFORE_WALK = 0.35;
 /** Any jump bigger than this (loophole, respawn, restart) snaps instead of sliding through walls. */
 const SNAP_DISTANCE = KOM_CELL_SIZE * 1.5;
 /** An enemy only changes its heading when it still has at least this far to go. */
 const HEADING_MIN_DISTANCE = 0.08;
+/** How many wall sconces really light the scene at once (the nearest ones to the hero). */
+const SCONCE_POOL_SIZE = 16;
 /** Height of the first-person camera bob while walking, in world units (0 switches it off). */
 const HEAD_BOB = 0.035;
 /**
@@ -93,15 +106,22 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   cameraMode: CameraMode = '1st';
 
+  private readonly eventService = inject(GameEventService);
+  private readonly effects: SceneEffects = createSceneEffects();
+  private lastEmittedHeading = Number.NaN;
+
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(62, 1, 0.25, 110);
   private readonly boardGroup = new THREE.Group();
+  private readonly ceilingGroup = new THREE.Group();
   private readonly actorGroup = new THREE.Group();
   private readonly gemGroup = new THREE.Group();
   private readonly fog = new THREE.FogExp2(0x070504, 0.042);
   private readonly hemiLight = new THREE.HemisphereLight(0xd9b88c, 0x1a120b, 0.1);
   private readonly overviewDirLight = new THREE.DirectionalLight(0xf3dfc0, 0.0);
   private readonly lanternLight = new THREE.PointLight(0xffb35c, 1.7, 11, 1.45);
+  private readonly sconceSpots: THREE.Vector3[] = [];
+  private readonly sconcePool: THREE.PointLight[] = [];
   private readonly timer = new THREE.Timer();
   private readonly targetFocus = new THREE.Vector3();
   private readonly currentFocus = new THREE.Vector3();
@@ -119,6 +139,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private displayYaw = 0;
   private lastCameraYaw = 0;
   private lastTurnAt = 0;
+  private lastStepAt = 0;
+  /** Keys and buttons that are down right now. The frame loop repeats them, not the operating system. */
+  private readonly held = new Set<Direction>();
   private readonly tmpDir = new THREE.Vector3();
   private closeUpTarget: 'hero' | 'enemy' | 'gem' = 'hero';
   private textures: KomElShoqafaTextureSet | null = null;
@@ -197,7 +220,57 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
     event.preventDefault();
-    this.emitMove(dir);
+    if (event.repeat) {
+      return; // the frame loop repeats held keys; the OS repeat delay would make it stutter
+    }
+    this.held.add(dir);
+    this.pressNow(dir);
+  }
+
+  @HostListener('window:keyup', ['$event'])
+  onKeyUp(event: KeyboardEvent): void {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const dir = KEY_TO_DIRECTION[key];
+    if (dir) {
+      this.held.delete(dir);
+    }
+  }
+
+  @HostListener('window:blur')
+  onWindowBlur(): void {
+    this.held.clear(); // never keep walking after the window lost focus
+  }
+
+  /** An on-screen arrow was pressed down (it stays held until released). */
+  holdStart(direction: Direction): void {
+    this.held.add(direction);
+    this.pressNow(direction);
+  }
+
+  /** An on-screen arrow was released (or the pointer left it). */
+  holdEnd(direction: Direction): void {
+    this.held.delete(direction);
+  }
+
+  /**
+   * Repeats the held keys every frame, but only for walking (UP / DOWN). LEFT / RIGHT are not
+   * repeated: one press turns the view exactly 90 degrees, however long the key stays down.
+   */
+  private driveHeldKeys(): void {
+    if (this.held.size === 0) {
+      return;
+    }
+    const walk: Direction | null = this.held.has('UP') ? 'UP' : this.held.has('DOWN') ? 'DOWN' : null;
+    if (walk && performance.now() - this.lastStepAt >= HELD_STEP_INTERVAL_MS) {
+      this.pressNow(walk);
+    }
+  }
+
+  /** Handles a press at once; a step that was really requested restarts the held-key pace. */
+  private pressNow(direction: Direction): void {
+    if (this.emitMove(direction) && (direction === 'UP' || direction === 'DOWN')) {
+      this.lastStepAt = performance.now();
+    }
   }
 
   ngAfterViewInit(): void {
@@ -226,6 +299,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lanternParts = null;
     this.guardianAnimators.forEach((a) => a.dispose());
     this.disposeObjectTree(this.boardGroup);
+    this.disposeObjectTree(this.ceilingGroup);
     this.disposeObjectTree(this.actorGroup);
     this.disposeObjectTree(this.gemGroup);
     this.textures?.dispose();
@@ -235,8 +309,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.renderer?.forceContextLoss();
   }
 
+  /** The on-screen arrows are only disabled when the game is over (not while a request runs). */
   get controlsDisabled(): boolean {
-    return this.isMoving || this.gameState.status !== 'IN_PROGRESS';
+    return this.gameState.status !== 'IN_PROGRESS';
   }
 
   /**
@@ -245,9 +320,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
    * Turning never moves the hero and never costs a turn. Only UP / DOWN ask the server to
    * play a turn; the server then decides whether it is a wall, a well, and so on.
    */
-  emitMove(direction: Direction): void {
+  emitMove(direction: Direction): boolean {
     if (this.gameState.status !== 'IN_PROGRESS') {
-      return;
+      return false;
     }
     if (direction === 'LEFT' || direction === 'RIGHT') {
       const now = performance.now();
@@ -255,16 +330,18 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.lastTurnAt = now;
         this.turnView(direction);
       }
-      return;
+      return false;
     }
-    // Only a request already in flight (controlsDisabled) blocks the next
-    // step. Glide/turn animation state never gates input: a move that
-    // arrives during a guardian turn clip cuts that clip (see
-    // updateGuardians) and the springs simply retarget.
-    if (this.controlsDisabled) {
-      return;
+    // Only a request already in flight blocks the next step. Glide/turn
+    // animation state never gates input (no chain-distance gate): a held-key
+    // move that arrives during a turn clip cuts that clip (see updateHero /
+    // updateGuardians) and the springs simply retarget. Returning false
+    // leaves the held-key pace untouched, so driveHeldKeys retries at once.
+    if (this.isMoving || this.controlsDisabled) {
+      return false;
     }
     this.moveRequested.emit(this.resolveDirection(direction));
+    return true;
   }
 
   /** Turns the first-person view by 90 degrees without moving (a pure view change). */
@@ -370,9 +447,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
+    this.camera.far = mode === 'iso' ? 220 : 60;
+    this.camera.updateProjectionMatrix();
     if (this.heroMesh) {
       this.heroMesh.visible = mode !== '1st';
     }
+    this.ceilingGroup.visible = mode === '1st' || mode === 'closeup';
     if (this.orbitControls) {
       this.orbitControls.enabled = mode === 'closeup' || mode === '3rd' || mode === 'iso';
     }
@@ -407,20 +487,20 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Per-camera-mode lighting (the normal, non-dark look). */
   private applyCameraLighting(mode: CameraMode): void {
     if (mode === 'iso') {
-      this.fog.density = 0.005;
-      this.hemiLight.intensity = 0.55;
-      this.overviewDirLight.intensity = 0.85;
+      this.fog.density = 0.004;
+      this.hemiLight.intensity = 0.62;
+      this.overviewDirLight.intensity = 0.92;
       this.scene.environmentIntensity = 0.28;
     } else if (mode === 'closeup') {
       this.fog.density = 0.015;
-      this.hemiLight.intensity = 0.48;
+      this.hemiLight.intensity = 0.52;
       this.overviewDirLight.intensity = 0.35;
       this.scene.environmentIntensity = 0.25;
     } else {
-      this.fog.density = 0.042;
-      this.hemiLight.intensity = 0.1;
+      this.fog.density = 0.036;
+      this.hemiLight.intensity = 0.24;
       this.overviewDirLight.intensity = 0.0;
-      this.scene.environmentIntensity = 0.08;
+      this.scene.environmentIntensity = 0.14;
     }
   }
 
@@ -443,6 +523,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.overviewDirLight.visible = false;
       this.scene.environmentIntensity = 0;
       this.lanternLight.intensity = 0;
+      this.sconcePool.forEach((light) => {
+        light.visible = false;
+      });
     } else {
       this.scene.background = new THREE.Color(0x0c0906);
       this.scene.fog = this.fog;
@@ -492,7 +575,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -520,10 +603,18 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.scene.add(this.overviewDirLight);
     this.scene.add(this.overviewDirLight.target);
     this.lanternLight.castShadow = true;
-    this.lanternLight.shadow.mapSize.set(1024, 1024);
+    this.lanternLight.shadow.mapSize.set(512, 512);
+    this.lanternLight.shadow.camera.far = 12;
     this.lanternLight.shadow.bias = -0.001;
     this.scene.add(this.lanternLight);
+    for (let i = 0; i < SCONCE_POOL_SIZE; i++) {
+      const light = new THREE.PointLight(0xffa94d, 1.65, 14, 1.25);
+      light.visible = false;
+      this.sconcePool.push(light);
+      this.scene.add(light);
+    }
     this.scene.add(this.boardGroup);
+    this.scene.add(this.ceilingGroup);
     this.scene.add(this.actorGroup);
     this.scene.add(this.gemGroup);
 
@@ -545,12 +636,20 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const gridKey = this.gameState.cells.map((row) => row.join(',')).join('|');
     if (this.lastGridKey !== gridKey) {
       this.disposeObjectTree(this.boardGroup);
+      this.disposeObjectTree(this.ceilingGroup);
+      this.sconceSpots.length = 0;
+      this.effects.spinners.length = 0;
+      this.effects.pulses.length = 0;
+      this.effects.sparks.length = 0;
       buildKomElShoqafaScene(
         this.boardGroup,
         this.gameState.cells,
         this.gameState.width,
         this.gameState.height,
         this.textures,
+        this.sconceSpots,
+        this.effects,
+        this.ceilingGroup,
       );
       this.lastGridKey = gridKey;
     }
@@ -563,7 +662,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     // After a lost life the hero is back on the entrance: put her there at once, facing the corridor.
     const lives = this.gameState.hero.lives;
     const onEntrance = this.gameState.cells[this.gameState.hero.y]?.[this.gameState.hero.x] === 'ENTRANCE';
-    if (lives < this.lastLives && onEntrance && this.gameState.turn > 0) {
+    // The server's LifeLost event is the source of truth; the drop in lives stays as a fallback.
+    const lifeLost = lives < this.lastLives || (this.gameState.events ?? []).some((e) => e.type === 'LifeLost');
+    if (lifeLost && onEntrance && this.gameState.turn > 0) {
       this.heroSnapPending = true;
       this.heroYaw = this.openFacingYaw();
       this.displayYaw = this.heroYaw;
@@ -850,8 +951,11 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const elapsed = this.timer.getElapsed();
       this.elapsedSeconds = elapsed;
 
+      this.driveHeldKeys();
       this.updateHero(delta);
       this.updateGuardians(delta, elapsed);
+      this.updateSceneEffects(delta, elapsed);
+      this.publishHeading();
 
       if (!this.reducedMotion) {
         this.lanternLight.intensity = this.darkMode ? 0 : 1.65 + Math.sin(elapsed * 5.5) * 0.1;
@@ -873,10 +977,83 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
 
       this.lanternLight.position.set(this.currentFocus.x, 1.85, this.currentFocus.z);
+      this.updateSconceLights();
       this.updateCamera();
       this.renderer?.render(this.scene, this.camera);
     };
     tick();
+  }
+
+  /** Spins the loophole vortexes and breathes the exit light and the pit glow. */
+  private updateSceneEffects(delta: number, elapsed: number): void {
+    if (this.reducedMotion) {
+      return;
+    }
+    for (const spinner of this.effects.spinners) {
+      spinner.object.rotation.z += spinner.speed * delta;
+    }
+    for (const pulse of this.effects.pulses) {
+      const wave = 0.5 + 0.5 * Math.sin(elapsed * pulse.speed + pulse.phase);
+      pulse.material.opacity = pulse.base + pulse.amplitude * wave;
+    }
+    for (const spark of this.effects.sparks) {
+      const attr = spark.positions;
+      for (let i = 0; i < spark.count; i++) {
+        const life = ((elapsed * spark.speed + spark.phases[i]) % 1);
+        const angle = spark.phases[i] * Math.PI * 14 + elapsed * 3.2;
+        const spread = 0.045 * (1 - life * 0.4);
+        attr.setXYZ(
+          i,
+          Math.cos(angle) * spread,
+          life * 0.42,
+          Math.sin(angle) * spread,
+        );
+      }
+      attr.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Tells the HUD compass which way the explorer looks. Heading is a compass angle: 0 = north
+   * (map up, world -z), 90 = east, clockwise. The body faces (sin yaw, cos yaw) in (x, z), so
+   * heading = 180 - yaw in degrees (yaw PI faces up = 0, yaw PI/2 faces right = 90).
+   */
+  private publishHeading(): void {
+    const heading = (((180 - THREE.MathUtils.radToDeg(this.displayYaw)) % 360) + 360) % 360;
+    const moved = Math.abs(((heading - this.lastEmittedHeading + 540) % 360) - 180);
+    if (Number.isNaN(this.lastEmittedHeading) || moved >= HEADING_EMIT_STEP_DEG) {
+      this.lastEmittedHeading = heading;
+      this.eventService.emitHeading(heading);
+    }
+  }
+
+  /** Keeps the nearest sconces/braziers lit and fades distant ones smoothly so lamps never pop on. */
+  private updateSconceLights(): void {
+    if (this.darkMode) {
+      // Dark mode is lantern-only: the pooled sconce lights stay off. The
+      // sconce fixtures themselves are untouched geometry in the scene.
+      this.sconcePool.forEach((light) => {
+        light.visible = false;
+      });
+      return;
+    }
+    const fx = this.currentFocus.x;
+    const fz = this.currentFocus.z;
+    const nearest = [...this.sconceSpots]
+      .sort((a, b) => (a.x - fx) ** 2 + (a.z - fz) ** 2 - ((b.x - fx) ** 2 + (b.z - fz) ** 2))
+      .slice(0, this.sconcePool.length);
+    this.sconcePool.forEach((light, idx) => {
+      const spot = nearest[idx];
+      if (!spot) {
+        light.visible = false;
+        return;
+      }
+      const dist = Math.hypot(spot.x - fx, spot.z - fz);
+      const fade = Math.max(0, Math.min(1, (26 - dist) / 10));
+      light.visible = fade > 0.01;
+      light.intensity = 1.65 * fade;
+      light.position.copy(spot);
+    });
   }
 
   /** Moves and turns the explorer for one frame. Position and facing follow springs, not straight lines. */
@@ -1165,7 +1342,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const child = root.children[0];
       root.remove(child);
       this.disposeObjectTree(child);
-      if (child instanceof THREE.Mesh || child instanceof THREE.Points) {
+      if (child instanceof THREE.Sprite) {
+        child.material.dispose();
+      } else if (child instanceof THREE.Mesh || child instanceof THREE.Points) {
         child.geometry.dispose();
         if (Array.isArray(child.material)) {
           child.material.forEach((m) => m.dispose());

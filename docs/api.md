@@ -15,7 +15,7 @@ Base URL: `http://localhost:8080`. All bodies are JSON. This file is the frozen 
 | POST `/api/games/{id}/restart` | none | 200, GameState | 404 GAME_NOT_FOUND |
 | DELETE `/api/games/{id}` | none | 204 | 404 GAME_NOT_FOUND |
 
-Mazes: `catacombs` (text format, 12x9) and `hall` (JSON format, 10x9).
+Mazes: `catacombs` (text format, 12x9), `hall` (JSON format, 10x9), `serapeum` (text, 22x16) and `necropolis` (text, 30x22). Loopholes pair up in reading order (left to right, top to bottom): the 1st with the 2nd, the 3rd with the 4th. Every shipped maze can be won without stepping on a well or loophole.
 `level` is case-insensitive and one of the ids from `GET /api/levels`. The shipped ones are `EASY` (2 enemies, random walk), `MEDIUM` (3, greedy chase), `HARD` (4, shortest-path chase). A new level is one strategy class plus one `register(...)` line in `RegistryConfig`, and it shows up in the list by itself. `direction` is one of `UP`, `DOWN`, `LEFT`, `RIGHT`.
 A move into a wall or off the grid is rejected with 400 and does not consume a turn. A move on a WON or LOST game is rejected with 409.
 The same `seed` with the same maze, level and moves always replays identically. Restart keeps the maze, level and seed, so the layout is the same.
