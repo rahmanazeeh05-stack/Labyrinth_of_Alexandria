@@ -13,6 +13,7 @@ import {
   MazeSummary,
 } from './models/game.models';
 import { GameService } from './services/game.service';
+import { SoundService } from './services/sound.service';
 
 @Component({
   selector: 'app-root',
@@ -23,6 +24,7 @@ import { GameService } from './services/game.service';
 })
 export class AppComponent implements OnInit {
   private readonly gameService = inject(GameService);
+  private readonly soundService = inject(SoundService);
   private readonly destroyRef = inject(DestroyRef);
 
   mazes: readonly MazeSummary[] = [];
@@ -80,6 +82,8 @@ export class AppComponent implements OnInit {
   }
 
   onStartRequested(request: CreateGameRequest): void {
+    // Inside the ENTER click gesture, so autoplay policies allow the ambience.
+    this.soundService.startAmbience();
     this.isStarting = true;
     this.isOfflinePreview = false;
     this.errorMessage = null;
@@ -171,6 +175,7 @@ export class AppComponent implements OnInit {
   onNewGameRequested(): void {
     const activeId = this.gameState?.gameId;
     if (!activeId || this.isOfflinePreview) {
+      this.soundService.stopAll();
       this.gameState = null;
       this.isOfflinePreview = false;
       this.darkMode = false;
@@ -183,6 +188,7 @@ export class AppComponent implements OnInit {
       .deleteGame(activeId)
       .pipe(
         finalize(() => {
+          this.soundService.stopAll();
           this.isEndingAction = false;
           this.gameState = null;
           this.darkMode = false;

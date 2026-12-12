@@ -97,6 +97,18 @@
   text-transform: uppercase;
 }
 
+.mute-btn {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--palette-taupe);
+  background: rgba(18, 10, 4, 0.55);
+  border: 1px solid rgba(151, 131, 115, 0.45);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
 .event-toast {
   position: fixed;
   top: 76px;

@@ -3,6 +3,7 @@ import { Component, DestroyRef, OnDestroy, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EventType, GameEvent, Hud } from '../../models/game.models';
 import { GameEventService } from '../../services/game-event.service';
+import { SoundService } from '../../services/sound.service';
 
 const MAX_LIVES = 5;
 
@@ -25,7 +26,16 @@ const EVENT_LABELS: Readonly<Record<EventType, string>> = {
 })
 export class HudComponent implements OnDestroy {
   private readonly eventService = inject(GameEventService);
+  readonly soundService = inject(SoundService);
   private readonly destroyRef = inject(DestroyRef);
+
+  get muted(): boolean {
+    return this.soundService.muted;
+  }
+
+  toggleMute(): void {
+    this.soundService.toggleMuted();
+  }
 
   readonly heartSlots: readonly number[] = Array.from({ length: MAX_LIVES }, (_, i) => i);
   hud: Hud | null = null;

@@ -89,6 +89,15 @@
         <span>{{ data.gems }} · T{{ data.turn }}</span>
       </div>
       <span class="level-tag">{{ data.level }}</span>
+      <button
+        type="button"
+        class="mute-btn"
+        (click)="toggleMute()"
+        [attr.aria-label]="muted ? 'Unmute sound' : 'Mute sound'"
+        [attr.aria-pressed]="muted"
+      >
+        Sound: {{ muted ? 'OFF' : 'ON' }}
+      </button>
     </div>
   </header>
 
