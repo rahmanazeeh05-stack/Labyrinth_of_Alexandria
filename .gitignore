@@ -12,6 +12,10 @@ client/.angular/
 .DS_Store
 # Source art / oversized intermediates (runtime models live in client/public/models/)
 node_modules/
+assets-source/**/*.glb
+assets-source/**/*.fbx
+assets-source/**/*.blend
+assets-source/**/*.blend1
 assets-source/backup/
 assets-source/explorer/*_2M.glb
 *_2M.glb
