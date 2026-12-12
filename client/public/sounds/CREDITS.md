@@ -15,3 +15,12 @@
 | item-pickup.mp3 | item-pickup-3-540193 (yodguard) | Pixabay |
 | victory.mp3 | victory-fanfare-152480 (universfield) | Pixabay |
 | game-over.mp3 | game-over-417465 (alphix) | Pixabay |
+
+## Prop models (client/public/models/props/)
+
+| File | Source | Generator |
+|---|---|---|
+| wall-torch.glb | Modelled procedurally in Blender (no photo reference) | `assets-source/props/prepare_props.py` (Blender 5.3, bpy), flame alpha texture painted procedurally |
+| floor-sconce.glb | Modelled procedurally in Blender (no photo reference) | `assets-source/props/prepare_props.py` (Blender 5.3, bpy), flame alpha texture painted procedurally |
+
+Antique photogrammetry scans (`assets-source/props/0.glb` blue canopic jar, `1.glb` Sekhmet statue, `3.glb` sand canopic jar, plus larger unidentified scans) were provided in-repo by the team; no separate reference photos exist in the repo. Their budgeted cleanup (decimation timed out beyond 900 s in Blender for the first jar) is scripted in the same `prepare_props.py` but no cleaned antique GLB is shipped yet — the procedural canopic jar / ushabti / Sekhmet builders remain the runtime antiques until that cleanup completes within budget.

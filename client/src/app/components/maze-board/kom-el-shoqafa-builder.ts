@@ -1,9 +1,56 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CellType } from '../../models/game.models';
 import { KomElShoqafaTextureSet } from './kom-el-shoqafa-textures';
 
 export const KOM_CELL_SIZE = 3;
 export const KOM_WALL_HEIGHT = 2.9;
+
+/**
+ * Runtime prop GLBs (client/public/models/props), prepared by
+ * assets-source/props/prepare_props.py. Templates are loaded once and
+ * cloned per placement (shared geometry/materials). The procedural
+ * builders remain as fallbacks: their tagged parts are swapped out only
+ * when a GLB actually loaded. Props are cosmetic only.
+ */
+const propLoader = new GLTFLoader();
+const propTemplateCache = new Map<string, Promise<THREE.Object3D | null>>();
+
+function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
+  let cached = propTemplateCache.get(url);
+  if (!cached) {
+    cached = propLoader
+      .loadAsync(url)
+      .then((gltf) => gltf.scene as THREE.Object3D)
+      .catch(() => null);
+    propTemplateCache.set(url, cached);
+  }
+  return cached;
+}
+
+function swapInProp(
+  container: THREE.Group,
+  url: string,
+  remove: (child: THREE.Object3D) => boolean,
+): void {
+  void loadPropTemplate(url).then((template) => {
+    if (!template) {
+      return;
+    }
+    const clone = template.clone(true);
+    clone.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).castShadow = true;
+      }
+    });
+    for (const child of [...container.children]) {
+      if (remove(child)) {
+        container.remove(child);
+      }
+    }
+    container.add(clone);
+  });
+}
 
 /** Something that spins every frame (the loophole vortex). */
 export interface Spinner {
@@ -356,20 +403,24 @@ function buildFloorBrazier(
   const group = new THREE.Group();
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.08, 12), mats.bronze);
+  base.name = 'propBody';
   base.position.y = 0.04;
   group.add(base);
 
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.42, 10), mats.bronze);
+  stem.name = 'propBody';
   stem.position.y = 0.28;
   stem.castShadow = true;
   group.add(stem);
 
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.12, 0.13, 14), mats.bronze);
+  basin.name = 'propBody';
   basin.position.y = 0.54;
   basin.castShadow = true;
   group.add(basin);
 
   const coals = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.04, 12), mats.flame);
+  coals.name = 'propBody';
   coals.position.y = 0.6;
   group.add(coals);
 
@@ -382,8 +433,10 @@ function buildFloorBrazier(
     toneMapped: false,
   });
   const fire = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 10), fireMat);
+  fire.name = 'propFlame';
   fire.position.y = 0.72;
   group.add(fire);
+  swapInProp(group, '/models/props/floor-sconce.glb', (c) => c.name === 'propBody' || c.name === 'propFlame');
 
   if (effects) {
     effects.pulses.push({
@@ -928,17 +981,20 @@ function addWallSconce(
 
   // Iron wall mount ring & bracket
   const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.06), mats.darkStone);
+  bracket.name = 'propBody';
   bracket.position.set(lateralOffset, -0.06, 0.03);
   sconce.add(bracket);
 
   // Angled wooden/iron torch handle
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.018, 0.34, 8), mats.darkStone);
+  handle.name = 'propBody';
   handle.position.set(lateralOffset, 0.02, 0.13);
   handle.rotation.x = 0.42;
   sconce.add(handle);
 
   // Iron fire basket cage at the torch head
   const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.036, 0.1, 10), mats.bronze);
+  basket.name = 'propBody';
   basket.position.set(lateralOffset, 0.16, 0.2);
   sconce.add(basket);
 
@@ -947,6 +1003,7 @@ function addWallSconce(
     new THREE.SphereGeometry(0.05, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xff6a1a, toneMapped: false }),
   );
+  coal.name = 'propBody';
   coal.position.set(lateralOffset, 0.2, 0.2);
   sconce.add(coal);
 
@@ -960,6 +1017,7 @@ function addWallSconce(
     toneMapped: false,
   });
   const outerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.24, 10), flameMat);
+  outerFlame.name = 'propFlame';
   outerFlame.position.set(lateralOffset, 0.3, 0.2);
   sconce.add(outerFlame);
 
@@ -973,8 +1031,10 @@ function addWallSconce(
     toneMapped: false,
   });
   const innerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.15, 8), coreMat);
+  innerFlame.name = 'propFlame';
   innerFlame.position.set(lateralOffset, 0.27, 0.2);
   sconce.add(innerFlame);
+  swapInProp(sconce, '/models/props/wall-torch.glb', (c) => c.name === 'propBody' || c.name === 'propFlame');
 
   if (effects) {
     const phase = wallGroup.position.x + wallGroup.position.z + lateralOffset;
