@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 
-/** Explorer animation states. Event clips are added in a later step. */
 export enum ExplorerAnimState {
   Idle,
   Walk,
   Turn,
+  Pickup,
+  Hit,
+  Death,
+  Victory,
 }
 
 export type ExplorerTurnDirection = 'left' | 'right';
@@ -88,8 +91,9 @@ export function stripHipsHorizontalDrift(clip: THREE.AnimationClip): void {
  * backend owns every rule, and idle/walk here follows the measured glide
  * speed exactly like the guardians. Turn clips play only in place (the
  * caller holds the mesh yaw, then adds the measured angle on finish).
- * Event clips (added in a later step) play only on backend events, never
- * inferred from positions.
+ * Event clips play only on the backend events documented in the README
+ * (GemCollected -> pickup, LifeLost -> hit, GameEnded WON -> victory loop,
+ * GameEnded LOST -> death), never inferred from positions.
  *
  * One AnimationMixer per explorer mesh (there is one hero), clips picked by
  * name, exactly one active action at a time plus the outgoing action during
@@ -101,6 +105,10 @@ export class ExplorerAnimator {
   private readonly walkAction: THREE.AnimationAction | null;
   private readonly turnLeftAction: THREE.AnimationAction | null;
   private readonly turnRightAction: THREE.AnimationAction | null;
+  private readonly pickupAction: THREE.AnimationAction | null;
+  private readonly hitAction: THREE.AnimationAction | null;
+  private readonly deathAction: THREE.AnimationAction | null;
+  private readonly victoryAction: THREE.AnimationAction | null;
   /** Measured net hips yaw per turn clip (radians, signed), from the clips. */
   private readonly turnAngles: Readonly<Record<ExplorerTurnDirection, number>>;
   private currentState: ExplorerAnimState | null = null;
@@ -108,6 +116,8 @@ export class ExplorerAnimator {
   private activeTurnAngle: number | null = null;
   private pendingFinishedTurnAngle: number | null = null;
   private finishedTurnAngle: number | null = null;
+  private pendingFinishedPickup = false;
+  private pendingFinishedHit = false;
   private disposed = false;
 
   constructor(mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) {
@@ -142,6 +152,22 @@ export class ExplorerAnimator {
       left: measuredHipsYaw(turnLeftClip),
       right: measuredHipsYaw(turnRightClip),
     };
+
+    const eventClip = (name: string, loopOnce: boolean): THREE.AnimationAction | null => {
+      const clip = animations.find((a) => a.name === name);
+      if (!clip) {
+        return null;
+      }
+      const action = this.mixer.clipAction(clip);
+      action.loop = loopOnce ? THREE.LoopOnce : THREE.LoopRepeat;
+      action.clampWhenFinished = loopOnce;
+      return action;
+    };
+    this.pickupAction = eventClip('pickup', true);
+    this.hitAction = eventClip('hit', true);
+    this.deathAction = eventClip('death', true);
+    this.victoryAction = eventClip('victory', false);
+
     this.mixer.addEventListener('finished', this.handleFinished);
 
     // Start in idle directly: there is no previous action to cross-fade from.
@@ -160,6 +186,12 @@ export class ExplorerAnimator {
       // Consumed after mixer.update returns, so the fade to idle below does
       // not re-enter the mixer while it is still updating.
       this.pendingFinishedTurnAngle = this.activeTurnAngle;
+    }
+    if (this.currentState === ExplorerAnimState.Pickup && event.action === this.pickupAction) {
+      this.pendingFinishedPickup = true;
+    }
+    if (this.currentState === ExplorerAnimState.Hit && event.action === this.hitAction) {
+      this.pendingFinishedHit = true;
     }
   };
 
@@ -218,6 +250,64 @@ export class ExplorerAnimator {
     return angle;
   }
 
+  /** True while an event clip (pickup/hit) is playing. */
+  get isPlayingEventClip(): boolean {
+    return this.currentState === ExplorerAnimState.Pickup || this.currentState === ExplorerAnimState.Hit;
+  }
+
+  /**
+   * GemCollected -> pickup (LoopOnce, timeScale 1). Cross-fades back to
+   * idle/walk by glide speed when it finishes; walking interrupts it.
+   */
+  playPickup(): boolean {
+    if (this.disposed || !this.pickupAction || this.currentState === ExplorerAnimState.Pickup) {
+      return false;
+    }
+    if (this.currentState === ExplorerAnimState.Death || this.currentState === ExplorerAnimState.Victory) {
+      return false;
+    }
+    this.pendingFinishedPickup = false;
+    this.transitionTo(this.pickupAction, ExplorerAnimState.Pickup, 1);
+    return true;
+  }
+
+  /**
+   * LifeLost -> hit (LoopOnce). Cross-fades back to idle/walk by glide speed
+   * when it finishes; walking interrupts it. Death/victory take precedence.
+   */
+  playHit(): boolean {
+    if (this.disposed || !this.hitAction || this.currentState === ExplorerAnimState.Hit) {
+      return false;
+    }
+    if (this.currentState === ExplorerAnimState.Death || this.currentState === ExplorerAnimState.Victory) {
+      return false;
+    }
+    this.pendingFinishedHit = false;
+    this.transitionTo(this.hitAction, ExplorerAnimState.Hit, 1);
+    return true;
+  }
+
+  /** GameEnded LOST -> death (LoopOnce). Holds the last frame; nothing transitions out. */
+  playDeath(): boolean {
+    if (this.disposed || !this.deathAction || this.currentState === ExplorerAnimState.Death) {
+      return false;
+    }
+    this.transitionTo(this.deathAction, ExplorerAnimState.Death, 1);
+    return true;
+  }
+
+  /** GameEnded WON -> victory (looping on the end screen until a new game resets the animator). */
+  playVictory(): boolean {
+    if (this.disposed || !this.victoryAction || this.currentState === ExplorerAnimState.Victory) {
+      return false;
+    }
+    if (this.currentState === ExplorerAnimState.Death) {
+      return false;
+    }
+    this.transitionTo(this.victoryAction, ExplorerAnimState.Victory, 1);
+    return true;
+  }
+
   /**
    * Drive idle/walk from the measured glide speed (world units per second):
    * walk timeScale = speed / (1.4 / 1.23), clamped to 0.6-1.6.
@@ -237,6 +327,35 @@ export class ExplorerAnimator {
         this.activeTurnAngle = null;
         this.transitionTo(this.idleAction, ExplorerAnimState.Idle, 1, TURN_FINISH_FADE_SECONDS);
       }
+      return;
+    }
+
+    if (
+      this.currentState === ExplorerAnimState.Pickup ||
+      this.currentState === ExplorerAnimState.Hit
+    ) {
+      if (speed >= IDLE_SPEED_THRESHOLD) {
+        // Gliding: walk wins. Falling through cross-fades into walk below.
+        this.pendingFinishedPickup = false;
+        this.pendingFinishedHit = false;
+      } else {
+        this.mixer.update(delta);
+        const finished =
+          (this.currentState === ExplorerAnimState.Pickup && this.pendingFinishedPickup) ||
+          (this.currentState === ExplorerAnimState.Hit && this.pendingFinishedHit);
+        if (finished) {
+          this.pendingFinishedPickup = false;
+          this.pendingFinishedHit = false;
+          this.transitionTo(this.idleAction, ExplorerAnimState.Idle, 1);
+        }
+        return;
+      }
+    }
+
+    if (this.currentState === ExplorerAnimState.Death || this.currentState === ExplorerAnimState.Victory) {
+      // Terminal end-screen clips: death holds its last frame (clamped),
+      // victory loops. Glide speed never transitions out of either.
+      this.mixer.update(delta);
       return;
     }
 
@@ -264,6 +383,12 @@ export class ExplorerAnimator {
     this.walkAction?.stop();
     this.turnLeftAction?.stop();
     this.turnRightAction?.stop();
+    this.pickupAction?.stop();
+    this.hitAction?.stop();
+    this.deathAction?.stop();
+    this.victoryAction?.stop();
+    this.pendingFinishedPickup = false;
+    this.pendingFinishedHit = false;
     this.activeTurnAngle = null;
     this.pendingFinishedTurnAngle = null;
     this.finishedTurnAngle = null;
