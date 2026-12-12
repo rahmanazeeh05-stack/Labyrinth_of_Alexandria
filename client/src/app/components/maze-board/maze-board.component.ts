@@ -22,6 +22,7 @@ import {
   SceneEffects,
   buildKomElShoqafaScene,
   createSceneEffects,
+  swapInProp,
 } from './kom-el-shoqafa-builder';
 import {
   buildLantern,
@@ -980,6 +981,16 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         if (!this.lanternParts) {
           this.lanternParts = buildLantern();
           this.scene.add(this.lanternParts.grip);
+          // User scan (lantern.glb, prepared at 0.28 m) becomes the hanging
+          // body under the existing grip/hinge rig; procedural body parts
+          // stay as fallback until it loads. Flame/lights stay ours.
+          swapInProp(
+            this.lanternParts.body,
+            '/models/props/lantern.glb',
+            (c) => c.name === 'lanternBodyPart',
+            1,
+            -0.28,
+          );
         }
         this.leftArmBones = getLeftArmBones(mesh);
         if (this.leftArmBones) {
