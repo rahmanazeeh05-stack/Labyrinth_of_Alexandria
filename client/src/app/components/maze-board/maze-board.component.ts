@@ -889,14 +889,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.buildActors();
     }
     // Enemies are NOT recreated on every turn: they keep their mesh and glide to the new cell.
-    this.gameState.enemies.forEach((enemy, idx) => {
-      const nx = enemy.x * KOM_CELL_SIZE;
-      const nz = enemy.y * KOM_CELL_SIZE;
-      if (Math.hypot(nx - this.enemyTargets[idx].x, nz - this.enemyTargets[idx].z) > SNAP_DISTANCE) {
-        this.enemySnapPending[idx] = true;
-      }
-      this.enemyTargets[idx].set(nx, 0, nz);
-    });
+    // During a LifeLost hold, keep catch-cell steps and ignore the scatter jump so the
+    // attack can play; the jump is applied after the explorer respawns.
+    this.applyEnemyServerPositions(this.pendingRespawnTimer > 0);
     this.syncPendingAttackEvent();
     this.syncGameEndedRoarEvent();
     this.syncGems();
@@ -914,6 +909,29 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     this.lastRoarTurn = ended.turn;
     this.guardianAnimators.forEach((animator) => animator.playRoar());
+  }
+
+  /**
+   * Copies the server's enemy cells into the glide targets. While the explorer
+   * is still playing the LifeLost sequence, a jump bigger than one cell is the
+   * post-respawn scatter and must wait.
+   */
+  private applyEnemyServerPositions(holdLongJumps = false): void {
+    this.gameState.enemies.forEach((enemy, idx) => {
+      if (!this.enemyTargets[idx]) {
+        return;
+      }
+      const nx = enemy.x * KOM_CELL_SIZE;
+      const nz = enemy.y * KOM_CELL_SIZE;
+      const dist = Math.hypot(nx - this.enemyTargets[idx].x, nz - this.enemyTargets[idx].z);
+      if (holdLongJumps && dist > SNAP_DISTANCE) {
+        return;
+      }
+      if (dist > SNAP_DISTANCE) {
+        this.enemySnapPending[idx] = true;
+      }
+      this.enemyTargets[idx].set(nx, 0, nz);
+    });
   }
 
   /**
@@ -1194,6 +1212,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           this.heroMesh.rotation.y = dest.yaw;
           this.heroMesh.rotation.z = 0;
         }
+        this.applyEnemyServerPositions(false);
       }
       return;
     }

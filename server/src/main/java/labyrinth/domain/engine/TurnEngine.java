@@ -151,6 +151,8 @@ public class TurnEngine extends TurnProcessor {
     }
 
     // Takes a life and sends the hero back to the entrance. At 0 lives the game is lost.
+    // Guardian positions are unchanged here. GameEngine relocates them after this turn's
+    // enemy step, using the seeded RandomSource, so they cannot camp the entrance.
     private void loseLife(TurnEffect reason, List<TurnEffect> effects) {
         Hero hero = state().getHero();
         hero.loseLife();
