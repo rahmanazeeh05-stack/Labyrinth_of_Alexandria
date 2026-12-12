@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { AudioSettingsService } from './audio-settings.service';
 import { GameEventService } from './game-event.service';
 
 /**
@@ -34,7 +35,10 @@ export class SoundService {
 
   muted = false;
 
-  constructor(private readonly gameEvents: GameEventService) {
+  constructor(
+    private readonly gameEvents: GameEventService,
+    private readonly audioSettings: AudioSettingsService,
+  ) {
     try {
       this.muted = localStorage.getItem('labyrinth-muted') === '1';
     } catch {
@@ -70,6 +74,7 @@ export class SoundService {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.audioSettings.soundMuted = muted;
     try {
       localStorage.setItem('labyrinth-muted', muted ? '1' : '0');
     } catch {
@@ -136,7 +141,8 @@ export class SoundService {
   }
 
   private playOneShot(src: string, volume: number): void {
-    if (this.muted || this.disposed) {
+    // Either mute switch silences one-shots (ours or main's audio toggles).
+    if (this.muted || this.audioSettings.soundMuted || this.disposed) {
       return;
     }
     const audio = new Audio(src);

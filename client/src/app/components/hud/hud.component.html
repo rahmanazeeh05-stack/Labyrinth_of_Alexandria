@@ -7,37 +7,72 @@
     role="region"
     aria-label="Explorer HUD"
   >
-    <!-- Top-Left Cluster (3): Faceted Hearts (1) + Inline Coords -->
+    <!-- Far left: hearts (lives) that pop out of the screen -->
     <div class="left-cluster">
       <div class="hearts" [attr.aria-label]="data.lives + ' of 5 lives remaining'">
         @for (slot of heartSlots; track slot) {
           <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
+            class="heart"
             [class.heart-lost]="slot >= data.lives"
+            [class.heart-new]="slot === data.lives - 1 && activeReaction === 'GemCollected'"
+            [style.animation-delay]="slot * 0.18 + 's'"
+            viewBox="0 0 24 24"
+            width="36"
+            height="36"
             aria-hidden="true"
           >
-            <polygon
-              points="12,21 3,11 7,4 12,7 17,4 21,11"
-              fill="#b83b32"
-              stroke="#dcd6d0"
-              stroke-width="1.2"
+            <defs>
+              <radialGradient [attr.id]="'heartFill' + slot" cx="35%" cy="28%" r="80%">
+                <stop offset="0%" stop-color="#ff8a7a" />
+                <stop offset="45%" stop-color="#d8302a" />
+                <stop offset="100%" stop-color="#7d0f14" />
+              </radialGradient>
+            </defs>
+            <path
+              d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+              [attr.fill]="'url(#heartFill' + slot + ')'"
+              stroke="#f5d9cf"
+              stroke-width="0.9"
+              stroke-linejoin="round"
             />
-            <polygon points="12,21 12,7 17,4 21,11" fill="#8c261f" />
+            <path d="M5.2 7.2c.5-1.9 2.1-3 3.8-2.7" fill="none" stroke="#fff" stroke-opacity="0.75" stroke-width="1.5" stroke-linecap="round" />
+            <ellipse cx="8" cy="8.2" rx="1.5" ry="1" fill="#fff" fill-opacity="0.55" transform="rotate(-30 8 8.2)" />
           </svg>
         }
       </div>
-      <span class="coords-txt">X:{{ data.x }} Y:{{ data.y }}</span>
     </div>
 
-    <!-- Top-Center Cluster (1): Sun-Dial Compass (2) rotated by bearingDeg -->
+    <!-- Middle: room for the Settings button, then gems, turn, level and position -->
+    <div class="center-cluster">
+      <div class="gems-turn" [class.plaque-pop]="activeReaction === 'GemCollected'">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <ellipse cx="12" cy="13" rx="6" ry="8" fill="#a82814" stroke="#dcd6d0" stroke-width="1.5" />
+          <line x1="12" y1="8" x2="12" y2="21" stroke="#dcd6d0" stroke-width="1" />
+          <circle cx="12" cy="5.5" r="2.2" fill="#a82814" stroke="#dcd6d0" stroke-width="1" />
+        </svg>
+        <span>{{ data.gems }} · T{{ data.turn }}</span>
+      </div>
+      <span class="level-tag">{{ data.level }}</span>
+      <span class="coords-txt">X:{{ data.x }} Y:{{ data.y }}</span>
+      <button
+        type="button"
+        class="mute-btn"
+        (click)="toggleMute()"
+        [attr.aria-label]="muted ? 'Unmute sound' : 'Mute sound'"
+        [attr.aria-pressed]="muted"
+      >
+        Sound: {{ muted ? 'OFF' : 'ON' }}
+      </button>
+    </div>
+
+    <!-- Far right: compass -->
+    <div class="right-cluster">
     <div
-      class="center-cluster"
+      class="compass-cluster"
       [attr.aria-label]="'Nearest exit lies ' + exitCardinal + ', bearing ' + (data.bearingDeg | number: '1.0-0') + ' degrees'"
       title="Needle points to the nearest exit relative to where you look. The number is the exit's compass direction (0 = north, 90 = east), not a distance."
     >
-      <svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true">
+      <svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true">
         <defs>
           <radialGradient id="brassBezel" cx="35%" cy="30%" r="70%">
             <stop offset="0%" stop-color="#e3c078" />
@@ -77,27 +112,6 @@
       </svg>
       <span class="bearing-txt">{{ data.bearingDeg | number: '1.0-0' }}° {{ exitCardinal }}</span>
     </div>
-
-    <!-- Top-Right Cluster (1): Scarab Gem (1) + Turn / Level -->
-    <div class="right-cluster">
-      <div class="gems-turn" [class.plaque-pop]="activeReaction === 'GemCollected'">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-          <ellipse cx="12" cy="13" rx="6" ry="8" fill="#a82814" stroke="#dcd6d0" stroke-width="1.5" />
-          <line x1="12" y1="8" x2="12" y2="21" stroke="#dcd6d0" stroke-width="1" />
-          <circle cx="12" cy="5.5" r="2.2" fill="#a82814" stroke="#dcd6d0" stroke-width="1" />
-        </svg>
-        <span>{{ data.gems }} · T{{ data.turn }}</span>
-      </div>
-      <span class="level-tag">{{ data.level }}</span>
-      <button
-        type="button"
-        class="mute-btn"
-        (click)="toggleMute()"
-        [attr.aria-label]="muted ? 'Unmute sound' : 'Mute sound'"
-        [attr.aria-pressed]="muted"
-      >
-        Sound: {{ muted ? 'OFF' : 'ON' }}
-      </button>
     </div>
   </header>
 

@@ -1,0 +1,28 @@
+<div class="menu-root">
+  <button
+    type="button"
+    class="settings-btn"
+    [class.open]="isOpen"
+    [attr.aria-expanded]="isOpen"
+    aria-haspopup="true"
+    (click)="toggle()"
+  >
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+    Settings
+  </button>
+
+  @if (isOpen) {
+    <div class="backdrop" (click)="close()" aria-hidden="true"></div>
+    <div class="panel" role="menu" aria-label="Game settings">
+      <button type="button" role="menuitem" class="item" (click)="choose(retryRequested)">Retry</button>
+      <button type="button" role="menuitem" class="item" (click)="choose(newExpeditionRequested)">New Expedition</button>
+      <button type="button" role="menuitem" class="item" (click)="choose(mainMenuRequested)">Main Menu</button>
+      <div class="divider"></div>
+      <div class="audio-row">
+        <app-audio-toggles></app-audio-toggles>
+      </div>
+    </div>
+  }
+</div>
