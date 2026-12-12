@@ -7,7 +7,7 @@ A maze game: a Spring Boot server owns every rule, an Angular client draws the b
 From the repository root, each in its own terminal:
 
 ```bash
-mvn -f server/pom.xml spring-boot:ru                   # 1. API on http://localhost:8080
+mvn -f server/pom.xml spring-boot:run                   # 1. API on http://localhost:8080
 ```
 ```
 cd client                                      # 2. UI on http://localhost:420
