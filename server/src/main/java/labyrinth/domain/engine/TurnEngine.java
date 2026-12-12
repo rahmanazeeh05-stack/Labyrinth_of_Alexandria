@@ -23,6 +23,8 @@ public class TurnEngine extends TurnProcessor {
     private final LoopholePairs loopholes;
     /** Index (in enemy order) of the enemy that cost a life this turn, or null. */
     private Integer enemyCollisionIndex;
+    /** Whether a gem added a life earlier in this turn, before a later collision. */
+    private boolean gemLifeGainedThisTurn;
 
     /**
      * Creates an engine for one game.
@@ -74,6 +76,7 @@ public class TurnEngine extends TurnProcessor {
     @Override
     protected void applyCell(List<TurnEffect> effects) {
         enemyCollisionIndex = null;
+        gemLifeGainedThisTurn = false;
         Position cell = state().getHero().getPosition();
         applyCellType(cell, effects);
         pickUpGem(effects);
@@ -113,7 +116,7 @@ public class TurnEngine extends TurnProcessor {
             return;
         }
         if (state().removeGemAt(state().getHero().getPosition())) {
-            state().getHero().gainLife();
+            gemLifeGainedThisTurn = state().getHero().gainLife();
             state().recordGemCollected();
             effects.add(TurnEffect.GEM_COLLECTED);
         }
@@ -155,6 +158,11 @@ public class TurnEngine extends TurnProcessor {
     // enemy step, using the seeded RandomSource, so they cannot camp the entrance.
     private void loseLife(TurnEffect reason, List<TurnEffect> effects) {
         Hero hero = state().getHero();
+        if (gemLifeGainedThisTurn) {
+            // A gem cannot cancel the cost of a death on the same turn.
+            hero.loseLife();
+            gemLifeGainedThisTurn = false;
+        }
         hero.loseLife();
         hero.moveTo(entrance);
         effects.add(reason);
