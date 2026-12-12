@@ -7,10 +7,15 @@ A maze game: a Spring Boot server owns every rule, an Angular client draws the b
 From the repository root, each in its own terminal:
 
 ```bash
-mvn -f server/pom.xml spring-boot:run                    # 1. API on http://localhost:8080
-cd client
+mvn -f server/pom.xml spring-boot:ru                   # 1. API on http://localhost:8080
+```
+```
+cd client                                      # 2. UI on http://localhost:420
 npm ci
-npx ng serve --proxy-config proxy.conf.json   # 2. UI on http://localhost:4200
+npx ng serve --proxy-config proxy.conf.json   
+```
+
+```
 mvn -f server/pom.xml clean verify                       # 3. tests + 80% JaCoCo gate, report in server/target/site/jacoco
 ```
 
