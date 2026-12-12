@@ -149,6 +149,14 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Snapshots taken when a hero turn clip starts (move-arrival cut detection). */
   private readonly heroTurnSnapshotTarget = new THREE.Vector3();
   private heroTurnSnapshotYaw = 0;
+  /** Explorer event clips already started, keyed by turn+type (reset per game). */
+  private readonly explorerEventKeys = new Set<string>();
+  /** Elapsed loop time in seconds, for the teleport fade. */
+  private elapsedSeconds = 0;
+  /** Start time of the current teleport fade, or -1 when none is running. */
+  private teleportFadeStart = -1;
+  /** Original transparent/opacity per hero material, captured at fade start. */
+  private readonly teleportMaterials = new Map<THREE.Material, { transparent: boolean; opacity: number }>();
   private walkPhase = 0;
   // A jump of the server position (loophole, respawn, restart) must snap. It is detected when the
   // new state arrives, by comparing the old and the new cell, never by the distance to the model
@@ -538,7 +546,98 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.heroTurn.snap(this.heroYaw);
     }
 
+    this.processExplorerEvents();
     this.syncEntities();
+  }
+
+  /**
+   * Starts explorer clips for the backend events of this turn, once each.
+   * Mapping (README): GemCollected -> pickup, LifeLost -> hit,
+   * TeleportedThroughLoophole -> 0.3 s fade at the new position,
+   * GameEnded WON -> victory loop, GameEnded LOST -> death holding its last
+   * frame. Nothing is inferred from positions; the entrance snap after a
+   * life loss is the existing backend-position logic in syncBoard, consumed
+   * the frame after the hit clip starts.
+   */
+  private processExplorerEvents(): void {
+    const animator = this.explorerAnimator;
+    if (!animator) {
+      return;
+    }
+    for (const event of this.gameState.events) {
+      const key = `${event.turn}:${event.type}`;
+      if (this.explorerEventKeys.has(key)) {
+        continue;
+      }
+      this.explorerEventKeys.add(key);
+      switch (event.type) {
+        case 'GemCollected':
+          animator.playPickup();
+          break;
+        case 'LifeLost':
+          animator.playHit();
+          break;
+        case 'TeleportedThroughLoophole':
+          this.startTeleportFade();
+          break;
+        case 'GameEnded':
+          if (event.status === 'WON') {
+            animator.playVictory();
+          } else if (event.status === 'LOST') {
+            animator.playDeath();
+          }
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  /** Begins the 0.3 s scale/opacity dip shown at the teleport destination. */
+  private startTeleportFade(): void {
+    if (!this.heroMesh) {
+      return;
+    }
+    this.teleportFadeStart = this.elapsedSeconds;
+    this.teleportMaterials.clear();
+    this.heroMesh.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) {
+        return;
+      }
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        if (!this.teleportMaterials.has(material)) {
+          this.teleportMaterials.set(material, { transparent: material.transparent, opacity: material.opacity });
+        }
+      }
+    });
+  }
+
+  /**
+   * Advances the teleport fade; returns the mesh scale factor for this frame
+   * and restores the materials' original transparency when it ends.
+   */
+  private applyTeleportFade(): number {
+    if (this.teleportFadeStart < 0) {
+      return 1;
+    }
+    const progress = (this.elapsedSeconds - this.teleportFadeStart) / 0.3;
+    if (progress >= 1) {
+      for (const [material, original] of this.teleportMaterials) {
+        material.transparent = original.transparent;
+        material.opacity = original.opacity;
+      }
+      this.teleportMaterials.clear();
+      this.teleportFadeStart = -1;
+      return 1;
+    }
+    const dip = Math.sin(Math.max(0, progress) * Math.PI);
+    for (const [material, original] of this.teleportMaterials) {
+      material.transparent = true;
+      material.opacity = original.opacity * (1 - 0.65 * dip);
+    }
+    return 1 - 0.3 * dip;
   }
 
   private syncEntities(): void {
@@ -629,6 +728,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.pendingAttackIndex = -1;
     this.lastAttackTurn = -1;
     this.lastRoarTurn = -1;
+    this.explorerEventKeys.clear();
+    this.teleportFadeStart = -1;
+    this.teleportMaterials.clear();
     this.heroX.snap(this.currentFocus.x);
     this.heroZ.snap(this.currentFocus.z);
     this.heroTurn.snap(this.displayYaw);
@@ -697,6 +799,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.timer.update();
       const delta = Math.min(this.timer.getDelta(), 0.1);
       const elapsed = this.timer.getElapsed();
+      this.elapsedSeconds = elapsed;
 
       this.updateHero(delta);
       this.updateGuardians(delta, elapsed);
@@ -793,6 +896,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
         this.heroMesh.rotation.y = this.displayYaw;
         this.heroMesh.rotation.z = 0;
+        this.heroMesh.scale.setScalar(this.applyTeleportFade());
       }
       return;
     }
@@ -804,6 +908,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.heroMesh.position.set(this.currentFocus.x, Math.abs(Math.sin(this.walkPhase * 2)) * 0.06 * amount, this.currentFocus.z);
       this.heroMesh.rotation.y = this.displayYaw;
       this.heroMesh.rotation.z = Math.sin(this.walkPhase) * 0.05 * amount;
+      this.heroMesh.scale.setScalar(this.applyTeleportFade());
     }
   }
 
