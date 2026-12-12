@@ -221,7 +221,10 @@ export function createGemModel(onMixerReady?: (mixer: THREE.AnimationMixer) => v
 }
 
 export interface LanternParts {
-  readonly group: THREE.Group;
+  /** Handle rig welded to the fist/belt anchor (bar + ring). Origin = grip centre. */
+  readonly grip: THREE.Group;
+  /** Hanging body on a hinge below the grip; pendulum swing applies here only. */
+  readonly body: THREE.Group;
   readonly light: THREE.PointLight;
   readonly spot: THREE.SpotLight;
   readonly flame: THREE.Mesh;
@@ -229,12 +232,13 @@ export interface LanternParts {
 }
 
 /**
- * Procedural hand lantern (no new asset): gold cap/base, glass body with an
- * emissive flame sphere, torus ring handle, and a warm PointLight. The group
- * origin is the grip point; the lantern hangs below it.
+ * Procedural hand lantern: a grip (bail bar + ring) she holds, and a body
+ * (stem, cap, glass, flame, base, lights) hanging from it on a hinge.
  */
 export function buildLantern(): LanternParts {
-  const group = new THREE.Group();
+  const grip = new THREE.Group();
+  const body = new THREE.Group();
+  grip.add(body);
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.3 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0xffc37a,
@@ -248,19 +252,26 @@ export function buildLantern(): LanternParts {
 
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.007, 8, 20), goldMat);
   handle.position.y = -0.02;
-  group.add(handle);
+  grip.add(handle);
+
+  // Horizontal bail bar through the fist: the curled fingers close over it
+  // and the body hangs below (+Y is up, the grip origin is the grip centre).
+  const bail = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.11, 8), goldMat);
+  bail.rotation.z = Math.PI / 2;
+  bail.position.y = 0.005;
+  grip.add(bail);
 
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8), goldMat);
   stem.position.y = -0.07;
-  group.add(stem);
+  body.add(stem);
 
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, 0.028, 14), goldMat);
   cap.position.y = -0.095;
-  group.add(cap);
+  body.add(cap);
 
   const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.044, 0.085, 14), glassMat);
   glass.position.y = -0.145;
-  group.add(glass);
+  body.add(glass);
 
   const flame = new THREE.Mesh(
     new THREE.SphereGeometry(0.017, 10, 10),
@@ -268,32 +279,25 @@ export function buildLantern(): LanternParts {
   );
   flame.scale.set(1, 1.5, 1);
   flame.position.y = -0.145;
-  group.add(flame);
+  body.add(flame);
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.022, 14), goldMat);
   base.position.y = -0.198;
-  group.add(base);
-
-  // Horizontal bail bar through the fist: the curled fingers close over it
-  // and the body hangs below (+Y is up, the group origin is the grip point).
-  const bail = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.11, 8), goldMat);
-  bail.rotation.z = Math.PI / 2;
-  bail.position.y = 0.005;
-  group.add(bail);
+  body.add(base);
 
   const light = new THREE.PointLight(0xffb36b, 2, 18, 2);
   light.position.y = -0.145;
-  group.add(light);
+  body.add(light);
 
   const spot = new THREE.SpotLight(0xffb36b, 0, 13, 0.62, 0.55, 1.4);
   spot.position.y = -0.145;
   const spotTarget = new THREE.Object3D();
   spotTarget.position.set(0, -0.25, 4);
-  group.add(spotTarget);
+  body.add(spotTarget);
   spot.target = spotTarget;
-  group.add(spot);
+  body.add(spot);
 
-  return { group, light, spot, flame, glassMaterial: glassMat };
+  return { grip, body, light, spot, flame, glassMaterial: glassMat };
 }
 
 export interface LeftArmBones {
