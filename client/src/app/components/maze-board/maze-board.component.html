@@ -1,5 +1,6 @@
 <div class="board-viewport" role="region" aria-label="Kom el Shoqafa 3D Catacombs">
   <div #canvasHost class="canvas-host"></div>
+  <div class="tunnel-vision" [class.active]="darkMode && cameraMode === '1st'" aria-hidden="true"></div>
 
   <div class="camera-bar" role="group" aria-label="Camera perspective">
     <span class="cam-hint" title="Press C to switch to the next view">C</span>

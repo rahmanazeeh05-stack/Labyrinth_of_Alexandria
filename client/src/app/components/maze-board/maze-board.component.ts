@@ -123,6 +123,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly hemiLight = new THREE.HemisphereLight(0xd9b88c, 0x1a120b, 0.1);
   private readonly overviewDirLight = new THREE.DirectionalLight(0xf3dfc0, 0.0);
   private readonly lanternLight = new THREE.PointLight(0xffb35c, 1.7, 11, 1.45);
+  private readonly torchBeamLight = new THREE.SpotLight(0xffc278, 0, 26, 0.72, 0.75, 0.9);
+  private readonly visionSpotLight = new THREE.SpotLight(0xffe0b2, 0, 55, Math.PI / 8, 0.42, 0);
   private readonly sconceSpots: THREE.Vector3[] = [];
   private readonly sconcePool: THREE.PointLight[] = [];
   private readonly timer = new THREE.Timer();
@@ -179,7 +181,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Hand lantern parented to the left-hand bone; null without the GLB explorer. */
   private lanternParts: LanternParts | null = null;
   /** Bone lantern light intensity before flicker (raised by dark mode later). */
-  private lanternBaseIntensity = 2;
+  private lanternBaseIntensity = 3;
   /** Snapshots taken when a hero turn clip starts (move-arrival cut detection). */
   private readonly heroTurnSnapshotTarget = new THREE.Vector3();
   private heroTurnSnapshotYaw = 0;
@@ -563,24 +565,90 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
    * current lighting unchanged. The DOM HUD (including the compass) is not
    * part of the scene and stays readable in both modes.
    */
+  private getTopDownVisionRadius(): number {
+    const mapSpan = Math.max(this.gameState?.width ?? 12, this.gameState?.height ?? 12) * KOM_CELL_SIZE;
+    return Math.max(4.5, Math.min(6.2, mapSpan * 0.125));
+  }
+
   private applyLightingMode(): void {
     if (!this.renderer) {
       return;
     }
+    for (const flame of this.effects.ambientFlames) {
+      flame.visible = !this.darkMode;
+    }
+    for (const light of this.effects.ambientPointLights) {
+      light.visible = !this.darkMode;
+    }
+    if (this.effects.motes) {
+      this.effects.motes.visible = !(this.darkMode && this.cameraMode === 'iso');
+    }
+
     if (this.darkMode) {
-      this.scene.background = new THREE.Color(0x030303);
-      this.scene.fog = new THREE.FogExp2(0x030303, 0.055);
-      this.hemiLight.intensity = 0.04;
       this.overviewDirLight.visible = false;
       this.scene.environmentIntensity = 0;
-      this.lanternLight.intensity = 0;
       this.sconcePool.forEach((light) => {
         light.visible = false;
       });
+
+      if (this.cameraMode === '1st') {
+        this.scene.background = new THREE.Color(0x000000);
+        this.scene.fog = new THREE.FogExp2(0x000000, 0.042);
+        this.hemiLight.intensity = 0.09;
+        this.visionSpotLight.intensity = 0;
+        this.torchBeamLight.intensity = 4.2;
+        this.lanternLight.distance = 22;
+        this.lanternLight.decay = 0.9;
+        this.lanternLight.shadow.camera.far = 22;
+        this.lanternLight.shadow.camera.updateProjectionMatrix();
+        this.lanternLight.intensity = 3.8;
+        if (this.lanternParts) {
+          this.lanternParts.light.intensity = 0;
+        }
+      } else if (this.cameraMode === 'iso') {
+        const radius = this.getTopDownVisionRadius();
+        this.scene.background = new THREE.Color(0x000000);
+        this.scene.fog = new THREE.FogExp2(0x000000, 0.002);
+        this.hemiLight.intensity = 0;
+        this.torchBeamLight.intensity = 0;
+        this.visionSpotLight.angle = Math.atan(radius / 28);
+        this.visionSpotLight.intensity = 1.65;
+        this.lanternLight.distance = radius * 1.05;
+        this.lanternLight.decay = 2;
+        this.lanternLight.shadow.camera.far = 12;
+        this.lanternLight.shadow.camera.updateProjectionMatrix();
+        this.lanternLight.intensity = 1.4;
+        if (this.lanternParts) {
+          this.lanternParts.light.intensity = 0;
+        }
+      } else {
+        this.scene.background = new THREE.Color(0x070504);
+        this.scene.fog = new THREE.FogExp2(0x070504, 0.045);
+        this.hemiLight.intensity = 0.05;
+        this.torchBeamLight.intensity = 0;
+        this.visionSpotLight.intensity = 0;
+        this.lanternLight.distance = 14;
+        this.lanternLight.decay = 1.3;
+        this.lanternLight.shadow.camera.far = 14;
+        this.lanternLight.shadow.camera.updateProjectionMatrix();
+        this.lanternLight.intensity = this.lanternParts ? 0.8 : 2.4;
+        if (this.lanternParts) {
+          this.lanternParts.light.intensity = this.lanternBaseIntensity;
+        }
+      }
     } else {
+      this.visionSpotLight.intensity = 0;
+      this.torchBeamLight.intensity = this.cameraMode === '1st' ? 1.8 : 0;
+      this.lanternLight.distance = this.cameraMode === '1st' ? 18 : 11;
+      this.lanternLight.decay = this.cameraMode === '1st' ? 1.1 : 1.45;
+      this.lanternLight.shadow.camera.far = this.cameraMode === '1st' ? 18 : 12;
+      this.lanternLight.shadow.camera.updateProjectionMatrix();
       this.scene.background = new THREE.Color(0x0c0906);
       this.scene.fog = this.fog;
       this.overviewDirLight.visible = true;
+      if (this.lanternParts) {
+        this.lanternParts.light.intensity = this.lanternBaseIntensity;
+      }
       this.applyCameraLighting(this.cameraMode);
     }
   }
@@ -658,6 +726,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lanternLight.shadow.camera.far = 12;
     this.lanternLight.shadow.bias = -0.001;
     this.scene.add(this.lanternLight);
+    this.scene.add(this.torchBeamLight);
+    this.scene.add(this.torchBeamLight.target);
+    this.scene.add(this.visionSpotLight);
+    this.scene.add(this.visionSpotLight.target);
     for (let i = 0; i < SCONCE_POOL_SIZE; i++) {
       const light = new THREE.PointLight(0xffa94d, 1.65, 14, 1.25);
       light.visible = false;
@@ -695,6 +767,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.effects.spinners.length = 0;
       this.effects.pulses.length = 0;
       this.effects.sparks.length = 0;
+      this.effects.ambientFlames.length = 0;
+      this.effects.ambientPointLights.length = 0;
+      this.effects.motes = null;
       buildKomElShoqafaScene(
         this.boardGroup,
         this.gameState.cells,
@@ -706,6 +781,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.ceilingGroup,
       );
       this.lastGridKey = gridKey;
+      this.applyLightingMode();
     }
 
     const hx = this.gameState.hero.x * KOM_CELL_SIZE;
@@ -948,6 +1024,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.explorerAnimator = new ExplorerAnimator(mesh, animations);
         if (!this.lanternParts) {
           this.lanternParts = attachLanternToExplorer(mesh);
+          this.applyLightingMode();
         }
       }
     };
@@ -1012,11 +1089,35 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.publishHeading();
 
       if (!this.reducedMotion) {
-        this.lanternLight.intensity = this.darkMode ? 0 : 1.65 + Math.sin(elapsed * 5.5) * 0.1;
-        if (this.lanternParts) {
-          // Deterministic time-based flicker (view layer only, no Math.random).
-          this.lanternParts.light.intensity =
-            this.lanternBaseIntensity + Math.sin(elapsed * 13.7) * 0.28 + Math.sin(elapsed * 29.3 + 1.3) * 0.16;
+        if (this.darkMode) {
+          if (this.cameraMode === '1st') {
+            this.lanternLight.intensity = 3.8 + Math.sin(elapsed * 13.7) * 0.22;
+            this.torchBeamLight.intensity = 4.2 + Math.sin(elapsed * 11.3 + 0.7) * 0.25;
+            if (this.lanternParts) {
+              this.lanternParts.light.intensity = 0;
+            }
+          } else if (this.cameraMode === 'iso') {
+            this.lanternLight.intensity = 1.4 + Math.sin(elapsed * 9.5) * 0.08;
+            this.torchBeamLight.intensity = 0;
+            if (this.lanternParts) {
+              this.lanternParts.light.intensity = 0;
+            }
+          } else {
+            this.lanternLight.intensity = this.lanternParts ? 0.8 : 2.4;
+            this.torchBeamLight.intensity = 0;
+            if (this.lanternParts) {
+              this.lanternParts.light.intensity =
+                this.lanternBaseIntensity + Math.sin(elapsed * 13.7) * 0.28 + Math.sin(elapsed * 29.3 + 1.3) * 0.16;
+            }
+          }
+        } else {
+          this.lanternLight.intensity = (this.cameraMode === '1st' ? 2.1 : 1.65) + Math.sin(elapsed * 5.5) * 0.1;
+          this.torchBeamLight.intensity = this.cameraMode === '1st' ? 1.8 + Math.sin(elapsed * 7.1) * 0.12 : 0;
+          if (this.lanternParts) {
+            // Deterministic time-based flicker (view layer only, no Math.random).
+            this.lanternParts.light.intensity =
+              this.lanternBaseIntensity + Math.sin(elapsed * 13.7) * 0.28 + Math.sin(elapsed * 29.3 + 1.3) * 0.16;
+          }
         }
         for (const mixer of this.gemMixers) {
           mixer.update(delta);
@@ -1031,6 +1132,16 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
 
       this.lanternLight.position.set(this.currentFocus.x, 1.85, this.currentFocus.z);
+      this.torchBeamLight.position.set(this.currentFocus.x, 1.72, this.currentFocus.z);
+      this.torchBeamLight.target.position.set(
+        this.currentFocus.x + Math.sin(this.displayYaw) * 6,
+        1.35,
+        this.currentFocus.z + Math.cos(this.displayYaw) * 6,
+      );
+      this.torchBeamLight.target.updateMatrixWorld();
+      this.visionSpotLight.position.set(this.currentFocus.x, 28, this.currentFocus.z);
+      this.visionSpotLight.target.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+      this.visionSpotLight.target.updateMatrixWorld();
       this.updateSconceLights();
       this.updateCamera();
       this.renderer?.render(this.scene, this.camera);
