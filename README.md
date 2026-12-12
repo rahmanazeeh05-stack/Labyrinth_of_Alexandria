@@ -8,7 +8,9 @@ From the repository root, each in its own terminal:
 
 ```bash
 mvn -f server/pom.xml spring-boot:run                    # 1. API on http://localhost:8080
-cd client && npm ci && npx ng serve --proxy-config proxy.conf.json   # 2. UI on http://localhost:4200
+cd client
+npm ci
+npx ng serve --proxy-config proxy.conf.json   # 2. UI on http://localhost:4200
 mvn -f server/pom.xml clean verify                       # 3. tests + 80% JaCoCo gate, report in server/target/site/jacoco
 ```
 
