@@ -56,6 +56,66 @@ function measurePosedSkinnedBox(
   return box.isEmpty() ? null : box;
 }
 
+/**
+ * Lowest SkinnedMesh Y over sampled frames of the named locomotion clips
+ * (idle/walk), in the mesh's current (already scaled) space. The static
+ * idle pose used for load grounding sits higher than the walk cycle's foot
+ * strike, so grounding from idle alone lets boots sink below the floor;
+ * the caller instead places the group at floorTopY - this measured minY.
+ * Returns 0 when no named clip or skinned mesh is found (fallback models).
+ */
+export function measureAnimatedMinY(
+  root: THREE.Group,
+  animations: readonly THREE.AnimationClip[],
+  clipNames: readonly string[] = ['idle', 'walk'],
+  samplesPerClip = 12,
+): number {
+  const skinnedMeshes: THREE.SkinnedMesh[] = [];
+  root.traverse((obj) => {
+    const skinned = obj as THREE.SkinnedMesh;
+    if (skinned.isSkinnedMesh) {
+      skinnedMeshes.push(skinned);
+    }
+  });
+  if (skinnedMeshes.length === 0) {
+    return 0;
+  }
+
+  const measureMixer = new THREE.AnimationMixer(root);
+  const vertex = new THREE.Vector3();
+  let minY = Number.POSITIVE_INFINITY;
+  for (const clipName of clipNames) {
+    const clip = animations.find((a) => a.name === clipName);
+    if (!clip) {
+      continue;
+    }
+    const action = measureMixer.clipAction(clip);
+    action.loop = THREE.LoopRepeat;
+    action.play();
+    for (let s = 0; s < samplesPerClip; s++) {
+      measureMixer.setTime((clip.duration * s) / samplesPerClip);
+      root.updateMatrixWorld(true);
+      for (const skinned of skinnedMeshes) {
+        const position = skinned.geometry.getAttribute('position');
+        if (!position) {
+          continue;
+        }
+        for (let i = 0; i < position.count; i++) {
+          skinned.getVertexPosition(i, vertex);
+          vertex.applyMatrix4(skinned.matrixWorld);
+          if (vertex.y < minY) {
+            minY = vertex.y;
+          }
+        }
+      }
+    }
+    action.stop();
+  }
+  measureMixer.stopAllAction();
+  measureMixer.uncacheRoot(measureMixer.getRoot());
+  return Number.isFinite(minY) ? minY : 0;
+}
+
 function loadNormalizedGltf(
   url: string,
   targetHeight: number,
