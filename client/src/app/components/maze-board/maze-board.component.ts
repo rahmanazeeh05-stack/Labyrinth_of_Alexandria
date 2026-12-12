@@ -55,17 +55,18 @@ const KEY_TO_DIRECTION: Readonly<Record<string, Direction>> = {
 };
 
 /** Roughly how long (seconds) the explorer takes to glide to the next cell. Smaller = snappier. */
-const HERO_SMOOTH_TIME = 0.15;
-/** Guardians are a little heavier than the explorer, so they glide a bit slower. */
-const GUARDIAN_SMOOTH_TIME = 0.18;
+const HERO_SMOOTH_TIME = 0.13;
+/** Keep guardian glide crisp so guardians never lag behind fast player movement. */
+const GUARDIAN_SMOOTH_TIME = 0.12;
 /** Smooth times for turning on the spot (seconds). */
-const HERO_TURN_SMOOTH_TIME = 0.09;
-const GUARDIAN_TURN_SMOOTH_TIME = 0.14;
-/** Speed limits: three cells per second when walking, about 14 radians per second when turning. */
-const MAX_WALK_SPEED = KOM_CELL_SIZE * 3;
-const MAX_TURN_SPEED = 14;
+const HERO_TURN_SMOOTH_TIME = 0.075;
+const GUARDIAN_TURN_SMOOTH_TIME = 0.1;
+/** Speed limits: crisp walking and turning. */
+const MAX_WALK_SPEED = KOM_CELL_SIZE * 4.2;
+const MAX_TURN_SPEED = 18;
 /** Walking pace while a key is held: one step per this many milliseconds (bigger = slower). */
-const HELD_STEP_INTERVAL_MS = 400;
+const HELD_STEP_INTERVAL_MS = 360;
+const FIRST_PERSON_STEP_INTERVAL_MS = 180;
 /**
  * A turn happens once per key press (holding the key does not keep turning). This is only a
  * guard against a key bouncing or a double click: two presses closer than this count as one.
@@ -80,7 +81,7 @@ const SNAP_DISTANCE = KOM_CELL_SIZE * 1.5;
 /** An enemy only changes its heading when it still has at least this far to go. */
 const HEADING_MIN_DISTANCE = 0.08;
 /** How many wall sconces really light the scene at once (the nearest ones to the hero). */
-const SCONCE_POOL_SIZE = 16;
+const SCONCE_POOL_SIZE = 6;
 /** Height of the first-person camera bob while walking, in world units (0 switches it off). */
 const HEAD_BOB = 0.035;
 /**
@@ -88,9 +89,9 @@ const HEAD_BOB = 0.035;
  * is well short of 180 degrees. A 180-degree turn in place and any heading
  * change while walking use DampedAngle alone (no clip).
  */
-const TURN_IN_PLACE_MIN_ANGLE = 0.9;
+const TURN_IN_PLACE_MIN_ANGLE = 0.4;
 const TURN_IN_PLACE_MAX_ANGLE = 2.6;
-const TURN_IN_PLACE_MAX_SPEED = 0.05;
+const TURN_IN_PLACE_MAX_SPEED = 0.8;
 
 @Component({
   selector: 'app-maze-board',
@@ -140,6 +141,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private actorsGameId: string | null = null;
   private gemsKey = '';
   private displayYaw = 0;
+  private cameraYaw = 0;
   private lastCameraYaw = 0;
   private lastTurnAt = 0;
   private lastStepAt = 0;
@@ -158,6 +160,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly heroX = new DampedValue();
   private readonly heroZ = new DampedValue();
   private readonly heroTurn = new DampedAngle();
+  private readonly cameraTurn = new DampedAngle();
   private readonly enemyX: DampedValue[] = [];
   private readonly enemyZ: DampedValue[] = [];
   private readonly enemyTurn: DampedAngle[] = [];
@@ -185,6 +188,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private heroTurnSnapshotYaw = 0;
   /** Explorer event clips already started, keyed by turn+type (reset per game). */
   private readonly explorerEventKeys = new Set<string>();
+  /** Visual delay before snapping back to ENTRANCE after LifeLost so attack/fall clips play first. */
+  private pendingRespawnTimer = -1;
+  private pendingFallPlayed = false;
+  private pendingRespawnTarget: { x: number; z: number; yaw: number } | null = null;
   /** Elapsed loop time in seconds, for the teleport fade. */
   private elapsedSeconds = 0;
   /** Start time of the current teleport fade, or -1 when none is running. */
@@ -277,7 +284,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
     const walk: Direction | null = this.held.has('UP') ? 'UP' : this.held.has('DOWN') ? 'DOWN' : null;
-    if (walk && performance.now() - this.lastStepAt >= HELD_STEP_INTERVAL_MS) {
+    const intervalMs = this.cameraMode === '1st' ? FIRST_PERSON_STEP_INTERVAL_MS : HELD_STEP_INTERVAL_MS;
+    if (walk && performance.now() - this.lastStepAt >= intervalMs) {
       this.pressNow(walk);
     }
   }
@@ -338,7 +346,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
    * play a turn; the server then decides whether it is a wall, a well, and so on.
    */
   emitMove(direction: Direction): boolean {
-    if (this.gameState.status !== 'IN_PROGRESS') {
+    if (this.gameState.status !== 'IN_PROGRESS' || this.pendingRespawnTimer > 0) {
       return false;
     }
     if (direction === 'LEFT' || direction === 'RIGHT') {
@@ -364,7 +372,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Turns the first-person view by 90 degrees without moving (a pure view change). */
   private turnView(side: 'LEFT' | 'RIGHT'): void {
     this.heroYaw += side === 'LEFT' ? Math.PI / 2 : -Math.PI / 2;
-    this.tryStartHeroTurnClip();
   }
 
   /**
@@ -375,8 +382,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
    */
   private tryStartHeroTurnClip(): void {
     const animator = this.explorerAnimator;
-    if (!animator || this.reducedMotion || animator.isTurning) {
+    if (!animator || this.reducedMotion) {
       return;
+    }
+    if (animator.isTurning) {
+      animator.cancelTurn();
+      this.heroTurn.snap(this.displayYaw);
     }
     if (Math.hypot(this.heroX.velocity, this.heroZ.velocity) >= TURN_IN_PLACE_MAX_SPEED) {
       return;
@@ -487,8 +498,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       controls.enablePan = true;
     } else {
       controls.mouseButtons = {
-        LEFT: null,
-        MIDDLE: THREE.MOUSE.ROTATE,
+        LEFT: THREE.MOUSE.ROTATE,
+        MIDDLE: THREE.MOUSE.DOLLY,
         RIGHT: null,
       };
       controls.enablePan = false;
@@ -500,6 +511,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.applyMouseScheme(mode);
     this.camera.far = mode === 'iso' ? 220 : 60;
     this.camera.updateProjectionMatrix();
+    if (this.renderer) {
+      this.renderer.shadowMap.enabled = mode === 'iso';
+    }
     if (this.heroMesh) {
       this.heroMesh.visible = mode !== '1st';
     }
@@ -508,8 +522,16 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.orbitControls.enabled = mode === 'closeup' || mode === '3rd' || mode === 'iso';
     }
     if (mode === 'closeup') {
+      if (this.orbitControls) {
+        this.orbitControls.minDistance = 1.4;
+        this.orbitControls.maxDistance = 6.5;
+      }
       this.focusCloseUpTarget();
     } else if (mode === '3rd') {
+      if (this.orbitControls) {
+        this.orbitControls.minDistance = 3.0;
+        this.orbitControls.maxDistance = 14.0;
+      }
       this.camera.position.set(
         this.currentFocus.x - Math.sin(this.displayYaw) * 6.0,
         5.2,
@@ -523,14 +545,20 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const halfTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
       const halfH = (this.gameState.height * KOM_CELL_SIZE) / 2;
       const halfW = (this.gameState.width * KOM_CELL_SIZE) / 2;
-      // Distance at which the whole maze fits on screen, looking almost straight down.
-      const dist = Math.max(halfH / halfTan, halfW / (halfTan * this.camera.aspect)) * 1.2;
-      this.camera.position.set(cx, dist, cz + dist * 0.22);
+      // Fit the whole maze comfortably on screen with room to zoom in/out within safe bounds.
+      const fitDist = Math.max(halfH / halfTan, halfW / (halfTan * this.camera.aspect)) * 1.08;
+      this.camera.far = Math.max(220, fitDist * 3);
+      this.camera.updateProjectionMatrix();
+      if (this.orbitControls) {
+        this.orbitControls.minDistance = Math.max(12, fitDist * 0.35);
+        this.orbitControls.maxDistance = Math.max(fitDist * 1.55, 45);
+      }
+      this.camera.position.set(cx, fitDist, cz + fitDist * 0.2);
       this.orbitControls?.target.set(cx, 0, cz);
       this.orbitControls?.update();
     }
     this.lastCameraFocus.copy(this.currentFocus);
-    this.lastCameraYaw = this.displayYaw;
+    this.lastCameraYaw = this.cameraYaw;
     this.applyCameraLighting(mode);
     this.applyLightingMode();
   }
@@ -624,10 +652,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    this.renderer.shadowMap.enabled = this.cameraMode === 'iso';
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -653,10 +681,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.overviewDirLight.shadow.camera.far = 100;
     this.scene.add(this.overviewDirLight);
     this.scene.add(this.overviewDirLight.target);
-    this.lanternLight.castShadow = true;
-    this.lanternLight.shadow.mapSize.set(512, 512);
-    this.lanternLight.shadow.camera.far = 12;
-    this.lanternLight.shadow.bias = -0.001;
+    this.lanternLight.castShadow = false;
     this.scene.add(this.lanternLight);
     for (let i = 0; i < SCONCE_POOL_SIZE; i++) {
       const light = new THREE.PointLight(0xffa94d, 1.65, 14, 1.25);
@@ -710,22 +735,35 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
     const hx = this.gameState.hero.x * KOM_CELL_SIZE;
     const hz = this.gameState.hero.y * KOM_CELL_SIZE;
-    if (Math.hypot(hx - this.targetFocus.x, hz - this.targetFocus.z) > SNAP_DISTANCE) {
-      this.heroSnapPending = true;
-    }
-    // After a lost life the hero is back on the entrance: put her there at once, facing the corridor.
+    // After a lost life, let the guardian attack and hero fall play at the catch spot before returning to entrance.
     const lives = this.gameState.hero.lives;
     const onEntrance = this.gameState.cells[this.gameState.hero.y]?.[this.gameState.hero.x] === 'ENTRANCE';
     // The server's LifeLost event is the source of truth; the drop in lives stays as a fallback.
     const lifeLost = lives < this.lastLives || (this.gameState.events ?? []).some((e) => e.type === 'LifeLost');
-    if (lifeLost && onEntrance && this.gameState.turn > 0) {
-      this.heroSnapPending = true;
-      this.heroYaw = this.openFacingYaw();
-      this.displayYaw = this.heroYaw;
-      this.heroTurn.snap(this.heroYaw);
+    if (this.gameState.turn === 0) {
+      this.pendingRespawnTimer = -1;
+      this.pendingFallPlayed = false;
+      this.pendingRespawnTarget = null;
+      this.bobOffset = 0;
+      this.explorerAnimator?.resetToIdle();
+    }
+    if (lifeLost && onEntrance && this.gameState.turn > 0 && !this.reducedMotion) {
+      const isEnemyKill = (this.gameState.events ?? []).some(
+        (e) => e.type === 'LifeLost' && e.cause === 'ENEMY',
+      );
+      this.pendingRespawnTimer = isEnemyKill ? 3.4 : 1.1;
+      this.pendingFallPlayed = !isEnemyKill;
+      if (!isEnemyKill) {
+        this.explorerAnimator?.playDeath();
+      }
+      this.pendingRespawnTarget = { x: hx, z: hz, yaw: this.openFacingYaw() };
+    } else if (this.pendingRespawnTimer <= 0) {
+      if (Math.hypot(hx - this.targetFocus.x, hz - this.targetFocus.z) > SNAP_DISTANCE) {
+        this.heroSnapPending = true;
+      }
+      this.targetFocus.set(hx, 0, hz);
     }
     this.lastLives = lives;
-    this.targetFocus.set(hx, 0, hz);
     const cx = (this.gameState.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
     const cz = (this.gameState.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
     this.overviewDirLight.target.position.set(cx, 0, cz);
@@ -743,7 +781,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     if (this.gameState.turn === 0) {
       this.heroYaw = this.openFacingYaw();
       this.displayYaw = this.heroYaw;
+      this.cameraYaw = this.heroYaw;
       this.heroTurn.snap(this.heroYaw);
+      this.cameraTurn.snap(this.heroYaw);
     }
 
     this.processExplorerEvents();
@@ -775,7 +815,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           animator.playPickup();
           break;
         case 'LifeLost':
-          animator.playHit();
+          // Fall animation is triggered after the guardian strikes (see updateHero).
           break;
         case 'TeleportedThroughLoophole':
           this.startTeleportFade();
@@ -930,11 +970,14 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lastAttackTurn = -1;
     this.lastRoarTurn = -1;
     this.explorerEventKeys.clear();
+    this.pendingRespawnTimer = -1;
+    this.pendingRespawnTarget = null;
     this.teleportFadeStart = -1;
     this.teleportMaterials.clear();
     this.heroX.snap(this.currentFocus.x);
     this.heroZ.snap(this.currentFocus.z);
     this.heroTurn.snap(this.displayYaw);
+    this.cameraTurn.snap(this.cameraYaw);
     const registerGuardian = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
       const idx = this.enemyMeshes.indexOf(mesh);
       if (idx >= 0) {
@@ -1112,42 +1155,65 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   /** Moves and turns the explorer for one frame. Position and facing follow springs, not straight lines. */
   private updateHero(delta: number): void {
-    // Explorer turn clip in place: hold position and yaw at the old heading
-    // until it finishes, unless a new move (new target, new view heading or
-    // a respawn/teleport snap) arrived meanwhile — then cut the clip, snap
-    // to the current heading and walk. Animations never gate input.
-    if (this.explorerAnimator?.isTurning && !this.reducedMotion) {
-      const moveArrived =
-        this.heroSnapPending ||
-        this.heroYaw !== this.heroTurnSnapshotYaw ||
-        this.targetFocus.x !== this.heroTurnSnapshotTarget.x ||
-        this.targetFocus.z !== this.heroTurnSnapshotTarget.z;
-      if (moveArrived) {
-        this.explorerAnimator.cancelTurn();
-        this.heroTurn.snap(this.heroYaw);
-        this.displayYaw = this.heroTurn.value;
-        // Fall through to the normal glide below.
-      } else {
-        this.explorerAnimator.update(delta, 0);
-        const finishedAngle = this.explorerAnimator.consumeFinishedTurnAngle();
-        if (finishedAngle !== null) {
-          this.heroTurn.snap(this.heroTurn.value + finishedAngle);
+    const turnSmoothTime = this.cameraMode === '1st' ? 0.055 : HERO_TURN_SMOOTH_TIME;
+    const moveSmoothTime = this.cameraMode === '1st' ? 0.065 : HERO_SMOOTH_TIME;
+    const walkSpeed = this.cameraMode === '1st' ? KOM_CELL_SIZE * 5.5 : MAX_WALK_SPEED;
+
+    // Hold the hero on her current block: Anubis stabs (0..1.0s), hero falls (1.0..2.7s), pause on ground (2.7..3.4s), then return standing.
+    if (this.pendingRespawnTimer > 0 && this.pendingRespawnTarget) {
+      this.pendingRespawnTimer -= delta;
+      if (this.pendingRespawnTimer <= 2.4 && !this.pendingFallPlayed) {
+        this.pendingFallPlayed = true;
+        this.explorerAnimator?.playDeath();
+      }
+      if (this.pendingRespawnTimer <= 2.4 && this.cameraMode === '1st') {
+        const fallProgress = Math.min(1, (2.4 - this.pendingRespawnTimer) / 0.85);
+        this.bobOffset = -1.05 * fallProgress;
+      }
+      this.explorerAnimator?.update(delta, 0);
+      if (this.pendingRespawnTimer <= 0) {
+        const dest = this.pendingRespawnTarget;
+        this.pendingRespawnTimer = -1;
+        this.pendingFallPlayed = false;
+        this.pendingRespawnTarget = null;
+        this.bobOffset = 0;
+        this.targetFocus.set(dest.x, 0, dest.z);
+        this.currentFocus.set(dest.x, 0, dest.z);
+        this.heroX.snap(dest.x);
+        this.heroZ.snap(dest.z);
+        this.heroYaw = dest.yaw;
+        this.displayYaw = dest.yaw;
+        this.cameraYaw = dest.yaw;
+        this.heroTurn.snap(dest.yaw);
+        this.cameraTurn.snap(dest.yaw);
+        if (this.gameState.hero.lives > 0) {
+          this.explorerAnimator?.resetToIdle();
         }
-        this.displayYaw = this.heroTurn.value;
-        this.currentFocus.set(this.heroX.value, 0, this.heroZ.value);
         if (this.heroMesh) {
-          this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
-          this.heroMesh.rotation.y = this.displayYaw;
+          this.heroMesh.position.set(dest.x, 0, dest.z);
+          this.heroMesh.rotation.y = dest.yaw;
           this.heroMesh.rotation.z = 0;
         }
-        return;
+      }
+      return;
+    }
+
+    // Rotate camera simultaneously with the character whether turning via clip or DampedAngle.
+    if (this.reducedMotion) {
+      this.cameraTurn.snap(this.heroYaw);
+    } else {
+      this.cameraTurn.update(this.heroYaw, turnSmoothTime, delta, MAX_TURN_SPEED);
+      const camLeft = shortestAngle(this.cameraTurn.value, this.heroYaw);
+      if (Math.abs(camLeft) < 0.002 && Math.abs(this.cameraTurn.velocity) < 0.05) {
+        this.cameraTurn.snap(this.cameraTurn.value + camLeft);
       }
     }
+    this.cameraYaw = this.cameraTurn.value;
 
     if (this.reducedMotion) {
       this.heroTurn.snap(this.heroYaw);
     } else {
-      this.heroTurn.update(this.heroYaw, HERO_TURN_SMOOTH_TIME, delta, MAX_TURN_SPEED);
+      this.heroTurn.update(this.heroYaw, turnSmoothTime, delta, MAX_TURN_SPEED);
       // Finish the last hair of a turn exactly, so the body never keeps creeping while it walks.
       const left = shortestAngle(this.heroTurn.value, this.heroYaw);
       if (Math.abs(left) < 0.002 && Math.abs(this.heroTurn.velocity) < 0.05) {
@@ -1156,24 +1222,27 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     this.displayYaw = this.heroTurn.value;
 
-    const speed = Math.hypot(this.heroX.velocity, this.heroZ.velocity);
-    // A hero that stands still first turns to face the new direction, then walks (no sideways
-    // sliding). A hero that is already walking just keeps going and turns on the way, like a car.
+    // Never slide sideways while turning in 3rd-person: finish turning to face the new direction first.
     const turnError = Math.abs(shortestAngle(this.displayYaw, this.heroYaw));
-    const waitForTurn = !this.reducedMotion && speed < 0.3 && turnError > TURN_BEFORE_WALK;
+    const waitForTurn = this.cameraMode !== '1st' && !this.reducedMotion && turnError > 0.25;
 
     if (this.reducedMotion || this.heroSnapPending) {
       // teleport / respawn / restart: no sliding through walls
       this.heroSnapPending = false;
       this.heroX.snap(this.targetFocus.x);
       this.heroZ.snap(this.targetFocus.z);
-    } else if (!waitForTurn) {
-      this.heroX.update(this.targetFocus.x, HERO_SMOOTH_TIME, delta, MAX_WALK_SPEED);
-      this.heroZ.update(this.targetFocus.z, HERO_SMOOTH_TIME, delta, MAX_WALK_SPEED);
+    } else if (waitForTurn) {
+      // Zero out residual walk velocity so turning never drifts sideways.
+      this.heroX.snap(this.heroX.value);
+      this.heroZ.snap(this.heroZ.value);
+    } else {
+      this.heroX.update(this.targetFocus.x, moveSmoothTime, delta, walkSpeed);
+      this.heroZ.update(this.targetFocus.z, moveSmoothTime, delta, walkSpeed);
     }
     this.currentFocus.set(this.heroX.value, 0, this.heroZ.value);
 
-    const moving = this.reducedMotion ? 0 : Math.hypot(this.heroX.velocity, this.heroZ.velocity);
+    const glideSpeed = Math.hypot(this.heroX.velocity, this.heroZ.velocity);
+    const moving = this.reducedMotion ? 0 : Math.max(glideSpeed, turnError > 0.08 ? 1.8 : 0);
     if (this.explorerAnimator) {
       // Real GLB explorer: motion clips driven by the glide speed, no bob.
       this.explorerAnimator.update(delta, moving);
@@ -1222,40 +1291,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.enemyHeading[idx] = Math.atan2(dx, dz);
       }
 
-      // In-place turn clip currently playing: hold position and yaw at the
-      // old heading until it finishes, unless a new move arrived meanwhile.
-      if (animator?.isTurning) {
-        const turnSnapshot = this.enemyTurnTarget[idx];
-        const moveArrived =
-          snapNow || !turnSnapshot || turnSnapshot.x !== target.x || turnSnapshot.z !== target.z;
-        if (moveArrived) {
-          // Cut the turn: snap to the new heading and walk (no clip).
-          animator.cancelTurn();
-          this.enemyTurnTarget[idx]?.copy(target);
-          if (snapNow) {
-            this.enemySnapPending[idx] = false;
-            x.snap(target.x);
-            z.snap(target.z);
-          }
-          turn.snap(this.enemyHeading[idx]);
-        } else {
-          animator.update(delta, 0);
-          const finishedAngle = animator.consumeFinishedTurnAngle();
-          if (finishedAngle !== null) {
-            // Add the clip's measured hips rotation to the held yaw. The
-            // animator already faded to idle at <=0.05 s, so no wobble.
-            turn.snap(turn.value + finishedAngle);
-            this.enemyTurnTarget[idx]?.copy(target);
-          }
-          mesh.position.set(x.value, 0, z.value);
-          mesh.rotation.y = turn.value;
-          return;
-        }
-      }
-
-      // Attack clip playing: hold the catch cell while facing the hero until
-      // it finishes. A new target means a move arrived during the attack —
-      // cut it and let walking win (fall through to the normal glide below).
+      // Attack clip playing: hold the catch cell while facing the hero's visual position until it finishes.
       if (animator?.isAttacking) {
         const attackCut =
           snapNow || target.x !== this.pendingAttackTarget.x || target.z !== this.pendingAttackTarget.z;
@@ -1263,6 +1299,11 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           animator.cancelAttack();
           this.pendingAttackIndex = -1;
         } else {
+          const hdx = this.currentFocus.x - x.value;
+          const hdz = this.currentFocus.z - z.value;
+          if (Math.hypot(hdx, hdz) > 0.05) {
+            this.enemyHeading[idx] = Math.atan2(hdx, hdz);
+          }
           if (this.reducedMotion) {
             turn.snap(this.enemyHeading[idx]);
           } else {
@@ -1278,49 +1319,46 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
       }
 
-      // A pending attack (backend LifeLost ENEMY at this index) starts when
-      // the catcher arrives at its catch cell. Facing the hero uses only
-      // positions the backend sent, and only rotates the mesh.
+      // Trigger the stab as soon as the guardian reaches the catch cell (or bring it right in front of the hero).
       if (
         animator &&
         !snapNow &&
-        this.pendingAttackIndex === idx &&
-        distance <= HEADING_MIN_DISTANCE &&
-        speedBefore < TURN_IN_PLACE_MAX_SPEED
+        this.pendingAttackIndex === idx
       ) {
-        if (animator.isTurning) {
-          animator.cancelTurn();
+        if (distance > 0.35) {
+          // Fast-glide the catching guardian straight to its strike spot so it never lags behind fast player moves.
+          x.update(target.x, 0.06, delta, MAX_WALK_SPEED * 2.2);
+          z.update(target.z, 0.06, delta, MAX_WALK_SPEED * 2.2);
+          const hdx = this.currentFocus.x - x.value;
+          const hdz = this.currentFocus.z - z.value;
+          if (Math.hypot(hdx, hdz) > 0.05) {
+            this.enemyHeading[idx] = Math.atan2(hdx, hdz);
+          }
+          turn.update(this.enemyHeading[idx], 0.05, delta, MAX_TURN_SPEED);
+          animator.update(delta, Math.hypot(x.velocity, z.velocity));
+          mesh.position.set(x.value, 0, z.value);
+          mesh.rotation.y = turn.value;
+          return;
         }
-        const enemy = this.gameState.enemies[idx];
-        const hero = this.gameState.hero;
-        if (enemy && (hero.x !== enemy.x || hero.y !== enemy.y)) {
-          this.enemyHeading[idx] = Math.atan2(hero.x - enemy.x, hero.y - enemy.y);
+        // Position Anubis 0.95u in front of the hero if they landed on the exact same coordinates so he's always visible.
+        const overlapDist = Math.hypot(this.currentFocus.x - target.x, this.currentFocus.z - target.z);
+        const strikeX = overlapDist < 0.65 ? this.currentFocus.x + Math.sin(this.displayYaw) * 0.95 : target.x;
+        const strikeZ = overlapDist < 0.65 ? this.currentFocus.z + Math.cos(this.displayYaw) * 0.95 : target.z;
+        x.snap(strikeX);
+        z.snap(strikeZ);
+        const hdx = this.currentFocus.x - strikeX;
+        const hdz = this.currentFocus.z - strikeZ;
+        if (Math.hypot(hdx, hdz) > 0.05) {
+          this.enemyHeading[idx] = Math.atan2(hdx, hdz);
+          turn.snap(this.enemyHeading[idx]);
         }
         if (animator.playAttack()) {
-          turn.update(this.enemyHeading[idx], GUARDIAN_TURN_SMOOTH_TIME, delta, MAX_TURN_SPEED);
           animator.update(delta, 0);
           mesh.position.set(x.value, 0, z.value);
           mesh.rotation.y = turn.value;
           return;
         }
         this.pendingAttackIndex = -1;
-      }
-
-      // Start an in-place turn only from rest, for a clear heading change
-      // short of 180 degrees. While walking, DampedAngle below rotates the
-      // body and no turn clip plays. 180-degree turns also use DampedAngle.
-      if (animator && !snapNow && speedBefore < TURN_IN_PLACE_MAX_SPEED && distance > HEADING_MIN_DISTANCE) {
-        const headingDelta = shortestAngle(turn.value, this.enemyHeading[idx]);
-        const absDelta = Math.abs(headingDelta);
-        if (absDelta >= TURN_IN_PLACE_MIN_ANGLE && absDelta <= TURN_IN_PLACE_MAX_ANGLE) {
-          if (animator.startTurn(headingDelta > 0 ? 'left' : 'right')) {
-            this.enemyTurnTarget[idx]?.copy(target);
-            animator.update(delta, 0);
-            mesh.position.set(x.value, 0, z.value);
-            mesh.rotation.y = turn.value;
-            return;
-          }
-        }
       }
 
       if (snapNow) {
@@ -1360,12 +1398,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     if (this.cameraMode === '1st') {
       this.camera.position.set(this.currentFocus.x, 1.65 + this.bobOffset, this.currentFocus.z);
       this.camera.lookAt(
-        this.currentFocus.x + Math.sin(this.displayYaw) * 4,
-        1.45,
-        this.currentFocus.z + Math.cos(this.displayYaw) * 4,
+        this.currentFocus.x + Math.sin(this.cameraYaw) * 4,
+        1.45 + this.bobOffset,
+        this.currentFocus.z + Math.cos(this.cameraYaw) * 4,
       );
       this.lastCameraFocus.copy(this.currentFocus);
-      this.lastCameraYaw = this.displayYaw;
+      this.lastCameraYaw = this.cameraYaw;
       return;
     }
 
@@ -1375,8 +1413,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.camera.position.add(this.focusDelta);
       this.orbitControls?.target.add(this.focusDelta);
 
-      // When the hero turns, the camera swings round with it so it stays behind the hero.
-      const dyaw = this.displayYaw - this.lastCameraYaw;
+      // When the hero turns, the camera swings round with it simultaneously.
+      const dyaw = this.cameraYaw - this.lastCameraYaw;
       if (dyaw !== 0) {
         const ox = this.camera.position.x - this.currentFocus.x;
         const oz = this.camera.position.z - this.currentFocus.z;
@@ -1387,7 +1425,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
     }
     this.lastCameraFocus.copy(this.currentFocus);
-    this.lastCameraYaw = this.displayYaw;
+    this.lastCameraYaw = this.cameraYaw;
     this.orbitControls?.update();
   }
 

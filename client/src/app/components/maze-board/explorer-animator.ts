@@ -296,6 +296,26 @@ export class ExplorerAnimator {
     return true;
   }
 
+  /** Resets from a non-fatal fall back to standing idle upon returning to the entrance. */
+  resetToIdle(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.deathAction?.stop();
+    this.deathAction?.reset();
+    this.hitAction?.stop();
+    this.hitAction?.reset();
+    this.pendingFinishedHit = false;
+    this.currentState = null;
+    this.currentAction = null;
+    if (this.idleAction) {
+      this.idleAction.reset();
+      this.idleAction.setEffectiveWeight(1);
+    }
+    this.transitionTo(this.idleAction, ExplorerAnimState.Idle, 1);
+    this.mixer.update(0);
+  }
+
   /** GameEnded WON -> victory (looping on the end screen until a new game resets the animator). */
   playVictory(): boolean {
     if (this.disposed || !this.victoryAction || this.currentState === ExplorerAnimState.Victory) {
