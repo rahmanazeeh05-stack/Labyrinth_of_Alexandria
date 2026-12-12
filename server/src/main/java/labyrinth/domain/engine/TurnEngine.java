@@ -21,6 +21,8 @@ public class TurnEngine extends TurnProcessor {
 
     private final Position entrance;
     private final LoopholePairs loopholes;
+    /** Index (in enemy order) of the enemy that cost a life this turn, or null. */
+    private Integer enemyCollisionIndex;
 
     /**
      * Creates an engine for one game.
@@ -71,6 +73,7 @@ public class TurnEngine extends TurnProcessor {
      */
     @Override
     protected void applyCell(List<TurnEffect> effects) {
+        enemyCollisionIndex = null;
         Position cell = state().getHero().getPosition();
         applyCellType(cell, effects);
         pickUpGem(effects);
@@ -121,12 +124,25 @@ public class TurnEngine extends TurnProcessor {
             return; // the game is over, or she already paid a life this turn
         }
         Position heroPosition = state().getHero().getPosition();
-        for (Enemy enemy : state().getEnemies()) {
-            if (enemy.getPosition().equals(heroPosition)) {
+        List<Enemy> enemies = state().getEnemies();
+        for (int i = 0; i < enemies.size(); i++) {
+            if (enemies.get(i).getPosition().equals(heroPosition)) {
+                enemyCollisionIndex = i;
                 loseLife(TurnEffect.LIFE_LOST_TO_ENEMY, effects);
                 return;
             }
         }
+    }
+
+    /**
+     * Gives the index (in enemy order) of the enemy that cost the hero a life
+     * during the current turn, set where the collision was detected.
+     *
+     * @return the enemy index, or null if no enemy caught her this turn
+     *         (a well, or no life lost)
+     */
+    protected Integer enemyCollisionIndex() {
+        return enemyCollisionIndex;
     }
 
     private boolean lostLifeThisTurn(List<TurnEffect> effects) {

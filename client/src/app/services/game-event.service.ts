@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Observable, Subject } from 'rxjs';
+import { BehaviorSubject, Observable, ReplaySubject, Subject } from 'rxjs';
 import { GameEvent, Hud } from '../models/game.models';
 
 /**
@@ -8,7 +8,7 @@ import { GameEvent, Hud } from '../models/game.models';
 @Injectable({ providedIn: 'root' })
 export class GameEventService {
   private readonly eventsSubject = new Subject<GameEvent>();
-  private readonly hudSubject = new Subject<Hud>();
+  private readonly hudSubject = new ReplaySubject<Hud>(1);
 
   private readonly headingSubject = new BehaviorSubject<number>(0);
 

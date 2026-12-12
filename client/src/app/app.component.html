@@ -6,6 +6,7 @@
     [isStarting]="isStarting"
     [errorMessage]="errorMessage"
     (startRequested)="onStartRequested($event)"
+    (darkModeChange)="darkMode = $event"
     (retryMazesRequested)="loadMazes(); loadLevels()"
     (snapshotRequested)="onSnapshotRequested()"
   ></app-start-screen>
@@ -28,6 +29,7 @@
   <app-maze-board
     [gameState]="gameState"
     [isMoving]="isMoving"
+    [darkMode]="darkMode"
     (moveRequested)="onMoveRequested($event)"
   ></app-maze-board>
 
