@@ -16,6 +16,58 @@ export const KOM_WALL_HEIGHT = 2.9;
 const propLoader = new GLTFLoader();
 const propTemplateCache = new Map<string, Promise<THREE.Object3D | null>>();
 
+/** Dev perf accounting (?perf=1): real placed-prop counts per maze load. */
+const propTemplateTris = new Map<string, number>();
+const propPlacementCounts = new Map<string, number>();
+let pendingPropSwaps = 0;
+
+function templateTriangles(template: THREE.Object3D): number {
+  let tris = 0;
+  template.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) {
+      return;
+    }
+    const geo = mesh.geometry;
+    tris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+  });
+  return Math.round(tris);
+}
+
+export interface PropPlacementStat {
+  readonly url: string;
+  readonly count: number;
+  readonly trisEach: number;
+}
+
+/** Clears placed-prop counters; the maze board calls this at each maze load (dev log). */
+export function resetPropStats(): void {
+  propPlacementCounts.clear();
+}
+
+/** Snapshot of placed-prop counts/tris since the last resetPropStats(). */
+export function getPropStats(): PropPlacementStat[] {
+  return [...propPlacementCounts.entries()].map(([url, count]) => ({
+    url,
+    count,
+    trisEach: propTemplateTris.get(url) ?? 0,
+  }));
+}
+
+/** Resolves once every queued prop swap has settled (dev log timing aid). */
+export function whenPropsSettled(): Promise<void> {
+  return new Promise((resolve) => {
+    const check = (): void => {
+      if (pendingPropSwaps === 0) {
+        resolve();
+        return;
+      }
+      setTimeout(check, 100);
+    };
+    check();
+  });
+}
+
 function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
   let cached = propTemplateCache.get(url);
   if (!cached) {
@@ -35,10 +87,16 @@ export function swapInProp(
   scale = 1,
   yOffset = 0,
 ): void {
+  pendingPropSwaps++;
   void loadPropTemplate(url).then((template) => {
+    pendingPropSwaps--;
     if (!template) {
       return;
     }
+    if (!propTemplateTris.has(url)) {
+      propTemplateTris.set(url, templateTriangles(template));
+    }
+    propPlacementCounts.set(url, (propPlacementCounts.get(url) ?? 0) + 1);
     const clone = template.clone(true);
     clone.scale.setScalar(scale);
     clone.position.y = yOffset;

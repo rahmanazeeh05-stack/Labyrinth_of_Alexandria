@@ -23,7 +23,10 @@ import {
   SceneEffects,
   buildKomElShoqafaScene,
   createSceneEffects,
+  getPropStats,
+  resetPropStats,
   swapInProp,
+  whenPropsSettled,
 } from './kom-el-shoqafa-builder';
 import {
   buildLantern,
@@ -215,6 +218,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private lastSyncedStatus: string | null = null;
   /** Sound cues already started, keyed by turn+type (reset per game). */
   private readonly sfxEventKeys = new Set<string>();
+  /** Dev perf overlay, only with ?perf=1 in the URL; inert in the normal game. */
+  private readonly perfMode = new URLSearchParams(window.location.search).get('perf') === '1';
+  private perfOverlayEl: HTMLDivElement | null = null;
+  private perfFrameCount = 0;
+  private perfLastSampleMs = 0;
+  private perfFps = 0;
   /** Visual delay before snapping back to ENTRANCE after LifeLost so attack/fall clips play first. */
   private pendingRespawnTimer = -1;
   private pendingFallPlayed = false;
@@ -333,6 +342,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   ngAfterViewInit(): void {
     this.initScene();
+    this.ensurePerfOverlay();
     this.syncBoard();
     this.setCameraMode(this.cameraMode);
     this.startLoop();
@@ -354,6 +364,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     window.removeEventListener('resize', this.handleResize);
     this.renderer?.domElement.removeEventListener('mousedown', this.preventMiddleClick);
     this.timer.dispose();
+    this.perfOverlayEl?.remove();
+    this.perfOverlayEl = null;
     this.explorerAnimator?.dispose();
     this.disposeLanternParts();
     this.guardianAnimators.forEach((a) => a.dispose());
@@ -822,6 +834,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     const gridKey = this.gameState.cells.map((row) => row.join(',')).join('|');
     if (this.lastGridKey !== gridKey) {
+      if (this.perfMode) {
+        resetPropStats();
+      }
       this.disposeObjectTree(this.boardGroup);
       this.disposeObjectTree(this.ceilingGroup);
       this.sconceSpots.length = 0;
@@ -854,6 +869,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       // event keys so this maze's clips can fire. Not gated on turn===0.
       this.explorerAnimator?.resetToIdle();
       this.explorerEventKeys.clear();
+      if (this.perfMode) {
+        void whenPropsSettled().then(() => this.logPropStats());
+      }
     }
 
     const hx = this.gameState.hero.x * KOM_CELL_SIZE;
@@ -1330,6 +1348,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.updateSconceLights();
       this.updateCamera();
       this.renderer?.render(this.scene, this.camera);
+      this.updatePerfOverlay(performance.now());
     };
     tick();
   }
@@ -1375,6 +1394,91 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.lastEmittedHeading = heading;
       this.eventService.emitHeading(heading);
     }
+  }
+
+  /** Dev-only (?perf=1): create the perf overlay div; no-op in the normal game. */
+  private ensurePerfOverlay(): void {
+    if (!this.perfMode || this.perfOverlayEl) {
+      return;
+    }
+    const el = document.createElement('div');
+    el.style.cssText =
+      'position:absolute;top:8px;left:8px;z-index:50;pointer-events:none;background:rgba(0,0,0,.72);color:#ffe9b0;font:12px/1.5 monospace;padding:8px 10px;border:1px solid rgba(255,233,176,.35);white-space:pre;';
+    this.canvasHost.nativeElement.appendChild(el);
+    this.perfOverlayEl = el;
+  }
+
+  /** Dev-only (?perf=1): refresh fps + renderer.info ~4x/s; no-op otherwise. */
+  private updatePerfOverlay(nowMs: number): void {
+    if (!this.perfMode || !this.perfOverlayEl || !this.renderer) {
+      return;
+    }
+    this.perfFrameCount++;
+    if (nowMs - this.perfLastSampleMs < 250) {
+      return;
+    }
+    const dt = (nowMs - this.perfLastSampleMs) / 1000;
+    if (dt > 0) {
+      this.perfFps = Math.round(this.perfFrameCount / dt);
+    }
+    this.perfFrameCount = 0;
+    this.perfLastSampleMs = nowMs;
+    const info = this.renderer.info;
+    let lights = 0;
+    let activeLights = 0;
+    let shadowCasters = 0;
+    this.scene.traverse((obj) => {
+      const light = obj as THREE.Light;
+      if (light.isLight) {
+        lights++;
+        if (light.visible) {
+          activeLights++;
+        }
+      }
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && mesh.castShadow) {
+        shadowCasters++;
+      }
+    });
+    this.perfOverlayEl.textContent =
+      `fps ${this.perfFps}\n` +
+      `calls ${info.render.calls} tris ${info.render.triangles}\n` +
+      `geometries ${info.memory.geometries} textures ${info.memory.textures}\n` +
+      `lights ${lights} (active ${activeLights}) shadowCasters ${shadowCasters}`;
+  }
+
+  /** Dev-only (?perf=1): log real placed-prop counts/tris once per maze load. */
+  private logPropStats(): void {
+    const byType: Record<string, { count: number; tris: number }> = {
+      torch: { count: 0, tris: 0 },
+      brazier: { count: 0, tris: 0 },
+      jars: { count: 0, tris: 0 },
+      ushabti: { count: 0, tris: 0 },
+      sekhmet: { count: 0, tris: 0 },
+      other: { count: 0, tris: 0 },
+    };
+    for (const stat of getPropStats()) {
+      const bucket = stat.url.includes('wall-torch')
+        ? byType.torch
+        : stat.url.includes('floor-sconce') || stat.url.includes('brazier.glb')
+          ? byType.brazier
+          : stat.url.includes('canopic-jar')
+            ? byType.jars
+            : stat.url.includes('ushabti')
+              ? byType.ushabti
+              : stat.url.includes('sekhmet')
+                ? byType.sekhmet
+                : byType.other;
+      bucket.count += stat.count;
+      bucket.tris += stat.count * stat.trisEach;
+    }
+    const fmt = (name: string, b: { count: number; tris: number }): string =>
+      `${name}: count=${b.count} tris=${b.tris}`;
+    console.info(
+      `[perf] props ${fmt('torch', byType.torch)} | ${fmt('brazier', byType.brazier)} | ` +
+        `${fmt('jars', byType.jars)} | ${fmt('ushabti', byType.ushabti)} | ` +
+        `${fmt('sekhmet', byType.sekhmet)} | ${fmt('other', byType.other)}`,
+    );
   }
 
   /** Keeps the nearest sconces/braziers lit and fades distant ones smoothly so lamps never pop on. */
