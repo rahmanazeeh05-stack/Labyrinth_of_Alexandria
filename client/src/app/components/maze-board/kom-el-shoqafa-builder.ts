@@ -19,6 +19,8 @@ const propTemplateCache = new Map<string, Promise<THREE.Object3D | null>>();
 /** Dev perf accounting (?perf=1): real placed-prop counts per maze load. */
 const propTemplateTris = new Map<string, number>();
 const propPlacementCounts = new Map<string, number>();
+/** Placed GLB roots since resetPropRoots() (shadow-distance culling, step B). */
+const propRoots: THREE.Object3D[] = [];
 let pendingPropSwaps = 0;
 
 function templateTriangles(template: THREE.Object3D): number {
@@ -68,6 +70,16 @@ export function whenPropsSettled(): Promise<void> {
   });
 }
 
+/** Clears the placed-root registry; the maze board calls this per maze load. */
+export function resetPropRoots(): void {
+  propRoots.length = 0;
+}
+
+/** Placed GLB roots since the last resetPropRoots() (lantern included; caller filters). */
+export function getPropRoots(): readonly THREE.Object3D[] {
+  return propRoots;
+}
+
 function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
   let cached = propTemplateCache.get(url);
   if (!cached) {
@@ -110,7 +122,9 @@ export function swapInProp(
         container.remove(child);
       }
     }
+    clone.name = url;
     container.add(clone);
+    propRoots.push(clone);
   });
 }
 

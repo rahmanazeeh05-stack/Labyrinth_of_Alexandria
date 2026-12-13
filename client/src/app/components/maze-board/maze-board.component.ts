@@ -23,7 +23,9 @@ import {
   SceneEffects,
   buildKomElShoqafaScene,
   createSceneEffects,
+  getPropRoots,
   getPropStats,
+  resetPropRoots,
   resetPropStats,
   swapInProp,
   whenPropsSettled,
@@ -216,6 +218,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly explorerEventKeys = new Set<string>();
   /** Game status seen on the previous syncBoard; resets once when leaving WON. */
   private lastSyncedStatus: string | null = null;
+  /** Hero cell at the last prop-shadow update (8-cell shadow radius). */
+  private lastShadowCellX: number | null = null;
+  private lastShadowCellY: number | null = null;
   /** Sound cues already started, keyed by turn+type (reset per game). */
   private readonly sfxEventKeys = new Set<string>();
   /** Dev perf overlay, only with ?perf=1 in the URL; inert in the normal game. */
@@ -631,6 +636,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.overviewDirLight.intensity = 0.0;
       this.scene.environmentIntensity = 0.14;
     }
+    // Quality rule: no shadow pass when the directional light contributes
+    // nothing (1st person). Dark mode hides the light entirely (no pass).
+    this.overviewDirLight.castShadow = this.overviewDirLight.intensity > 0;
   }
 
   /**
@@ -834,6 +842,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     const gridKey = this.gameState.cells.map((row) => row.join(',')).join('|');
     if (this.lastGridKey !== gridKey) {
+      resetPropRoots();
       if (this.perfMode) {
         resetPropStats();
       }
@@ -872,6 +881,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       if (this.perfMode) {
         void whenPropsSettled().then(() => this.logPropStats());
       }
+      this.updatePropShadows(true);
     }
 
     const hx = this.gameState.hero.x * KOM_CELL_SIZE;
@@ -1346,6 +1356,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.visionSpotLight.target.position.set(this.currentFocus.x, 0, this.currentFocus.z);
       this.visionSpotLight.target.updateMatrixWorld();
       this.updateSconceLights();
+      this.updatePropShadows();
       this.updateCamera();
       this.renderer?.render(this.scene, this.camera);
       this.updatePerfOverlay(performance.now());
@@ -1479,6 +1490,39 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         `${fmt('jars', byType.jars)} | ${fmt('ushabti', byType.ushabti)} | ` +
         `${fmt('sekhmet', byType.sekhmet)} | ${fmt('other', byType.other)}`,
     );
+  }
+
+  /**
+   * Quality-rule shadow culling (visual only): GLB prop meshes cast shadows
+   * only within ~8 cells of the hero; walls/floor keep theirs everywhere.
+   * Recomputed when the hero changes cell, or forced on maze load. The
+   * close-up (within-radius) look is unchanged.
+   */
+  private updatePropShadows(force = false): void {
+    const hx = this.gameState?.hero.x ?? 0;
+    const hy = this.gameState?.hero.y ?? 0;
+    if (!force && hx === this.lastShadowCellX && hy === this.lastShadowCellY) {
+      return;
+    }
+    this.lastShadowCellX = hx;
+    this.lastShadowCellY = hy;
+    const cx = hx * KOM_CELL_SIZE;
+    const cz = hy * KOM_CELL_SIZE;
+    const maxDistSq = (8 * KOM_CELL_SIZE) * (8 * KOM_CELL_SIZE);
+    const tmp = new THREE.Vector3();
+    for (const root of getPropRoots()) {
+      if (root.name.endsWith('lantern.glb')) {
+        continue;
+      }
+      root.getWorldPosition(tmp);
+      const near = (tmp.x - cx) * (tmp.x - cx) + (tmp.z - cz) * (tmp.z - cz) <= maxDistSq;
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.castShadow = near;
+        }
+      });
+    }
   }
 
   /** Keeps the nearest sconces/braziers lit and fades distant ones smoothly so lamps never pop on. */
