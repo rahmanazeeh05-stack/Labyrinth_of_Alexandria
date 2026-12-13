@@ -32,33 +32,35 @@ public final class ClasspathMazeRepository implements MazeRepository {
      */
 <span class="fc" id="L33">    public ClasspathMazeRepository() {</span>
 <span class="fc" id="L34">        add(&quot;catacombs&quot;, &quot;Catacombs of Kom El-Shoqafa&quot;, new TextMazeAdapter(read(&quot;mazes/catacombs.txt&quot;)));</span>
-<span class="fc" id="L35">        add(&quot;hall&quot;, &quot;Hall of Mirrors&quot;, new JsonMazeAdapter(read(&quot;mazes/hall.json&quot;)));</span>
-<span class="fc" id="L36">    }</span>
+<span class="fc" id="L35">        add(&quot;hall&quot;, &quot;Tomb of Tutankhamun&quot;, new JsonMazeAdapter(read(&quot;mazes/hall.json&quot;)));</span>
+<span class="fc" id="L36">        add(&quot;serapeum&quot;, &quot;Serapeum of Saqqara&quot;, new TextMazeAdapter(read(&quot;mazes/serapeum.txt&quot;)));</span>
+<span class="fc" id="L37">        add(&quot;necropolis&quot;, &quot;Tomb of Nefertari&quot;, new TextMazeAdapter(read(&quot;mazes/necropolis.txt&quot;)));</span>
+<span class="fc" id="L38">    }</span>
 
     @Override
     public List&lt;MazeEntry&gt; all() {
-<span class="fc" id="L40">        return List.copyOf(new ArrayList&lt;&gt;(entries.values()));</span>
+<span class="fc" id="L42">        return List.copyOf(new ArrayList&lt;&gt;(entries.values()));</span>
     }
 
     @Override
     public Optional&lt;MazeEntry&gt; find(String id) {
-<span class="fc" id="L45">        return Optional.ofNullable(entries.get(id));</span>
+<span class="fc" id="L47">        return Optional.ofNullable(entries.get(id));</span>
     }
 
     private void add(String id, String name, MazeSource source) {
-<span class="fc" id="L49">        Maze maze = source.load();</span>
-<span class="fc" id="L50">        new MazeValidator().validate(maze);</span>
-<span class="fc" id="L51">        entries.put(id, new MazeEntry(id, name, maze));</span>
-<span class="fc" id="L52">    }</span>
+<span class="fc" id="L51">        Maze maze = source.load();</span>
+<span class="fc" id="L52">        new MazeValidator().validate(maze);</span>
+<span class="fc" id="L53">        entries.put(id, new MazeEntry(id, name, maze));</span>
+<span class="fc" id="L54">    }</span>
 
     private static String read(String path) {
-<span class="fc" id="L55">        try (InputStream in = ClasspathMazeRepository.class.getClassLoader().getResourceAsStream(path)) {</span>
-<span class="pc bpc" id="L56" title="1 of 2 branches missed.">            if (in == null) {</span>
-<span class="nc" id="L57">                throw new IllegalStateException(&quot;missing maze resource: &quot; + path);</span>
+<span class="fc" id="L57">        try (InputStream in = ClasspathMazeRepository.class.getClassLoader().getResourceAsStream(path)) {</span>
+<span class="pc bpc" id="L58" title="1 of 2 branches missed.">            if (in == null) {</span>
+<span class="nc" id="L59">                throw new IllegalStateException(&quot;missing maze resource: &quot; + path);</span>
             }
-<span class="fc" id="L59">            return new String(in.readAllBytes(), StandardCharsets.UTF_8);</span>
-<span class="nc" id="L60">        } catch (IOException e) {</span>
-<span class="nc" id="L61">            throw new UncheckedIOException(e);</span>
+<span class="fc" id="L61">            return new String(in.readAllBytes(), StandardCharsets.UTF_8);</span>
+<span class="nc" id="L62">        } catch (IOException e) {</span>
+<span class="nc" id="L63">            throw new UncheckedIOException(e);</span>
         }
     }
 }

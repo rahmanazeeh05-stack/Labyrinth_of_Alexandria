@@ -56,12 +56,34 @@ public sealed interface GameEvent {
      * @param turn the turn number
      * @param cause a well or an enemy
      * @param livesLeft how many lives she has at the end of the turn
+     * @param enemyIndex index (in enemy order) of the enemy that caught her,
+     *                   or {@code null} when a well cost the life
      */
-    record LifeLost(int turn, LifeLossCause cause, int livesLeft) implements GameEvent {
-        /** Checks the cause is given. */
-<span class="fc" id="L62">        public LifeLost {</span>
-<span class="fc" id="L63">            Objects.requireNonNull(cause);</span>
-<span class="fc" id="L64">        }</span>
+    record LifeLost(int turn, LifeLossCause cause, int livesLeft, Integer enemyIndex) implements GameEvent {
+        /** Checks the cause is given and matches the enemy index. */
+<span class="fc" id="L64">        public LifeLost {</span>
+<span class="fc" id="L65">            Objects.requireNonNull(cause);</span>
+<span class="pc bpc" id="L66" title="1 of 4 branches missed.">            if (cause == LifeLossCause.ENEMY &amp;&amp; enemyIndex == null) {</span>
+<span class="nc" id="L67">                throw new IllegalArgumentException(&quot;an enemy life loss needs the enemy index&quot;);</span>
+            }
+<span class="pc bpc" id="L69" title="1 of 4 branches missed.">            if (cause == LifeLossCause.WELL &amp;&amp; enemyIndex != null) {</span>
+<span class="nc" id="L70">                throw new IllegalArgumentException(&quot;a well life loss has no enemy index&quot;);</span>
+            }
+<span class="pc bpc" id="L72" title="1 of 4 branches missed.">            if (enemyIndex != null &amp;&amp; enemyIndex &lt; 0) {</span>
+<span class="nc" id="L73">                throw new IllegalArgumentException(&quot;the enemy index cannot be negative&quot;);</span>
+            }
+<span class="fc" id="L75">        }</span>
+
+        /**
+         * Creates a life loss without an enemy index (for a well).
+         *
+         * @param turn the turn number
+         * @param cause a well or an enemy (an enemy needs the canonical constructor)
+         * @param livesLeft how many lives she has at the end of the turn
+         */
+        public LifeLost(int turn, LifeLossCause cause, int livesLeft) {
+<span class="fc" id="L85">            this(turn, cause, livesLeft, null);</span>
+<span class="fc" id="L86">        }</span>
     }
 
     /**
@@ -72,9 +94,9 @@ public sealed interface GameEvent {
      */
     record GemSpawned(int turn, Position position) implements GameEvent {
         /** Checks the position is given. */
-<span class="fc" id="L75">        public GemSpawned {</span>
-<span class="fc" id="L76">            Objects.requireNonNull(position);</span>
-<span class="fc" id="L77">        }</span>
+<span class="fc" id="L97">        public GemSpawned {</span>
+<span class="fc" id="L98">            Objects.requireNonNull(position);</span>
+<span class="fc" id="L99">        }</span>
     }
 
     /**
@@ -84,7 +106,7 @@ public sealed interface GameEvent {
      * @param gemsCollected how many gems she has collected so far, this one included
      * @param livesLeft how many lives she has at the end of the turn
      */
-<span class="fc" id="L87">    record GemCollected(int turn, int gemsCollected, int livesLeft) implements GameEvent {</span>
+<span class="fc" id="L109">    record GemCollected(int turn, int gemsCollected, int livesLeft) implements GameEvent {</span>
     }
 
     /**
@@ -95,9 +117,9 @@ public sealed interface GameEvent {
      */
     record TeleportedThroughLoophole(int turn, Position destination) implements GameEvent {
         /** Checks the destination is given. */
-<span class="fc" id="L98">        public TeleportedThroughLoophole {</span>
-<span class="fc" id="L99">            Objects.requireNonNull(destination);</span>
-<span class="fc" id="L100">        }</span>
+<span class="fc" id="L120">        public TeleportedThroughLoophole {</span>
+<span class="fc" id="L121">            Objects.requireNonNull(destination);</span>
+<span class="fc" id="L122">        }</span>
     }
 
     /**
@@ -109,9 +131,9 @@ public sealed interface GameEvent {
      */
     record EnemyMoved(int turn, List&lt;Position&gt; positions) implements GameEvent {
         /** Copies the list, so the event cannot be changed afterwards. */
-<span class="fc" id="L112">        public EnemyMoved {</span>
-<span class="fc" id="L113">            positions = List.copyOf(positions);</span>
-<span class="fc" id="L114">        }</span>
+<span class="fc" id="L134">        public EnemyMoved {</span>
+<span class="fc" id="L135">            positions = List.copyOf(positions);</span>
+<span class="fc" id="L136">        }</span>
     }
 
     /**
@@ -122,9 +144,9 @@ public sealed interface GameEvent {
      */
     record GameEnded(int turn, GameStatus status) implements GameEvent {
         /** Checks the status is given. */
-<span class="fc" id="L125">        public GameEnded {</span>
-<span class="fc" id="L126">            Objects.requireNonNull(status);</span>
-<span class="fc" id="L127">        }</span>
+<span class="fc" id="L147">        public GameEnded {</span>
+<span class="fc" id="L148">            Objects.requireNonNull(status);</span>
+<span class="fc" id="L149">        }</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

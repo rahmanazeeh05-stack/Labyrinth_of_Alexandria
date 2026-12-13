@@ -31,7 +31,7 @@ public record TurnResult(MoveOutcome outcome, List&lt;TurnEffect&gt; effects) {
      * @return true only for MOVED, false for every refused move
      */
     public boolean wasPlayed() {
-<span class="pc bpc" id="L34" title="1 of 2 branches missed.">        return outcome == MoveOutcome.MOVED;</span>
+<span class="fc bfc" id="L34" title="All 2 branches covered.">        return outcome == MoveOutcome.MOVED;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

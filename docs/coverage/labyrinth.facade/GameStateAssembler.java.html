@@ -48,7 +48,7 @@ final class GameStateAssembler {
 <span class="nc" id="L48">        }</span>
 <span class="fc" id="L49">        List&lt;EventDto&gt; eventDtos = new ArrayList&lt;&gt;();</span>
 <span class="fc bfc" id="L50" title="All 2 branches covered.">        for (GameEvent event : events) {</span>
-<span class="fc" id="L51">            eventDtos.add(new EventDto(event.type(), event.turn()));</span>
+<span class="fc" id="L51">            eventDtos.add(toEventDto(event));</span>
 <span class="fc" id="L52">        }</span>
 <span class="fc" id="L53">        Position hero = state.getHero().getPosition();</span>
 <span class="fc" id="L54">        return new GameStateDto(</span>
@@ -83,20 +83,40 @@ final class GameStateAssembler {
 <span class="fc" id="L83">                score.livesRemaining(), score.elapsedSeconds());</span>
     }
 
-    private static List&lt;List&lt;String&gt;&gt; cells(Maze maze) {
-<span class="fc" id="L87">        List&lt;List&lt;String&gt;&gt; rows = new ArrayList&lt;&gt;();</span>
-<span class="fc bfc" id="L88" title="All 2 branches covered.">        for (int y = 0; y &lt; maze.getHeight(); y++) {</span>
-<span class="fc" id="L89">            List&lt;String&gt; row = new ArrayList&lt;&gt;();</span>
-<span class="fc bfc" id="L90" title="All 2 branches covered.">            for (int x = 0; x &lt; maze.getWidth(); x++) {</span>
-<span class="fc" id="L91">                row.add(maze.typeAt(new Position(x, y)).name());</span>
-            }
-<span class="fc" id="L93">            rows.add(row);</span>
+    /**
+     * Flattens one domain event for the client, keeping the fields that event
+     * carries: cause and enemy index for LifeLost, status for GameEnded.
+     *
+     * @param event the domain event
+     * @return the DTO sent to the client
+     */
+    static EventDto toEventDto(GameEvent event) {
+<span class="fc" id="L94">        String cause = null;</span>
+<span class="fc" id="L95">        Integer enemyIndex = null;</span>
+<span class="fc" id="L96">        String status = null;</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (event instanceof GameEvent.LifeLost lost) {</span>
+<span class="fc" id="L98">            cause = lost.cause().name();</span>
+<span class="fc" id="L99">            enemyIndex = lost.enemyIndex();</span>
+<span class="fc bfc" id="L100" title="All 2 branches covered.">        } else if (event instanceof GameEvent.GameEnded ended) {</span>
+<span class="fc" id="L101">            status = ended.status().name();</span>
         }
-<span class="fc" id="L95">        return rows;</span>
+<span class="fc" id="L103">        return new EventDto(event.type(), event.turn(), cause, enemyIndex, status);</span>
+    }
+
+    private static List&lt;List&lt;String&gt;&gt; cells(Maze maze) {
+<span class="fc" id="L107">        List&lt;List&lt;String&gt;&gt; rows = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L108" title="All 2 branches covered.">        for (int y = 0; y &lt; maze.getHeight(); y++) {</span>
+<span class="fc" id="L109">            List&lt;String&gt; row = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            for (int x = 0; x &lt; maze.getWidth(); x++) {</span>
+<span class="fc" id="L111">                row.add(maze.typeAt(new Position(x, y)).name());</span>
+            }
+<span class="fc" id="L113">            rows.add(row);</span>
+        }
+<span class="fc" id="L115">        return rows;</span>
     }
 
     private static PositionDto position(Position p) {
-<span class="fc" id="L99">        return new PositionDto(p.x(), p.y());</span>
+<span class="fc" id="L119">        return new PositionDto(p.x(), p.y());</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

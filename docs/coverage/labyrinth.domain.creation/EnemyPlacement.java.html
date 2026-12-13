@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EnemyPlacement.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">labyrinth</a> &gt; <a href="index.source.html" class="el_package">labyrinth.domain.creation</a> &gt; <span class="el_source">EnemyPlacement.java</span></div><h1>EnemyPlacement.java</h1><pre class="source lang-java linenums">package labyrinth.domain.creation;
+
+import labyrinth.domain.engine.RandomSource;
+import labyrinth.domain.model.CellType;
+import labyrinth.domain.model.Enemy;
+import labyrinth.domain.model.GameState;
+import labyrinth.domain.model.Maze;
+import labyrinth.domain.model.Position;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Picks FLOOR cells for enemies: at the start of a game, and again after a LifeLost so they
+ * cannot camp the ENTRANCE. Spec 2.2 only sends the hero back; this class is the team's rule
+ * for the guardians.
+ */
+public final class EnemyPlacement {
+
+    /** Enemies are never placed closer than this many Manhattan steps to the entrance. */
+    public static final int MIN_DISTANCE_FROM_ENTRANCE = 3;
+
+    private EnemyPlacement() {
+    }
+
+    /**
+     * Floor cells far enough from the entrance for a legal enemy spawn. The list is in maze
+     * reading order, so a seeded pick is stable.
+     *
+     * @param maze the maze to search
+     * @return a new list, possibly empty
+     * @throws NullPointerException if maze is null
+     * @throws IllegalArgumentException if the maze has no entrance
+     */
+    public static List&lt;Position&gt; distantFloorCells(Maze maze) {
+<span class="fc" id="L37">        Position entrance = entranceOf(maze);</span>
+<span class="fc" id="L38">        List&lt;Position&gt; candidates = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        for (Position p : maze.positionsOf(CellType.FLOOR)) {</span>
+<span class="fc bfc" id="L40" title="All 2 branches covered.">            if (p.manhattanDistanceTo(entrance) &gt;= MIN_DISTANCE_FROM_ENTRANCE) {</span>
+<span class="fc" id="L41">                candidates.add(p);</span>
+            }
+<span class="fc" id="L43">        }</span>
+<span class="fc" id="L44">        return candidates;</span>
+    }
+
+    /**
+     * Moves every enemy onto a new distinct distant floor cell, chosen with the game's random
+     * source. If there are not enough distant cells, any remaining FLOOR cell except the
+     * entrance is used. If even that is not enough, the enemies that could not be placed stay
+     * where they are.
+     *
+     * @param state the game whose enemies to move
+     * @param random the seeded source of this game
+     * @throws NullPointerException if an argument is null
+     */
+    public static void relocateAll(GameState state, RandomSource random) {
+<span class="fc" id="L58">        Objects.requireNonNull(state);</span>
+<span class="fc" id="L59">        Objects.requireNonNull(random);</span>
+<span class="fc" id="L60">        List&lt;Enemy&gt; enemies = state.getEnemies();</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        if (enemies.isEmpty()) {</span>
+<span class="fc" id="L62">            return;</span>
+        }
+<span class="fc" id="L64">        List&lt;Position&gt; pool = distantFloorCells(state.getMaze());</span>
+<span class="pc bpc" id="L65" title="1 of 2 branches missed.">        if (pool.size() &lt; enemies.size()) {</span>
+<span class="nc" id="L66">            pool = floorCellsExceptEntrance(state.getMaze());</span>
+        }
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        for (Enemy enemy : enemies) {</span>
+<span class="pc bpc" id="L69" title="1 of 2 branches missed.">            if (pool.isEmpty()) {</span>
+<span class="nc" id="L70">                return;</span>
+            }
+<span class="fc" id="L72">            enemy.moveTo(pool.remove(random.nextInt(pool.size())));</span>
+<span class="fc" id="L73">        }</span>
+<span class="fc" id="L74">    }</span>
+
+    private static List&lt;Position&gt; floorCellsExceptEntrance(Maze maze) {
+<span class="nc" id="L77">        Position entrance = entranceOf(maze);</span>
+<span class="nc" id="L78">        List&lt;Position&gt; cells = new ArrayList&lt;&gt;();</span>
+<span class="nc bnc" id="L79" title="All 2 branches missed.">        for (Position p : maze.positionsOf(CellType.FLOOR)) {</span>
+<span class="nc bnc" id="L80" title="All 2 branches missed.">            if (!p.equals(entrance)) {</span>
+<span class="nc" id="L81">                cells.add(p);</span>
+            }
+<span class="nc" id="L83">        }</span>
+<span class="nc" id="L84">        return cells;</span>
+    }
+
+    private static Position entranceOf(Maze maze) {
+<span class="fc" id="L88">        Objects.requireNonNull(maze);</span>
+<span class="pc" id="L89">        return maze.entrance().orElseThrow(() -&gt; new IllegalArgumentException(&quot;the maze has no entrance&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

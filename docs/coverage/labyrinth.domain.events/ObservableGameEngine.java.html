@@ -39,7 +39,7 @@ public final class ObservableGameEngine extends GameEngine {
 
     @Override
     protected void notifyListeners(List&lt;TurnEffect&gt; effects) {
-<span class="fc bfc" id="L42" title="All 2 branches covered.">        for (GameEvent event : translator.translate(state(), effects)) {</span>
+<span class="fc bfc" id="L42" title="All 2 branches covered.">        for (GameEvent event : translator.translate(state(), effects, enemyCollisionIndex())) {</span>
 <span class="fc" id="L43">            publisher.publish(event);</span>
 <span class="fc" id="L44">        }</span>
 <span class="fc" id="L45">    }</span>

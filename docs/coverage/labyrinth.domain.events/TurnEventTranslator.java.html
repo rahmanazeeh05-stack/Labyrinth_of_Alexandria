@@ -34,45 +34,59 @@ public final class TurnEventTranslator {
      * @throws NullPointerException if an argument is null
      */
     public List&lt;GameEvent&gt; translate(GameState state, List&lt;TurnEffect&gt; effects) {
-<span class="fc" id="L37">        Objects.requireNonNull(state);</span>
-<span class="fc" id="L38">        Objects.requireNonNull(effects);</span>
-<span class="fc" id="L39">        int turn = state.getTurn();</span>
-<span class="fc" id="L40">        Position hero = state.getHero().getPosition();</span>
-<span class="fc" id="L41">        int lives = state.getHero().getLives();</span>
+<span class="fc" id="L37">        return translate(state, effects, null);</span>
+    }
 
-<span class="fc" id="L43">        List&lt;GameEvent&gt; events = new ArrayList&lt;&gt;();</span>
-<span class="fc" id="L44">        events.add(new GameEvent.HeroMoved(turn, hero));</span>
-<span class="fc bfc" id="L45" title="All 2 branches covered.">        for (TurnEffect effect : effects) {</span>
-<span class="fc bfc" id="L46" title="All 6 branches covered.">            switch (effect) {</span>
-<span class="fc" id="L47">                case LIFE_LOST_TO_WELL -&gt; events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.WELL, lives));</span>
-<span class="fc" id="L48">                case LIFE_LOST_TO_ENEMY -&gt; events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.ENEMY, lives));</span>
-<span class="fc" id="L49">                case TELEPORTED -&gt; events.add(new GameEvent.TeleportedThroughLoophole(turn, hero));</span>
-<span class="fc" id="L50">                case GEM_COLLECTED -&gt; events.add(new GameEvent.GemCollected(turn, state.getGemsCollected(), lives));</span>
-<span class="fc" id="L51">                case GEM_SPAWNED -&gt; events.add(new GameEvent.GemSpawned(turn, newestGem(state)));</span>
+    /**
+     * Builds the events of one played turn, with the index of the enemy that
+     * caught the hero (set by the engine where the collision was detected).
+     *
+     * @param state the game as it is at the end of the turn
+     * @param effects what happened in the turn, see TurnEffect
+     * @param enemyIndex index of the catching enemy, or null for a well / no catch
+     * @return the events, never empty (HeroMoved is always there)
+     * @throws NullPointerException if an argument is null
+     */
+    public List&lt;GameEvent&gt; translate(GameState state, List&lt;TurnEffect&gt; effects, Integer enemyIndex) {
+<span class="fc" id="L51">        Objects.requireNonNull(state);</span>
+<span class="fc" id="L52">        Objects.requireNonNull(effects);</span>
+<span class="fc" id="L53">        int turn = state.getTurn();</span>
+<span class="fc" id="L54">        Position hero = state.getHero().getPosition();</span>
+<span class="fc" id="L55">        int lives = state.getHero().getLives();</span>
+
+<span class="fc" id="L57">        List&lt;GameEvent&gt; events = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L58">        events.add(new GameEvent.HeroMoved(turn, hero));</span>
+<span class="fc bfc" id="L59" title="All 2 branches covered.">        for (TurnEffect effect : effects) {</span>
+<span class="fc bfc" id="L60" title="All 6 branches covered.">            switch (effect) {</span>
+<span class="fc" id="L61">                case LIFE_LOST_TO_WELL -&gt; events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.WELL, lives));</span>
+<span class="fc" id="L62">                case LIFE_LOST_TO_ENEMY -&gt; events.add(new GameEvent.LifeLost(turn, GameEvent.LifeLossCause.ENEMY, lives, enemyIndex));</span>
+<span class="fc" id="L63">                case TELEPORTED -&gt; events.add(new GameEvent.TeleportedThroughLoophole(turn, hero));</span>
+<span class="fc" id="L64">                case GEM_COLLECTED -&gt; events.add(new GameEvent.GemCollected(turn, state.getGemsCollected(), lives));</span>
+<span class="fc" id="L65">                case GEM_SPAWNED -&gt; events.add(new GameEvent.GemSpawned(turn, newestGem(state)));</span>
                 case REACHED_EXIT, GAME_LOST -&gt; { } // GameEnded below says it
             }
-<span class="fc" id="L54">        }</span>
-<span class="fc bfc" id="L55" title="All 2 branches covered.">        if (!state.getEnemies().isEmpty()) {</span>
-<span class="fc" id="L56">            events.add(new GameEvent.EnemyMoved(turn, enemyPositions(state)));</span>
+<span class="fc" id="L68">        }</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        if (!state.getEnemies().isEmpty()) {</span>
+<span class="fc" id="L70">            events.add(new GameEvent.EnemyMoved(turn, enemyPositions(state)));</span>
         }
-<span class="fc bfc" id="L58" title="All 2 branches covered.">        if (state.getStatus().isFinished()) {</span>
-<span class="fc" id="L59">            events.add(new GameEvent.GameEnded(turn, state.getStatus()));</span>
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        if (state.getStatus().isFinished()) {</span>
+<span class="fc" id="L73">            events.add(new GameEvent.GameEnded(turn, state.getStatus()));</span>
         }
-<span class="fc" id="L61">        return events;</span>
+<span class="fc" id="L75">        return events;</span>
     }
 
     // The spawner adds a gem as the last step of the turn, so the new gem is the last in the list.
     private Position newestGem(GameState state) {
-<span class="fc" id="L66">        List&lt;Gem&gt; gems = state.getGems();</span>
-<span class="fc" id="L67">        return gems.get(gems.size() - 1).position();</span>
+<span class="fc" id="L80">        List&lt;Gem&gt; gems = state.getGems();</span>
+<span class="fc" id="L81">        return gems.get(gems.size() - 1).position();</span>
     }
 
     private List&lt;Position&gt; enemyPositions(GameState state) {
-<span class="fc" id="L71">        List&lt;Position&gt; positions = new ArrayList&lt;&gt;();</span>
-<span class="fc bfc" id="L72" title="All 2 branches covered.">        for (Enemy enemy : state.getEnemies()) {</span>
-<span class="fc" id="L73">            positions.add(enemy.getPosition());</span>
-<span class="fc" id="L74">        }</span>
-<span class="fc" id="L75">        return positions;</span>
+<span class="fc" id="L85">        List&lt;Position&gt; positions = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        for (Enemy enemy : state.getEnemies()) {</span>
+<span class="fc" id="L87">            positions.add(enemy.getPosition());</span>
+<span class="fc" id="L88">        }</span>
+<span class="fc" id="L89">        return positions;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

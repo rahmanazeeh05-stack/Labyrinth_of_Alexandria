@@ -55,7 +55,7 @@ public class GameController {
      * @return the current state
      */
     @GetMapping(&quot;/{id}&quot;)
-    public GameStateDto get(@PathVariable String id) {
+    public GameStateDto get(@PathVariable(&quot;id&quot;) String id) {
 <span class="fc" id="L59">        return facade.getGame(id);</span>
     }
 
@@ -67,7 +67,7 @@ public class GameController {
      * @return the state after the turn with its events
      */
     @PostMapping(&quot;/{id}/moves&quot;)
-    public GameStateDto move(@PathVariable String id, @Valid @RequestBody MoveRequest request) {
+    public GameStateDto move(@PathVariable(&quot;id&quot;) String id, @Valid @RequestBody MoveRequest request) {
 <span class="fc" id="L71">        return facade.move(id, request.direction());</span>
     }
 
@@ -78,7 +78,7 @@ public class GameController {
      * @return the HUD values
      */
     @GetMapping(&quot;/{id}/hud&quot;)
-    public HudDto hud(@PathVariable String id) {
+    public HudDto hud(@PathVariable(&quot;id&quot;) String id) {
 <span class="fc" id="L82">        return facade.getHud(id);</span>
     }
 
@@ -89,7 +89,7 @@ public class GameController {
      * @return the fresh initial state
      */
     @PostMapping(&quot;/{id}/restart&quot;)
-    public GameStateDto restart(@PathVariable String id) {
+    public GameStateDto restart(@PathVariable(&quot;id&quot;) String id) {
 <span class="fc" id="L93">        return facade.restart(id);</span>
     }
 
@@ -100,7 +100,7 @@ public class GameController {
      * @return 204 with no body
      */
     @DeleteMapping(&quot;/{id}&quot;)
-    public ResponseEntity&lt;Void&gt; delete(@PathVariable String id) {
+    public ResponseEntity&lt;Void&gt; delete(@PathVariable(&quot;id&quot;) String id) {
 <span class="fc" id="L104">        facade.delete(id);</span>
 <span class="fc" id="L105">        return ResponseEntity.noContent().build();</span>
     }
