@@ -1678,32 +1678,7 @@ export function buildKomElShoqafaScene(
 
   buildCeilingBeams(overheadRoot, cells, mats);
 
-  // Soft airborne golden tomb dust motes
-  const moteCount = 120;
-  const motePos = new Float32Array(moteCount * 3);
-  for (let i = 0; i < moteCount; i++) {
-    motePos[i * 3] = (((i * 73) % 100) / 100) * totalW - KOM_CELL_SIZE / 2;
-    motePos[i * 3 + 1] = 0.4 + (((i * 41) % 100) / 100) * 2.1;
-    motePos[i * 3 + 2] = (((i * 97) % 100) / 100) * totalH - KOM_CELL_SIZE / 2;
-  }
-  const moteGeo = new THREE.BufferGeometry();
-  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-  const motes = new THREE.Points(
-    moteGeo,
-    new THREE.PointsMaterial({
-      map: textures.dustSprite,
-      color: 0xf0d8b0,
-      size: 0.16,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  group.add(motes);
-  if (effects) {
-    effects.motes = motes;
-  }
+  // (Ambient dust motes removed: stray light dots.)
 
   const wallGeo = new THREE.BoxGeometry(KOM_CELL_SIZE, KOM_WALL_HEIGHT, KOM_CELL_SIZE);
   const plainTopWallMats = [mats.wall, mats.wall, mats.wallTopPlain, mats.wall, mats.wall, mats.wall];
