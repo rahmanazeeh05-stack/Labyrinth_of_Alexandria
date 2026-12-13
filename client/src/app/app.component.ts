@@ -49,9 +49,10 @@ export class AppComponent implements OnInit {
 
   onDarkModeChange(enabled: boolean): void {
     this.darkMode = enabled;
+    this.audio.setDarkMode(enabled);
   }
 
-  /** The in-game button: flips dark mode without touching the game or the music. */
+  /** The in-game button: flips dark mode (and its ambient track) without touching the game. */
   toggleDarkMode(): void {
     this.onDarkModeChange(!this.darkMode);
   }
@@ -150,7 +151,6 @@ export class AppComponent implements OnInit {
 
   private setGameState(state: GameState): void {
     this.gameState = state;
-    this.audio.setInGame(true);
   }
 
   onSnapshotRequested(): void {
@@ -270,8 +270,7 @@ export class AppComponent implements OnInit {
     if (!activeId || this.isOfflinePreview) {
       this.gameState = null;
       this.isOfflinePreview = false;
-      this.audio.setInGame(false);
-      this.onDarkModeChange(false);
+        this.onDarkModeChange(false);
       this.errorMessage = null;
       return;
     }
@@ -283,8 +282,7 @@ export class AppComponent implements OnInit {
         finalize(() => {
           this.isEndingAction = false;
           this.gameState = null;
-          this.audio.setInGame(false);
-          this.onDarkModeChange(false);
+                this.onDarkModeChange(false);
           this.errorMessage = null;
         }),
         takeUntilDestroyed(this.destroyRef),

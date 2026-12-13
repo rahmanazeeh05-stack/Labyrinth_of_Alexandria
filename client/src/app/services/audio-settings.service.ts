@@ -67,10 +67,9 @@ export class AudioSettingsService {
   private unlocked = false;
   /** Ignores a late play() from a track that the player already replaced. */
   private playToken = 0;
-  /** True while a maze is being played; the dungeon ambience replaces the menu music then. */
-  private inGame = false;
-  /** Track the player had selected before the game switched to the dungeon ambience. */
-  private trackBeforeGame: string | null = null;
+  private darkMode = false;
+  /** Track playing before dark mode auto-selected ambient. */
+  private trackBeforeDarkDefault: string | null = null;
   private guardianNear = false;
   /** True while the hero is translating forward/back (not merely turning). */
   private heroWalking = false;
@@ -163,23 +162,24 @@ export class AudioSettingsService {
   }
 
   /**
-   * The start screen plays the track the player picked (Dexter by default). Once a maze is
-   * entered the dungeon ambience takes over to give the feeling that the game has begun;
-   * back on the menu the earlier track returns. Dark mode does not touch the music.
+   * Dark mode uses dungeon ambient as the default soundtrack on the start screen
+   * and in the game. The player can still pick another track from the list.
+   * Turning dark mode off brings the earlier track back.
    */
-  setInGame(inGame: boolean): void {
-    if (this.inGame === inGame) {
+  setDarkMode(enabled: boolean): void {
+    if (this.darkMode === enabled) {
       return;
     }
-    this.inGame = inGame;
-    if (inGame) {
-      this.trackBeforeGame = this.selectedTrackId;
+    this.darkMode = enabled;
+    if (enabled) {
+      this.trackBeforeDarkDefault = this.selectedTrackId;
       this.selectTrack('ambient');
       return;
     }
-    const previous = this.trackBeforeGame ?? MUSIC_TRACKS[0].id;
-    this.trackBeforeGame = null;
-    this.selectTrack(previous);
+    if (this.selectedTrackId === 'ambient' && this.trackBeforeDarkDefault && this.trackBeforeDarkDefault !== 'ambient') {
+      this.selectTrack(this.trackBeforeDarkDefault);
+    }
+    this.trackBeforeDarkDefault = null;
   }
 
   /** Loop the breathing cue while a guardian is close; stop it when they are not. */
