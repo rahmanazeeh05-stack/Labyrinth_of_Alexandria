@@ -1449,7 +1449,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   /** Dev-only (?perf=1): log real placed-prop counts/tris once per maze load. */
   private logPropStats(): void {
-    const byType: Record<string, { count: number; tris: number }> = {
+    const byType = {
       torch: { count: 0, tris: 0 },
       brazier: { count: 0, tris: 0 },
       jars: { count: 0, tris: 0 },
