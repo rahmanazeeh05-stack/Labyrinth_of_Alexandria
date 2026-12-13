@@ -280,7 +280,6 @@ export interface SceneEffects {
   readonly sparks: SparkEmitter[];
   readonly ambientFlames: THREE.Object3D[];
   readonly ambientPointLights: THREE.PointLight[];
-  motes: THREE.Points | null;
 }
 
 export function createSceneEffects(): SceneEffects {
@@ -290,7 +289,6 @@ export function createSceneEffects(): SceneEffects {
     sparks: [],
     ambientFlames: [],
     ambientPointLights: [],
-    motes: null,
   };
 }
 

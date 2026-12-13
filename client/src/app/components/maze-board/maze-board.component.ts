@@ -674,10 +674,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     for (const light of this.effects.ambientPointLights) {
       light.visible = !this.darkMode;
     }
-    if (this.effects.motes) {
-      this.effects.motes.visible = !(this.darkMode && this.cameraMode === 'iso');
-    }
-
     if (this.darkMode) {
       this.overviewDirLight.visible = false;
       this.scene.environmentIntensity = 0;
@@ -865,7 +861,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.effects.sparks.length = 0;
       this.effects.ambientFlames.length = 0;
       this.effects.ambientPointLights.length = 0;
-      this.effects.motes = null;
       buildKomElShoqafaScene(
         this.boardGroup,
         this.gameState.cells,
