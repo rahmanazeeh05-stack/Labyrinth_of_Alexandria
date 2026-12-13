@@ -1403,7 +1403,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     const el = document.createElement('div');
     el.style.cssText =
-      'position:absolute;top:8px;left:8px;z-index:50;pointer-events:none;background:rgba(0,0,0,.72);color:#ffe9b0;font:12px/1.5 monospace;padding:8px 10px;border:1px solid rgba(255,233,176,.35);white-space:pre;';
+      'position:absolute;bottom:8px;left:8px;z-index:50;pointer-events:none;background:rgba(0,0,0,.78);color:#ffe9b0;font:12px/1.5 monospace;padding:8px 10px;border:1px solid rgba(255,233,176,.35);white-space:pre;';
     this.canvasHost.nativeElement.appendChild(el);
     this.perfOverlayEl = el;
   }
