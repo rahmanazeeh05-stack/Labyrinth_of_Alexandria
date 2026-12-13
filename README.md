@@ -4,23 +4,23 @@ A maze game: a Spring Boot server owns every rule, an Angular client draws the b
 
 ## Run
 
-From the repository root, each in its own terminal:
+Requirements: Java 17+, Maven 3.9+, Node 20+. From the repository root:
 
 ```bash
-mvn -f server/pom.xml spring-boot:run                   # 1. API on http://localhost:8080
-```
-```
-cd client                                      # 2. UI on http://localhost:420
-npm ci
-npx ng serve --proxy-config proxy.conf.json   
+npm ci --prefix client                                      # 1. install the client (once)
+mvn -f server/pom.xml spring-boot:run                       # 2. API on http://localhost:8080 (terminal 1)
+npm start --prefix client -- --proxy-config proxy.conf.json # 3. UI on http://localhost:4200 (terminal 2)
 ```
 
-```
-mvn -f server/pom.xml clean verify                       # 3. tests + 80% JaCoCo gate, report in server/target/site/jacoco
+The Angular dev server forwards `/api` to port 8080 through `client/proxy.conf.json`. Open http://localhost:4200.
+
+## Test and coverage
+
+```bash
+mvn -f server/pom.xml clean verify
 ```
 
-Requirements: Java 17+, Maven 3.9+, Node 20+. The Angular dev server forwards `/api` to port 8080 through `client/proxy.conf.json`.
-
+Runs all server tests and fails the build below 80% line coverage. The report is written to `server/target/site/jacoco`; the committed copy is in `docs/coverage`.
 ## Assumptions
 
 - Gem spawn probability p = 0.15 per turn, at most G = 3 gems on the board, a hero never holds more than 5 lives.
