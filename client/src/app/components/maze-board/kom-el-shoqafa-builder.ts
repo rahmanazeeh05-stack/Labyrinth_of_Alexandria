@@ -593,36 +593,44 @@ function buildOfferingBowl(
   phase = 0,
 ): THREE.Group {
   const group = new THREE.Group();
-  const bowl = new THREE.Mesh(sharedGeometry('offering-bowl', () => new THREE.CylinderGeometry(0.11, 0.065, 0.08, 12)), mats.bronze);
-  bowl.position.y = 0.04;
-  group.add(bowl);
 
-  const ember = new THREE.Mesh(sharedGeometry('offering-ember', () => new THREE.CylinderGeometry(0.085, 0.085, 0.02, 10)), mats.flame);
-  ember.position.y = 0.08;
-  group.add(ember);
+  // Procedural fallback, built only if the GLB load fails (hide-until-loaded).
+  const buildFallback = () => {
+    const bowl = new THREE.Mesh(sharedGeometry('offering-bowl', () => new THREE.CylinderGeometry(0.11, 0.065, 0.08, 12)), mats.bronze);
+    bowl.position.y = 0.04;
+    group.add(bowl);
 
-  const flameMat = new THREE.MeshBasicMaterial({
-    color: 0xffb854,
-    transparent: true,
-    opacity: 0.88,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const flame = new THREE.Mesh(sharedGeometry('offering-flame', () => new THREE.ConeGeometry(0.055, 0.15, 8)), flameMat);
-  flame.position.y = 0.15;
-  group.add(flame);
+    const ember = new THREE.Mesh(sharedGeometry('offering-ember', () => new THREE.CylinderGeometry(0.085, 0.085, 0.02, 10)), mats.flame);
+    ember.position.y = 0.08;
+    group.add(ember);
 
-  if (effects) {
-    effects.ambientFlames.push(ember, flame);
-    effects.pulses.push({
-      material: flameMat,
-      base: 0.72,
-      amplitude: 0.25,
-      speed: 5.8,
-      phase,
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0xffb854,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
     });
-  }
+    const flame = new THREE.Mesh(sharedGeometry('offering-flame', () => new THREE.ConeGeometry(0.055, 0.15, 8)), flameMat);
+    flame.position.y = 0.15;
+    group.add(flame);
+
+    if (effects) {
+      effects.ambientFlames.push(ember, flame);
+      effects.pulses.push({
+        material: flameMat,
+        base: 0.72,
+        amplitude: 0.25,
+        speed: 5.8,
+        phase,
+      });
+    }
+  };
+  // User scan (low brazier): GLB is 1.0 m wide, scaled to the bowl's Ø0.22 m.
+  swapInProp(group, '/models/props/brazier.glb', () => true, 0.22, 0, buildFallback, (clone) =>
+    registerFlameFlicker(effects, clone, 5.8),
+  );
 
   return group;
 }
