@@ -128,6 +128,47 @@ export function getPropRoots(): readonly THREE.Object3D[] {
   return propRoots;
 }
 
+/** Warm GLB flame materials (torch/brazier scans only): additive + emissive lift. */
+function warmFlameMaterials(url: string, root: THREE.Object3D): void {
+  if (!url.includes('wall-torch') && !url.includes('floor-sconce') && !url.endsWith('brazier.glb')) {
+    return;
+  }
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) {
+      return;
+    }
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    if (mat.name === 'prop_flame') {
+      mat.blending = THREE.AdditiveBlending;
+      mat.transparent = true;
+      mat.depthWrite = false;
+      mat.emissiveIntensity = 1.35;
+    }
+  });
+}
+
+/** Shared GLB flame materials already registered for emissive flicker. */
+const flickeredFlameMats = new Set<THREE.Material>();
+
+/** Registers a clone's shared flame material once for gentle deterministic flicker. */
+function registerFlameFlicker(effects: SceneEffects | undefined, clone: THREE.Object3D, speed: number): void {
+  if (!effects) {
+    return;
+  }
+  clone.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) {
+      return;
+    }
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    if (mat.name === 'prop_flame' && !flickeredFlameMats.has(mat)) {
+      flickeredFlameMats.add(mat);
+      effects.pulses.push({ material: mat, base: 1.15, amplitude: 0.35, speed, phase: 0, emissive: true });
+    }
+  });
+}
+
 function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
   let cached = propTemplateCache.get(url);
   if (!cached) {
@@ -135,6 +176,7 @@ function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
       .loadAsync(url)
       .then((gltf) => {
         const scene = gltf.scene as THREE.Object3D;
+        warmFlameMaterials(url, scene);
         propResolvedTemplates.set(url, scene);
         return scene;
       })
@@ -151,12 +193,13 @@ export function swapInProp(
   scale = 1,
   yOffset = 0,
   buildFallback?: () => void,
+  onApplied?: (clone: THREE.Object3D) => void,
 ): void {
   // Already loaded: clone synchronously; callers defer procedural builds, so
   // nothing provisional exists to remove/dispose on this path.
   const ready = propResolvedTemplates.get(url);
   if (ready) {
-    applyPropTemplate(container, url, ready, remove, scale, yOffset);
+    applyPropTemplate(container, url, ready, remove, scale, yOffset, onApplied);
     return;
   }
   pendingPropSwaps++;
@@ -168,7 +211,7 @@ export function swapInProp(
       buildFallback?.();
       return;
     }
-    applyPropTemplate(container, url, template, remove, scale, yOffset);
+    applyPropTemplate(container, url, template, remove, scale, yOffset, onApplied);
   });
 }
 
@@ -179,6 +222,7 @@ function applyPropTemplate(
   remove: (child: THREE.Object3D) => boolean,
   scale: number,
   yOffset: number,
+  onApplied?: (clone: THREE.Object3D) => void,
 ): void {
   if (!propTemplateTris.has(url)) {
     propTemplateTris.set(url, templateTriangles(template));
@@ -201,6 +245,7 @@ function applyPropTemplate(
   clone.name = url;
   container.add(clone);
   propRoots.push(clone);
+  onApplied?.(clone);
 }
 
 /** Something that spins every frame (the loophole vortex). */
@@ -210,13 +255,14 @@ export interface Spinner {
   readonly speed: number;
 }
 
-/** A glow whose opacity breathes between base and base + amplitude. */
+/** A glow whose opacity (or emissiveIntensity when emissive) breathes by sin. */
 export interface Pulse {
-  readonly material: THREE.MeshBasicMaterial | THREE.SpriteMaterial;
+  readonly material: THREE.MeshBasicMaterial | THREE.SpriteMaterial | THREE.MeshStandardMaterial;
   readonly base: number;
   readonly amplitude: number;
   readonly speed: number;
   readonly phase: number;
+  readonly emissive?: boolean;
 }
 
 /** Rising animated flame spark/ember particles for wall torches. */
@@ -645,6 +691,7 @@ function buildFloorBrazier(
     kind === 'low' ? 1 : 0.85,
     0,
     buildFallback,
+    (clone) => registerFlameFlicker(effects, clone, 6.4),
   );
 
   return group;
@@ -1254,9 +1301,9 @@ function addWallSconce(
   outerFlame.position.set(lateralOffset, 0.3, 0.2);
   sconce.add(outerFlame);
 
-  // Bright yellow-white inner flame core
+  // Warm yellow inner flame core (no near-white)
   const coreMat = new THREE.MeshBasicMaterial({
-    color: 0xffe699,
+    color: 0xffb52e,
     transparent: true,
     opacity: 0.92,
     blending: THREE.AdditiveBlending,
@@ -1303,7 +1350,7 @@ function addWallSconce(
     effects.ambientFlames.push(coal, outerFlame, innerFlame, sparks);
   }
   };
-  swapInProp(sconce, '/models/props/wall-torch.glb', (c) => c.name === 'propBody' || c.name === 'propFlame', 1, 0, buildFallback);
+  swapInProp(sconce, '/models/props/wall-torch.glb', (c) => c.name === 'propBody' || c.name === 'propFlame', 1, 0, buildFallback, (clone) => registerFlameFlicker(effects, clone, 7.5));
 
   if (lightSpots) {
     lightSpots.push(

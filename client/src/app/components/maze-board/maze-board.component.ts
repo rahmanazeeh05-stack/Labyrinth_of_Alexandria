@@ -1390,7 +1390,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     for (const pulse of this.effects.pulses) {
       const wave = 0.5 + 0.5 * Math.sin(elapsed * pulse.speed + pulse.phase);
-      pulse.material.opacity = pulse.base + pulse.amplitude * wave;
+      if (pulse.emissive) {
+        (pulse.material as THREE.MeshStandardMaterial).emissiveIntensity =
+          pulse.base + pulse.amplitude * wave;
+      } else {
+        pulse.material.opacity = pulse.base + pulse.amplitude * wave;
+      }
     }
     for (const spark of this.effects.sparks) {
       const attr = spark.positions;
