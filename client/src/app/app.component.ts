@@ -64,7 +64,12 @@ export class AppComponent implements OnInit {
     this.loadLevels();
     // Preload character/prop GLBs during loading so the first scene never
     // flashes procedural stand-ins. Fire-and-forget: never gates input/API.
-    void preloadCharacterGlbs();
+    const perfT0 = performance.now();
+    void preloadCharacterGlbs().then(() => {
+      if (new URLSearchParams(window.location.search).get('perf') === '1') {
+        console.info(`[perf] characters ready ${Math.round(performance.now() - perfT0)}ms after app init`);
+      }
+    });
     void preloadPropGlbs();
   }
 
@@ -113,19 +118,21 @@ export class AppComponent implements OnInit {
     void preloadPropGlbs();
 
     this.createDistinctGame(request, avoidGuardians, 8)
-      .pipe(
-        finalize(() => {
-          this.isStarting = false;
-        }),
-        takeUntilDestroyed(this.destroyRef),
-      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (state) => {
           this.initialGuardians = state.enemies;
-          this.setGameState(state);
+          // Loading step (characters only): hold the start screen until the
+          // explorer/guardians are ready so they never pop in after the game
+          // is visible. Props are not awaited; the API call already ran.
+          void preloadCharacterGlbs().then(() => {
+            this.setGameState(state);
+            this.isStarting = false;
+          });
         },
         error: (err: Error) => {
           this.errorMessage = err.message;
+          this.isStarting = false;
         },
       });
   }
