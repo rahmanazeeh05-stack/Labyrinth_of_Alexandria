@@ -29,7 +29,7 @@ function templateTriangles(template: THREE.Object3D): number {
       return;
     }
     const geo = mesh.geometry;
-    tris += geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3;
+    tris += geo.index ? geo.index.count / 3 : geo.attributes['position'].count / 3;
   });
   return Math.round(tris);
 }
