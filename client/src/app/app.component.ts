@@ -16,8 +16,6 @@ import {
 } from './models/game.models';
 import { GameService } from './services/game.service';
 import { AudioSettingsService } from './services/audio-settings.service';
-import { preloadPropGlbs } from './components/maze-board/kom-el-shoqafa-builder';
-import { preloadCharacterGlbs } from './components/maze-board/kom-el-shoqafa-entities';
 
 @Component({
   selector: 'app-root',
@@ -62,15 +60,6 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     this.loadMazes();
     this.loadLevels();
-    // Preload character/prop GLBs during loading so the first scene never
-    // flashes procedural stand-ins. Fire-and-forget: never gates input/API.
-    const perfT0 = performance.now();
-    void preloadCharacterGlbs().then(() => {
-      if (new URLSearchParams(window.location.search).get('perf') === '1') {
-        console.info(`[perf] characters ready ${Math.round(performance.now() - perfT0)}ms after app init`);
-      }
-    });
-    void preloadPropGlbs();
   }
 
   loadMazes(): void {
@@ -114,25 +103,21 @@ export class AppComponent implements OnInit {
     this.isStarting = true;
     this.isOfflinePreview = false;
     this.errorMessage = null;
-    void preloadCharacterGlbs();
-    void preloadPropGlbs();
 
     this.createDistinctGame(request, avoidGuardians, 8)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        finalize(() => {
+          this.isStarting = false;
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: (state) => {
           this.initialGuardians = state.enemies;
-          // Loading step (characters only): hold the start screen until the
-          // explorer/guardians are ready so they never pop in after the game
-          // is visible. Props are not awaited; the API call already ran.
-          void preloadCharacterGlbs().then(() => {
-            this.setGameState(state);
-            this.isStarting = false;
-          });
+          this.setGameState(state);
         },
         error: (err: Error) => {
           this.errorMessage = err.message;
-          this.isStarting = false;
         },
       });
   }

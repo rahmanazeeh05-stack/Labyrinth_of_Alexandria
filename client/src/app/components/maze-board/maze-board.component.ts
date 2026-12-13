@@ -354,9 +354,6 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.ensurePerfOverlay();
     this.syncBoard();
     this.setCameraMode(this.cameraMode);
-    // Pre-warm shader programs with final lights/environment so the first
-    // presented frame is compiled and correctly lit (no first-frame compile).
-    this.renderer?.compile(this.scene, this.camera);
     this.startLoop();
   }
 

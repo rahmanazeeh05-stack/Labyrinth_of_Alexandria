@@ -10,8 +10,6 @@ interface CachedGltfTemplate {
 
 const gltfLoader = new GLTFLoader();
 const templateCache = new Map<string, Promise<CachedGltfTemplate | null>>();
-/** Templates that finished loading (synchronous fast path; no procedural flash). */
-const resolvedTemplates = new Map<string, CachedGltfTemplate>();
 
 /**
  * Bounding box of the posed body at idle time 0, SkinnedMesh vertices only
@@ -166,9 +164,7 @@ function loadNormalizedGltf(
 
         const wrapper = new THREE.Group();
         wrapper.add(root);
-        const template: CachedGltfTemplate = { scene: wrapper, animations: gltf.animations };
-        resolvedTemplates.set(url, template);
-        resolve(template);
+        resolve({ scene: wrapper, animations: gltf.animations });
       },
       undefined,
       () => resolve(null),
@@ -186,29 +182,20 @@ function attachGltfWithFallback(
   stripDriftClips: readonly string[] = [],
 ): THREE.Group {
   const container = new THREE.Group();
-  const ready = resolvedTemplates.get(url);
-  if (ready) {
-    const cloned = cloneSkeleton(ready.scene) as THREE.Group;
-    container.add(cloned);
-    if (ready.animations.length > 0 && onMixerReady) {
-      // Do NOT autoplay animations[0] here. Each guardian gets its own
-      // AnimationMixer via GuardianAnimator, which picks clips by name.
-      onMixerReady(container, ready.animations);
-    }
-    return container;
-  }
+  const fallback = fallbackBuilder();
+  container.add(fallback);
 
-  // Hide-until-loaded: no procedural stand-in while the GLB resolves; the
-  // fallback builds only if the load fails, so it never flashes on screen.
   void loadNormalizedGltf(url, targetHeight, stripDriftClips).then((template) => {
     if (!template) {
-      container.add(fallbackBuilder());
       return;
     }
+    container.remove(fallback);
     const cloned = cloneSkeleton(template.scene) as THREE.Group;
     container.add(cloned);
 
     if (template.animations.length > 0 && onMixerReady) {
+      // Do NOT autoplay animations[0] here. Each guardian gets its own
+      // AnimationMixer via GuardianAnimator, which picks clips by name.
       onMixerReady(container, template.animations);
     }
   });
@@ -226,14 +213,6 @@ export function createHeroModel(
 
 export function createGuardianModel(onMixerReady?: (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]) => void): THREE.Group {
   return attachGltfWithFallback('/models/anubis.glb', 1.9, buildAnubisGuardian, onMixerReady);
-}
-
-/** Preloads + normalizes both character GLBs (fire-and-forget during loading/start). */
-export function preloadCharacterGlbs(): Promise<void> {
-  return Promise.all([
-    loadNormalizedGltf('/models/explorer.glb', 1.7, ['hit', 'death']),
-    loadNormalizedGltf('/models/anubis.glb', 1.9),
-  ]).then(() => undefined);
 }
 
 export function createGemModel(onMixerReady?: (mixer: THREE.AnimationMixer) => void): THREE.Group {
