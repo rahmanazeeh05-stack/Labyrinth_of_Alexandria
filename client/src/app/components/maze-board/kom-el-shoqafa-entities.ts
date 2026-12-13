@@ -186,16 +186,25 @@ function attachGltfWithFallback(
   stripDriftClips: readonly string[] = [],
 ): THREE.Group {
   const container = new THREE.Group();
-  const fallback = fallbackBuilder();
-  container.add(fallback);
-
+  const startedMs = performance.now();
+  const perf = new URLSearchParams(window.location.search).get('perf') === '1';
+  const role = url.includes('explorer') ? 'explorer' : 'guardian';
+  // Hide until resolved: no procedural stand-in on screen; the fallback is
+  // built only if the load fails. Clone/mixer path unchanged (always async,
+  // so registration guards see the fully assigned mesh).
   void loadNormalizedGltf(url, targetHeight, stripDriftClips).then((template) => {
     if (!template) {
+      container.add(fallbackBuilder());
+      if (perf) {
+        console.info(`[chars] ${role} LOAD FAILED after ${Math.round(performance.now() - startedMs)}ms (procedural fallback)`);
+      }
       return;
     }
-    container.remove(fallback);
     const cloned = cloneSkeleton(template.scene) as THREE.Group;
     container.add(cloned);
+    if (perf) {
+      console.info(`[chars] ${role} clips=${template.animations.length} ready=${Math.round(performance.now() - startedMs)}ms`);
+    }
 
     if (template.animations.length > 0 && onMixerReady) {
       // Do NOT autoplay animations[0] here. Each guardian gets its own
