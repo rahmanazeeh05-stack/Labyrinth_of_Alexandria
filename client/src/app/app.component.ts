@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { finalize } from 'rxjs';
+import { Observable, catchError, finalize, of, switchMap } from 'rxjs';
 import { GameMenuComponent } from './components/game-menu/game-menu.component';
 import { EndScreenComponent } from './components/end-screen/end-screen.component';
 import { HudComponent } from './components/hud/hud.component';
@@ -12,8 +12,10 @@ import {
   GameState,
   Level,
   MazeSummary,
+  Position,
 } from './models/game.models';
 import { GameService } from './services/game.service';
+import { AudioSettingsService } from './services/audio-settings.service';
 
 @Component({
   selector: 'app-root',
@@ -24,6 +26,7 @@ import { GameService } from './services/game.service';
 })
 export class AppComponent implements OnInit {
   private readonly gameService = inject(GameService);
+  private readonly audio = inject(AudioSettingsService);
   private readonly destroyRef = inject(DestroyRef);
 
   mazes: readonly MazeSummary[] = [];
@@ -40,6 +43,19 @@ export class AppComponent implements OnInit {
   errorMessage: string | null = null;
   /** Client rendering option from the start screen; never sent to the backend. */
   darkMode = false;
+
+  /** Where the guardians stood when the current game began (turn 0), so New Expedition can avoid them. */
+  private initialGuardians: readonly Position[] = [];
+
+  onDarkModeChange(enabled: boolean): void {
+    this.darkMode = enabled;
+    this.audio.setDarkMode(enabled);
+  }
+
+  /** The in-game button: flips dark mode (and its ambient track) without touching the game. */
+  toggleDarkMode(): void {
+    this.onDarkModeChange(!this.darkMode);
+  }
 
   ngOnInit(): void {
     this.loadMazes();
@@ -82,14 +98,13 @@ export class AppComponent implements OnInit {
       });
   }
 
-  onStartRequested(request: CreateGameRequest): void {
+  onStartRequested(request: CreateGameRequest, avoidGuardians: readonly Position[] | null = null): void {
     this.lastRequest = request;
     this.isStarting = true;
     this.isOfflinePreview = false;
     this.errorMessage = null;
 
-    this.gameService
-      .createGame(request)
+    this.createDistinctGame(request, avoidGuardians, 8)
       .pipe(
         finalize(() => {
           this.isStarting = false;
@@ -98,12 +113,44 @@ export class AppComponent implements OnInit {
       )
       .subscribe({
         next: (state) => {
-          this.gameState = state;
+          this.initialGuardians = state.enemies;
+          this.setGameState(state);
         },
         error: (err: Error) => {
           this.errorMessage = err.message;
         },
       });
+  }
+
+  /**
+   * Creates a game. When avoid is given and the guardians start on exactly those cells, the
+   * game is thrown away and a new one is made (a new random seed each time), so a New
+   * Expedition never opens with the guardians where they stood at the start of the last game.
+   */
+  private createDistinctGame(
+    request: CreateGameRequest,
+    avoid: readonly Position[] | null,
+    attemptsLeft: number,
+  ): Observable<GameState> {
+    return this.gameService.createGame(request).pipe(
+      switchMap((state) => {
+        if (!avoid || attemptsLeft <= 0 || !AppComponent.sameSpots(state.enemies, avoid)) {
+          return of(state);
+        }
+        return this.gameService.deleteGame(state.gameId).pipe(
+          catchError(() => of(undefined)),
+          switchMap(() => this.createDistinctGame(request, avoid, attemptsLeft - 1)),
+        );
+      }),
+    );
+  }
+
+  private static sameSpots(a: readonly Position[], b: readonly Position[]): boolean {
+    return a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y);
+  }
+
+  private setGameState(state: GameState): void {
+    this.gameState = state;
   }
 
   onSnapshotRequested(): void {
@@ -113,7 +160,7 @@ export class AppComponent implements OnInit {
       .getOfflineSnapshot()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((state) => {
-        this.gameState = state;
+        this.setGameState(state);
       });
   }
 
@@ -164,6 +211,7 @@ export class AppComponent implements OnInit {
       )
       .subscribe({
         next: (state) => {
+          // Same seed on the server: same guardian cells, full hearts, no gems taken, turn 0.
           this.gameState = state;
         },
         error: (err: Error) => {
@@ -172,7 +220,11 @@ export class AppComponent implements OnInit {
       });
   }
 
-  /** Settings > Retry: the same game from the beginning. */
+  /**
+   * Settings > Retry: the same game from the beginning. The server rebuilds the session with
+   * the same maze, level and seed, so the guardians start on the same cells as the first time,
+   * the hero has full hearts, no gem is taken and the turn counter is 0.
+   */
   onRetryRequested(): void {
     if (this.isOfflinePreview) {
       this.onSnapshotRequested();
@@ -181,7 +233,10 @@ export class AppComponent implements OnInit {
     this.onRestartRequested();
   }
 
-  /** Settings > New Expedition: a fresh game with the same maze and difficulty (a new seed unless one was typed). */
+  /**
+   * Settings > New Expedition: a fresh game with the same maze and difficulty and a new random
+   * seed (a typed seed is not reused), so the guardians start on different cells than before.
+   */
   onNewExpeditionRequested(): void {
     const request = this.lastRequest;
     if (!request || this.isOfflinePreview || !this.gameState || this.isEndingAction) {
@@ -204,8 +259,8 @@ export class AppComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => this.onStartRequested(fresh),
-        error: () => this.onStartRequested(fresh), // the old session may already be gone
+        next: () => this.onStartRequested(fresh, this.initialGuardians),
+        error: () => this.onStartRequested(fresh, this.initialGuardians), // the old session may already be gone
       });
   }
 
@@ -215,7 +270,7 @@ export class AppComponent implements OnInit {
     if (!activeId || this.isOfflinePreview) {
       this.gameState = null;
       this.isOfflinePreview = false;
-      this.darkMode = false;
+        this.onDarkModeChange(false);
       this.errorMessage = null;
       return;
     }
@@ -227,7 +282,7 @@ export class AppComponent implements OnInit {
         finalize(() => {
           this.isEndingAction = false;
           this.gameState = null;
-          this.darkMode = false;
+                this.onDarkModeChange(false);
           this.errorMessage = null;
         }),
         takeUntilDestroyed(this.destroyRef),
