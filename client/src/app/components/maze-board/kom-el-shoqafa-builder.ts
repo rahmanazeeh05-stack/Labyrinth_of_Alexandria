@@ -1151,11 +1151,11 @@ function addLoculiNiches(
   loculi.add(jar2);
 
   const ushabti1 = buildUshabti(mats, 1.05);
-  ushabti1.position.set(0.46, 1.46, 0.14);
+  ushabti1.position.set(0.4, 1.46, 0.14);
   loculi.add(ushabti1);
 
   const ushabti2 = buildUshabti(mats, 0.95);
-  ushabti2.position.set(0.68, 1.46, 0.14);
+  ushabti2.position.set(0.89, 1.46, 0.14);
   loculi.add(ushabti2);
 
   const bowlLower = buildOfferingBowl(mats, effects, phase);
