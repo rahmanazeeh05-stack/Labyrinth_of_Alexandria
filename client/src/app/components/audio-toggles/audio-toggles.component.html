@@ -1,73 +1,147 @@
-<div class="toggles" role="group" aria-label="Audio">
-  <button
-    type="button"
-    class="icon-btn sound-btn"
-    [class.muted]="audio.soundMuted"
-    [attr.aria-pressed]="audio.soundMuted"
-    [attr.aria-label]="audio.soundMuted ? 'Unmute sound' : 'Mute sound'"
-    [title]="audio.soundMuted ? 'Sound: off' : 'Sound: on'"
-    (click)="audio.toggleSound()"
-  >
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor" fill-opacity="0.25" />
-      @if (audio.soundMuted) {
-        <path d="M16 9.5l5 5M21 9.5l-5 5" />
-      } @else {
-        <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
-      }
-    </svg>
-  </button>
-  <div class="music-group">
+<div class="audio-menu" [class.expandable]="expandable" [class.open]="panelVisible">
+  @if (expandable) {
     <button
       type="button"
-      class="icon-btn music-btn"
-      [class.muted]="audio.musicMuted"
-      [attr.aria-pressed]="audio.musicMuted"
-      [attr.aria-label]="audio.musicMuted ? 'Unmute music' : 'Mute music'"
-      [title]="audio.musicMuted ? 'Music: off' : 'Music: on'"
-      (click)="audio.toggleMusic()"
+      class="menu-toggle"
+      [class.open]="isOpen"
+      [attr.aria-expanded]="isOpen"
+      aria-haspopup="true"
+      aria-controls="audio-panel"
+      aria-label="Audio settings"
+      title="Audio"
+      (click)="togglePanel()"
     >
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M9 17.5V6l10-2v11.5" />
-        <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
-        <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
-        @if (audio.musicMuted) {
-          <path d="M3 3l18 18" />
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor" fill-opacity="0.25" />
+        @if (audio.musicMuted && audio.soundMuted) {
+          <path d="M16 9.5l5 5M21 9.5l-5 5" />
+        } @else {
+          <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
         }
       </svg>
     </button>
-    <button
-      type="button"
-      class="caret-btn"
-      [class.open]="isTrackListOpen"
-      aria-haspopup="listbox"
-      [attr.aria-expanded]="isTrackListOpen"
-      [attr.aria-label]="'Choose music, now: ' + audio.selectedTrack.name"
-      title="Choose music"
-      (click)="toggleTrackList()"
-    >
-      <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M1 1l4 4 4-4" />
-      </svg>
-    </button>
-    @if (isTrackListOpen) {
-      <ul class="track-list" role="listbox" aria-label="Music">
-        @for (track of audio.tracks; track track.id) {
-          <li>
+  }
+
+  @if (panelVisible) {
+    <div class="audio-panel" id="audio-panel" role="group" aria-label="Audio">
+      <section class="audio-block music-block">
+        <div class="block-head">
+          <span class="block-label">Music</span>
+          <div class="music-group">
             <button
               type="button"
-              role="option"
-              class="track"
-              [class.selected]="track.id === audio.selectedTrackId"
-              [attr.aria-selected]="track.id === audio.selectedTrackId"
-              (click)="chooseTrack(track.id)"
+              class="icon-btn music-btn"
+              [class.muted]="audio.musicMuted"
+              [attr.aria-pressed]="audio.musicMuted"
+              [attr.aria-label]="audio.musicMuted ? 'Unmute music' : 'Mute music'"
+              [title]="audio.musicMuted ? 'Music: off' : 'Music: on'"
+              (click)="audio.toggleMusic()"
             >
-              <span class="tick">{{ track.id === audio.selectedTrackId ? '✓' : '' }}</span>
-              {{ track.name }}
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 17.5V6l10-2v11.5" />
+                <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
+                <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
+                @if (audio.musicMuted) {
+                  <path d="M3 3l18 18" />
+                }
+              </svg>
             </button>
-          </li>
-        }
-      </ul>
-    }
-  </div>
+            <button
+              type="button"
+              class="caret-btn"
+              [class.open]="isTrackListOpen"
+              aria-haspopup="listbox"
+              [attr.aria-expanded]="isTrackListOpen"
+              [attr.aria-label]="'Choose music, now: ' + audio.selectedTrack.name"
+              title="Choose music"
+              (click)="toggleTrackList()"
+            >
+              <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 1l4 4 4-4" />
+              </svg>
+            </button>
+            @if (isTrackListOpen) {
+              <ul class="track-list" role="listbox" aria-label="Music">
+                @for (track of audio.tracks; track track.id) {
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      class="track"
+                      [class.selected]="track.id === audio.selectedTrackId"
+                      [attr.aria-selected]="track.id === audio.selectedTrackId"
+                      (click)="chooseTrack(track.id)"
+                    >
+                      <span class="tick">{{ track.id === audio.selectedTrackId ? '✓' : '' }}</span>
+                      {{ track.name }}
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </div>
+        <label class="volume-row">
+          <span class="sr-only">Music volume</span>
+          <input
+            class="volume-slider"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            [style.--fill]="audio.musicVolumePercent + '%'"
+            [value]="audio.musicVolumePercent"
+            [attr.aria-valuemin]="0"
+            [attr.aria-valuemax]="100"
+            [attr.aria-valuenow]="audio.musicVolumePercent"
+            [attr.aria-valuetext]="audio.musicVolumePercent + ' percent'"
+            (input)="onMusicVolumeInput($event)"
+          />
+          <span class="volume-readout" aria-hidden="true">{{ audio.musicVolumePercent }}%</span>
+        </label>
+      </section>
+
+      <section class="audio-block sfx-block">
+        <div class="block-head">
+          <span class="block-label">Sound Effects</span>
+          <button
+            type="button"
+            class="icon-btn sound-btn"
+            [class.muted]="audio.soundMuted"
+            [attr.aria-pressed]="audio.soundMuted"
+            [attr.aria-label]="audio.soundMuted ? 'Unmute sound effects' : 'Mute sound effects'"
+            [title]="audio.soundMuted ? 'SFX: off' : 'SFX: on'"
+            (click)="audio.toggleSound()"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="currentColor" fill-opacity="0.25" />
+              @if (audio.soundMuted) {
+                <path d="M16 9.5l5 5M21 9.5l-5 5" />
+              } @else {
+                <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11" />
+              }
+            </svg>
+          </button>
+        </div>
+        <label class="volume-row">
+          <span class="sr-only">Sound effects volume</span>
+          <input
+            class="volume-slider"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            [style.--fill]="audio.sfxVolumePercent + '%'"
+            [value]="audio.sfxVolumePercent"
+            [attr.aria-valuemin]="0"
+            [attr.aria-valuemax]="100"
+            [attr.aria-valuenow]="audio.sfxVolumePercent"
+            [attr.aria-valuetext]="audio.sfxVolumePercent + ' percent'"
+            (input)="onSfxVolumeInput($event)"
+          />
+          <span class="volume-readout" aria-hidden="true">{{ audio.sfxVolumePercent }}%</span>
+        </label>
+      </section>
+    </div>
+  }
 </div>
