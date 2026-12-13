@@ -56,6 +56,8 @@ function measurePosedSkinnedBox(
   return box.isEmpty() ? null : box;
 }
 
+const animatedMinYCache = new WeakMap<readonly THREE.AnimationClip[], number>();
+
 /**
  * Lowest SkinnedMesh Y over sampled frames of the named locomotion clips
  * (idle/walk), in the mesh's current (already scaled) space. The static
@@ -68,8 +70,13 @@ export function measureAnimatedMinY(
   root: THREE.Group,
   animations: readonly THREE.AnimationClip[],
   clipNames: readonly string[] = ['idle', 'walk'],
-  samplesPerClip = 12,
+  samplesPerClip = 6,
 ): number {
+  // Guardians share one set of clips, so the model only has to be measured once.
+  const known = animatedMinYCache.get(animations);
+  if (known !== undefined) {
+    return known;
+  }
   const skinnedMeshes: THREE.SkinnedMesh[] = [];
   root.traverse((obj) => {
     const skinned = obj as THREE.SkinnedMesh;
@@ -100,7 +107,8 @@ export function measureAnimatedMinY(
         if (!position) {
           continue;
         }
-        for (let i = 0; i < position.count; i++) {
+        // Every 4th vertex is plenty to find the sole and is four times faster.
+        for (let i = 0; i < position.count; i += 4) {
           skinned.getVertexPosition(i, vertex);
           vertex.applyMatrix4(skinned.matrixWorld);
           if (vertex.y < minY) {
@@ -113,7 +121,11 @@ export function measureAnimatedMinY(
   }
   measureMixer.stopAllAction();
   measureMixer.uncacheRoot(measureMixer.getRoot());
-  return Number.isFinite(minY) ? minY : 0;
+  // Vertices were read in world space. The model may already be standing somewhere
+  // (on the entrance dais) when its GLB arrives, so make the result relative to it.
+  const result = Number.isFinite(minY) ? minY - root.getWorldPosition(vertex).y : 0;
+  animatedMinYCache.set(animations, result);
+  return result;
 }
 
 function loadNormalizedGltf(

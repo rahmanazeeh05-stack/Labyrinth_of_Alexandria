@@ -67,11 +67,13 @@ const HERO_SMOOTH_TIME = 0.13;
 /** Keep guardian glide crisp so guardians never lag behind fast player movement. */
 const GUARDIAN_SMOOTH_TIME = 0.12;
 /** Smooth times for turning on the spot (seconds). */
-const HERO_TURN_SMOOTH_TIME = 0.075;
+const HERO_TURN_SMOOTH_TIME = 0.04;
 const GUARDIAN_TURN_SMOOTH_TIME = 0.1;
 /** Speed limits: crisp walking and turning. */
 const MAX_WALK_SPEED = KOM_CELL_SIZE * 4.2;
 const MAX_TURN_SPEED = 18;
+/** Tallest surface an actor stands on; the entrance dais and exit threshold are well below it. */
+const MAX_STANDING_HEIGHT = 0.25;
 /** Walking pace while a key is held: one step per this many milliseconds (bigger = slower). */
 const HELD_STEP_INTERVAL_MS = 360;
 const FIRST_PERSON_STEP_INTERVAL_MS = 180;
@@ -234,8 +236,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private teleportFadeStart = -1;
   /** Original transparent/opacity per hero material, captured at fade start. */
   private readonly teleportMaterials = new Map<THREE.Material, { transparent: boolean; opacity: number }>();
-  /** Floor meshes for grounding raycasts (recollected whenever the board rebuilds). */
+  /** Low meshes for grounding raycasts (recollected whenever the board rebuilds). */
   private floorMeshes: THREE.Mesh[] = [];
+  /** Floor height per footprint, so a standing actor is not raycast again every frame. */
+  private readonly floorTopCache = new Map<string, number>();
   private readonly groundRaycaster = new THREE.Raycaster();
   /** Lowest animated (idle/walk) SkinnedMesh Y per actor; 0 for fallback models. */
   private heroGroundOffsetY = 0;
@@ -856,12 +860,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.effects,
         this.ceilingGroup,
       );
-      this.floorMeshes = [];
-      this.boardGroup.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          this.floorMeshes.push(obj as THREE.Mesh);
-        }
-      });
+      this.collectFloorMeshes();
       this.lastGridKey = gridKey;
       this.applyLightingMode();
       // New maze layout (any turn): reset the explorer to idle so a looping
@@ -1650,16 +1649,33 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       .multiply(local);
   }
 
+  /** Keeps only the meshes low enough to be stood on; walls, ceilings and shelves are skipped. */
+  private collectFloorMeshes(): void {
+    this.floorMeshes = [];
+    this.floorTopCache.clear();
+    // Raycasts and bounds need world matrices, which do not exist before the first render.
+    this.boardGroup.updateMatrixWorld(true);
+    const bounds = new THREE.Box3();
+    this.boardGroup.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && bounds.setFromObject(mesh).max.y <= MAX_STANDING_HEIGHT) {
+        this.floorMeshes.push(mesh);
+      }
+    });
+  }
+
   /**
-   * Highest floor-top Y under the actor's footprint, measured every
-   * placement by five downward raycasts (heel/toe/left/right/centre) from
-   * y=3 onto the board meshes (first up-facing hit below 1.5 m per ray).
-   * No cache: a centre-only cached ray was poisoned on first placement
-   * (before the board's world matrices existed) and returned the maze
-   * plane (0) instead of the entrance dais top (0.115), sinking boots.
+   * Highest floor-top Y under the actor's footprint, found by five downward raycasts (heel/toe/left/right/centre) from
+   * y=3 onto the low board meshes (first up-facing hit per ray). The result
+   * is cached per position and facing until the board is rebuilt.
    * Falls back to 0 (the maze floor plane) when no ray hits.
    */
   private footprintTopYAt(x: number, z: number, yaw: number): number {
+    const key = `${x.toFixed(2)},${z.toFixed(2)},${yaw.toFixed(1)}`;
+    const cached = this.floorTopCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
     const fwd = { x: Math.sin(yaw), z: Math.cos(yaw) };
     const left = { x: Math.cos(yaw), z: -Math.sin(yaw) };
     const offsets: Array<[number, number]> = [
@@ -1675,7 +1691,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const pz = z + fwd.z * f + left.z * l;
       this.groundRaycaster.set(new THREE.Vector3(px, 3, pz), new THREE.Vector3(0, -1, 0));
       for (const hit of this.groundRaycaster.intersectObjects(this.floorMeshes, false)) {
-        if (!hit.face || hit.point.y >= 1.5) {
+        if (!hit.face) {
           continue;
         }
         const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
@@ -1685,6 +1701,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
       }
     }
+    if (this.floorTopCache.size >= 5000) {
+      this.floorTopCache.clear();
+    }
+    this.floorTopCache.set(key, top);
     return top;
   }
 
