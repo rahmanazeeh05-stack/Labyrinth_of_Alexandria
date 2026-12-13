@@ -42,6 +42,7 @@ export class HudComponent implements OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((hud) => {
         this.hud = hud;
+        this.updateNeedle();
         if (hud.turn === 0) {
           this.lastEvent = null; // fresh game or restart: forget the previous game's last event
         }
@@ -51,6 +52,7 @@ export class HudComponent implements OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((heading) => {
         this.headingDeg = heading;
+        this.updateNeedle();
       });
 
     this.eventService.events$
@@ -78,13 +80,16 @@ export class HudComponent implements OnDestroy {
   }
 
   get compassStyle(): string {
-    // Unwrap against the last angle so the needle never spins the long way round at 0 / 360.
+    return `rotate(${this.needleDeg}deg)`;
+  }
+
+  /** Unwraps against the last angle so the needle never spins the long way round at 0 / 360. */
+  private updateNeedle(): void {
     const target = this.relativeBearingDeg;
     let diff = target - (((this.needleDeg % 360) + 360) % 360);
     if (diff > 180) diff -= 360;
     if (diff < -180) diff += 360;
     this.needleDeg += diff;
-    return `rotate(${this.needleDeg}deg)`;
   }
 
   /** The exit's compass direction as a letter (N, NE, E ...), shown under the compass. */
