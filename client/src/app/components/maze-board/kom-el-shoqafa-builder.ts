@@ -128,6 +128,24 @@ export function getPropRoots(): readonly THREE.Object3D[] {
   return propRoots;
 }
 
+/** Preloads every board prop GLB template (fire-and-forget during loading/start). */
+export function preloadPropGlbs(): Promise<void> {
+  const urls = [
+    '/models/props/wall-torch.glb',
+    '/models/props/floor-sconce.glb',
+    '/models/props/brazier.glb',
+    '/models/props/canopic-jar-blue.glb',
+    '/models/props/canopic-jar-sand.glb',
+    '/models/props/canopic-jar-falcon.glb',
+    '/models/props/canopic-jar-baboon.glb',
+    '/models/props/canopic-jar-human.glb',
+    '/models/props/sekhmet.glb',
+    '/models/props/ushabti.glb',
+    '/models/props/lantern.glb',
+  ];
+  return Promise.all(urls.map((u) => loadPropTemplate(u))).then(() => undefined);
+}
+
 function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
   let cached = propTemplateCache.get(url);
   if (!cached) {

@@ -16,6 +16,8 @@ import {
 } from './models/game.models';
 import { GameService } from './services/game.service';
 import { AudioSettingsService } from './services/audio-settings.service';
+import { preloadPropGlbs } from './components/maze-board/kom-el-shoqafa-builder';
+import { preloadCharacterGlbs } from './components/maze-board/kom-el-shoqafa-entities';
 
 @Component({
   selector: 'app-root',
@@ -60,6 +62,10 @@ export class AppComponent implements OnInit {
   ngOnInit(): void {
     this.loadMazes();
     this.loadLevels();
+    // Preload character/prop GLBs during loading so the first scene never
+    // flashes procedural stand-ins. Fire-and-forget: never gates input/API.
+    void preloadCharacterGlbs();
+    void preloadPropGlbs();
   }
 
   loadMazes(): void {
@@ -103,6 +109,8 @@ export class AppComponent implements OnInit {
     this.isStarting = true;
     this.isOfflinePreview = false;
     this.errorMessage = null;
+    void preloadCharacterGlbs();
+    void preloadPropGlbs();
 
     this.createDistinctGame(request, avoidGuardians, 8)
       .pipe(
