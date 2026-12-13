@@ -221,6 +221,46 @@ export class AppComponent implements OnInit {
   }
 
   /**
+   * End screen primary button. After a win it starts the next map of the loop
+   * (catacombs -> hall -> serapeum -> necropolis -> back to the first); after a loss
+   * it retries the same map exactly as before.
+   */
+  onEndScreenPrimaryRequested(): void {
+    if (this.gameState?.status !== 'WON') {
+      this.onRestartRequested();
+      return;
+    }
+    const request = this.lastRequest;
+    if (!request || this.isOfflinePreview || this.mazes.length === 0 || this.isEndingAction || this.isStarting) {
+      this.onRestartRequested();
+      return;
+    }
+    const currentIndex = this.mazes.findIndex((m) => m.id === request.mazeId);
+    const next = this.mazes[(currentIndex + 1) % this.mazes.length];
+    const nextRequest: CreateGameRequest = {
+      playerName: request.playerName,
+      mazeId: next.id,
+      level: request.level,
+    };
+    const oldId = this.gameState.gameId;
+    this.isMoving = false;
+    this.isEndingAction = true;
+    this.errorMessage = null;
+    this.gameService
+      .deleteGame(oldId)
+      .pipe(
+        finalize(() => {
+          this.isEndingAction = false;
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () => this.onStartRequested(nextRequest),
+        error: () => this.onStartRequested(nextRequest), // the old session may already be gone
+      });
+  }
+
+  /**
    * Settings > Retry: the same game from the beginning. The server rebuilds the session with
    * the same maze, level and seed, so the guardians start on the same cells as the first time,
    * the hero has full hearts, no gem is taken and the turn counter is 0.
