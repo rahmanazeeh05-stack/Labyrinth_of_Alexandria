@@ -221,6 +221,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   /** Hero cell at the last prop-shadow update (8-cell shadow radius). */
   private lastShadowCellX: number | null = null;
   private lastShadowCellY: number | null = null;
+  /** Hero cell / overview state at the last prop-visibility update (12-cell cull). */
+  private lastVisibilityCellX: number | null = null;
+  private lastVisibilityCellY: number | null = null;
+  private lastVisibilityOverview = false;
   /** Sound cues already started, keyed by turn+type (reset per game). */
   private readonly sfxEventKeys = new Set<string>();
   /** Dev perf overlay, only with ?perf=1 in the URL; inert in the normal game. */
@@ -616,6 +620,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lastCameraYaw = this.cameraYaw;
     this.applyCameraLighting(mode);
     this.applyLightingMode();
+    this.updatePropVisibility(true);
   }
 
   /** Per-camera-mode lighting (the normal, non-dark look). */
@@ -882,6 +887,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         void whenPropsSettled().then(() => this.logPropStats());
       }
       this.updatePropShadows(true);
+      this.updatePropVisibility(true);
     }
 
     const hx = this.gameState.hero.x * KOM_CELL_SIZE;
@@ -1357,6 +1363,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.visionSpotLight.target.updateMatrixWorld();
       this.updateSconceLights();
       this.updatePropShadows();
+      this.updatePropVisibility();
       this.updateCamera();
       this.renderer?.render(this.scene, this.camera);
       this.updatePerfOverlay(performance.now());
@@ -1522,6 +1529,56 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           mesh.castShadow = near;
         }
       });
+    }
+  }
+
+  /**
+   * Distance visibility (visual only): in 1st/3rd person, GLB props beyond
+   * ~12 cells of the hero are hidden and shown again within ~11 (hysteresis
+   * band keeps the prior state). Recomputed only when the hero changes cell
+   * (or forced on maze load / camera-mode change). Iso shows everything.
+   * Fog and walls already obscure this range in 1st person.
+   */
+  private updatePropVisibility(force = false): void {
+    const hx = this.gameState?.hero.x ?? 0;
+    const hy = this.gameState?.hero.y ?? 0;
+    const overview = this.cameraMode === 'iso';
+    if (!force && overview === this.lastVisibilityOverview) {
+      if (overview) {
+        return;
+      }
+      if (hx === this.lastVisibilityCellX && hy === this.lastVisibilityCellY) {
+        return;
+      }
+    }
+    this.lastVisibilityOverview = overview;
+    this.lastVisibilityCellX = hx;
+    this.lastVisibilityCellY = hy;
+    const cx = hx * KOM_CELL_SIZE;
+    const cz = hy * KOM_CELL_SIZE;
+    const showSq = (11 * KOM_CELL_SIZE) * (11 * KOM_CELL_SIZE);
+    const hideSq = (12 * KOM_CELL_SIZE) * (12 * KOM_CELL_SIZE);
+    const tmp = new THREE.Vector3();
+    for (const root of getPropRoots()) {
+      if (root.name.endsWith('lantern.glb')) {
+        continue;
+      }
+      if (overview) {
+        root.visible = true;
+        root.userData['propHidden'] = false;
+        continue;
+      }
+      root.getWorldPosition(tmp);
+      const dSq = (tmp.x - cx) * (tmp.x - cx) + (tmp.z - cz) * (tmp.z - cz);
+      if (dSq > hideSq) {
+        root.visible = false;
+        root.userData['propHidden'] = true;
+      } else if (dSq < showSq) {
+        root.visible = true;
+        root.userData['propHidden'] = false;
+      } else {
+        root.visible = !root.userData['propHidden'];
+      }
     }
   }
 
