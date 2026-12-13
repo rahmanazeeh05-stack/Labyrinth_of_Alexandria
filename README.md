@@ -31,14 +31,15 @@ Requirements: Java 17+, Maven 3.9+, Node 20+. The Angular dev server forwards `/
 - Adding a level is one new strategy class plus one `register(...)` call in `RegistryConfig`.
 - Sensing radius: MEDIUM uses r = 4, measured as Manhattan distance between the enemy and the hero, walls ignored. If the hero is within r the enemy takes the legal step that most reduces that distance (it can get stuck behind a wall); beyond r it moves like EASY. HARD has no radius: every turn it recomputes the BFS shortest path to the hero wherever she is, as spec section 2.3 asks. It only wanders when no path exists (for example while the hero stands on a loophole, which enemies cannot enter).
 - Fog-of-war: not implemented as a game rule. The server always sends the full grid and the client shows it all. The 3D client uses atmospheric distance fog purely as a visual effect; it hides nothing from the player in game terms.
-- Dark mode / fog-of-war: optional, client-side lighting only; backend and API unchanged.
+- Dark mode / fog-of-war: optional, client-side lighting only; backend and API unchanged. It can be switched on the start screen or at any time in the game with the moon/sun button next to Settings. It does not change the music.
+- Audio: music is on by default (Dexter - Main Title). Browsers block sound until the first click or key press, so if autoplay is refused the music starts at that first interaction. Entering a maze switches to `ambience-dungeon-loop.mp3`; Main Menu brings the earlier track back. Falling in a pit plays only the hurt cry, fading out as she falls; the sword slash is for guardian hits.
 - Score: shown on the end screen once the game is WON or LOST, computed only on the server (`score` in the GameState, `null` while in progress). Elapsed time stops at the turn that ended the game.
 
 ## Controls
 
 - Move: arrow keys or W A S D, or the on-screen arrows. Up walks forward, down steps backward, left and right turn the explorer on the spot (a turn is not a game turn and never moves her). Hold a key to keep going: up / down walk at a steady pace (one step every 0.4 s, server permitting), left / right keep turning. Every step is one server turn.
 - Moves into a wall are refused by the server, nothing is animated. After WON or LOST no key works.
-- Camera buttons: 1st-Person (eye height, looks the way the explorer faces), 3rd-Person (follows the explorer), Close-Up (click again to switch between explorer, guardian and gem), 2D View (press C to cycle the views; in the 3D views hold the mouse wheel and drag to turn the camera).
+- Camera buttons: 1st-Person (eye height, looks the way the explorer faces), 3rd-Person (follows the explorer), Close-Up (click again to switch between explorer, guardian and gem), 2D View (press C to cycle the views; in 3rd person and Inspect: Hero, press the mouse wheel and drag to turn the camera smoothly, scrolling still zooms).
 - Mouse: drag to turn the camera around its target, wheel to zoom. The mouse never moves the explorer. In first person the mouse is off.
 
 ## Levels

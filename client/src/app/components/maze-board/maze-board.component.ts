@@ -492,9 +492,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   /**
-   * Mouse controls of the camera. In the 3D views the camera turns only while the mouse wheel
-   * is pressed down and dragged (scrolling the wheel still zooms). The 2D view keeps the
-   * classic orbit controls: left button turns, right button pans.
+   * Mouse controls of the camera. Nothing changes for the left button (turn) and the wheel
+   * (zoom). In 3rd person and in the hero close-up, pressing the wheel and dragging now also
+   * turns the camera around the explorer, with the same damping as the left button. The 2D view
+   * keeps its classic controls (left turns, wheel zooms, right pans) and first person has no mouse.
    */
   private applyMouseScheme(mode: CameraMode): void {
     const controls = this.orbitControls;
@@ -508,14 +509,15 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         RIGHT: THREE.MOUSE.PAN,
       };
       controls.enablePan = true;
-    } else {
-      controls.mouseButtons = {
-        LEFT: THREE.MOUSE.ROTATE,
-        MIDDLE: THREE.MOUSE.DOLLY,
-        RIGHT: null,
-      };
-      controls.enablePan = false;
+      return;
     }
+    const wheelDragTurns = mode === '3rd' || (mode === 'closeup' && this.closeUpTarget === 'hero');
+    controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: wheelDragTurns ? THREE.MOUSE.ROTATE : THREE.MOUSE.DOLLY,
+      RIGHT: null,
+    };
+    controls.enablePan = false;
   }
 
   setCameraMode(mode: CameraMode): void {
@@ -827,6 +829,14 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     // The server's LifeLost event is the source of truth; the drop in lives stays as a fallback.
     const lifeLost = lives < this.lastLives || (this.gameState.events ?? []).some((e) => e.type === 'LifeLost');
     if (this.gameState.turn === 0) {
+      // A fresh start (also a Retry, which keeps the game id): forget the cues of the old run so
+      // sounds and clips fire again, and drop any attack that was still pending.
+      this.explorerEventKeys.clear();
+      this.sfxEventKeys.clear();
+      this.lastRoarTurn = -1;
+      this.lastAttackTurn = -1;
+      this.pendingAttackIndex = -1;
+      this.teleportFadeStart = -1;
       this.pendingRespawnTimer = -1;
       this.pendingFallPlayed = false;
       this.pendingRespawnTarget = null;
@@ -890,7 +900,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           this.audio.playGemPickup();
           break;
         case 'LifeLost':
-          this.audio.playHit();
+          // A pit only gets the hurt cry that fades as she falls; the slash is for guardians.
+          if (event.cause === 'WELL') {
+            this.audio.playFall();
+          } else {
+            this.audio.playHit();
+          }
           break;
         case 'GameEnded':
           this.audio.setGuardianNear(false);

@@ -7,7 +7,7 @@ export interface MusicTrack {
   readonly file: string;
 }
 
-/** The soundtracks the player can choose from. The first one is the default outside dark mode. */
+/** The soundtracks the player can choose from. The first one (Dexter) is the default. */
 export const MUSIC_TRACKS: readonly MusicTrack[] = [
   { id: 'dexter', name: 'Dexter', file: 'music/Dexter - Main Title.mp3' },
   { id: 'ancient-egypt', name: 'Ancient Egypt', file: 'music/ancient egypt.mp3' },
@@ -26,6 +26,9 @@ const SFX = {
 
 /** Pause after the slash clip ends so the hurt cry reads as a reaction. */
 const HIT_HURT_GAP_MS = 140;
+/** The pit cry holds its volume for a moment, then fades away completely by the end. */
+const FALL_FADE_START_MS = 250;
+const FALL_FADE_END_MS = 1250;
 /**
  * Keep the boots loop rolling across a tiny gap (a 90-degree turn, a server
  * round-trip) so a turn-then-step does not restart the clip. A real stop
@@ -38,8 +41,8 @@ export const DEFAULT_MUSIC_VOLUME = 0.32;
 export const DEFAULT_SFX_VOLUME = 0.72;
 /** Guardian breathing sits a little under one-shots on the same effects slider. */
 const BREATHING_VOLUME_RATIO = 0.72;
-/** Walking boots sit with the other overlay cues, a touch under pickups and hits. */
-const FOOTSTEP_VOLUME_RATIO = 0.82;
+/** Walking boots are a quiet background layer, well under pickups and hits. */
+const FOOTSTEP_VOLUME_RATIO = 0.3;
 
 /**
  * Owns the background music and overlay effects. Music and effects use separate
@@ -48,8 +51,8 @@ const FOOTSTEP_VOLUME_RATIO = 0.82;
  * Music mute (including dungeon ambient, which is a soundtrack) never silences
  * effects. The SFX mute and slider only control overlay cues.
  *
- * Browsers do not allow sound before the player has interacted with the page, so
- * music starts at the first click or key press, then keeps going through every screen.
+ * The music starts on its own. If the browser blocks autoplay, it starts at the very first
+ * click, key press or tap (the only things browsers accept as permission), then keeps going.
  */
 @Injectable({ providedIn: 'root' })
 export class AudioSettingsService {
@@ -64,9 +67,10 @@ export class AudioSettingsService {
   private unlocked = false;
   /** Ignores a late play() from a track that the player already replaced. */
   private playToken = 0;
-  private darkMode = false;
-  /** Track playing before dark mode auto-selected ambient. */
-  private trackBeforeDarkDefault: string | null = null;
+  /** True while a maze is being played; the dungeon ambience replaces the menu music then. */
+  private inGame = false;
+  /** Track the player had selected before the game switched to the dungeon ambience. */
+  private trackBeforeGame: string | null = null;
   private guardianNear = false;
   /** True while the hero is translating forward/back (not merely turning). */
   private heroWalking = false;
@@ -75,6 +79,7 @@ export class AudioSettingsService {
   private readonly footsteps = this.createPlayer(true);
   private readonly pendingSfx = new Set<HTMLAudioElement>();
   private readonly pendingTimers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly fadeTimers = new Set<ReturnType<typeof setInterval>>();
 
   constructor() {
     this.breathing.src = encodeURI(SFX.guardianBreathing);
@@ -82,16 +87,32 @@ export class AudioSettingsService {
     this.applySfxVolumes();
     this.loadTrack(this.selectedTrack.file);
 
+    // Try to start the music straight away. Browsers that block autoplay refuse this, so the
+    // first click, key press or tap starts it as a fallback.
+    this.tryAutoplay();
+    const events = ['pointerdown', 'keydown', 'touchend'] as const;
     const unlock = (): void => {
-      document.removeEventListener('pointerdown', unlock);
-      document.removeEventListener('keydown', unlock);
+      events.forEach((name) => document.removeEventListener(name, unlock));
       this.unlocked = true;
       this.syncMusic();
       this.syncBreathing();
       this.syncFootsteps();
     };
-    document.addEventListener('pointerdown', unlock);
-    document.addEventListener('keydown', unlock);
+    events.forEach((name) => document.addEventListener(name, unlock, { passive: true }));
+  }
+
+  /** Music is on by default: start it now if the browser allows it. */
+  private tryAutoplay(): void {
+    const player = this.music;
+    const token = this.playToken;
+    void player.play()?.then(
+      () => {
+        if (token === this.playToken) {
+          this.unlocked = true;
+        }
+      },
+      () => undefined,
+    );
   }
 
   get selectedTrack(): MusicTrack {
@@ -142,23 +163,23 @@ export class AudioSettingsService {
   }
 
   /**
-   * Dark mode uses dungeon ambient as the default soundtrack on the start screen
-   * and in the game. The player can still pick another track from the list.
+   * The start screen plays the track the player picked (Dexter by default). Once a maze is
+   * entered the dungeon ambience takes over to give the feeling that the game has begun;
+   * back on the menu the earlier track returns. Dark mode does not touch the music.
    */
-  setDarkMode(enabled: boolean): void {
-    if (this.darkMode === enabled) {
+  setInGame(inGame: boolean): void {
+    if (this.inGame === inGame) {
       return;
     }
-    this.darkMode = enabled;
-    if (enabled) {
-      this.trackBeforeDarkDefault = this.selectedTrackId;
+    this.inGame = inGame;
+    if (inGame) {
+      this.trackBeforeGame = this.selectedTrackId;
       this.selectTrack('ambient');
       return;
     }
-    if (this.selectedTrackId === 'ambient' && this.trackBeforeDarkDefault && this.trackBeforeDarkDefault !== 'ambient') {
-      this.selectTrack(this.trackBeforeDarkDefault);
-    }
-    this.trackBeforeDarkDefault = null;
+    const previous = this.trackBeforeGame ?? MUSIC_TRACKS[0].id;
+    this.trackBeforeGame = null;
+    this.selectTrack(previous);
   }
 
   /** Loop the breathing cue while a guardian is close; stop it when they are not. */
@@ -220,6 +241,36 @@ export class AudioSettingsService {
     slash.addEventListener('ended', queueHurt);
     slash.addEventListener('error', queueHurt);
     this.queueTimeout(queueHurt, 1200);
+  }
+
+  /**
+   * The hero drops into a pit: only her hurt cry plays (no sword slash), and it fades out
+   * while she falls so it sounds like she keeps falling far below.
+   */
+  playFall(): void {
+    const cry = this.playOneShot(SFX.womanHurt);
+    if (!cry) {
+      return;
+    }
+    const startVolume = cry.volume;
+    const startedAt = performance.now();
+    const fadeStartMs = FALL_FADE_START_MS;
+    const fadeEndMs = FALL_FADE_END_MS;
+    const timer = setInterval(() => {
+      const elapsed = performance.now() - startedAt;
+      if (elapsed >= fadeEndMs || cry.ended) {
+        clearInterval(timer);
+        this.fadeTimers.delete(timer);
+        cry.volume = 0;
+        cry.pause();
+        return;
+      }
+      if (elapsed > fadeStartMs) {
+        const left = 1 - (elapsed - fadeStartMs) / (fadeEndMs - fadeStartMs);
+        cry.volume = Math.max(0, startVolume * left * left);
+      }
+    }, 30);
+    this.fadeTimers.add(timer);
   }
 
   playGemPickup(): void {
@@ -353,6 +404,8 @@ export class AudioSettingsService {
     this.footsteps.currentTime = 0;
     this.pendingTimers.forEach((timer) => clearTimeout(timer));
     this.pendingTimers.clear();
+    this.fadeTimers.forEach((timer) => clearInterval(timer));
+    this.fadeTimers.clear();
     this.pendingSfx.forEach((sfx) => {
       sfx.pause();
       sfx.loop = false;
