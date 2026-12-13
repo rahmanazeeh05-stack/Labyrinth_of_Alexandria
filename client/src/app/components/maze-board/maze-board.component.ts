@@ -233,6 +233,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private perfFrameCount = 0;
   private perfLastSampleMs = 0;
   private perfFps = 0;
+  /** Dev-only (?perf=1) feet diagnostic: once per game, at spawn. */
+  private feetDiagGameId: string | null = null;
+  private lastAnimMs = 0;
+  private lastGroundedMs = 0;
   /** Visual delay before snapping back to ENTRANCE after LifeLost so attack/fall clips play first. */
   private pendingRespawnTimer = -1;
   private pendingFallPlayed = false;
@@ -1582,6 +1586,68 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
+  /** Dev-only (?perf=1): foot-ray heights/hits + boot-bottom world Y, once at spawn. */
+  private logFeetDiagnostic(): void {
+    const x = this.currentFocus.x;
+    const z = this.currentFocus.z;
+    const yaw = this.displayYaw;
+    const fwd = { x: Math.sin(yaw), z: Math.cos(yaw) };
+    const left = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+    const names = ['centre', 'toe', 'heel', 'left', 'right'];
+    const offsets: Array<[number, number]> = [
+      [0, 0],
+      [0.2, 0],
+      [-0.18, 0],
+      [0, 0.15],
+      [0, -0.15],
+    ];
+    const parts: string[] = [];
+    let highest = 0;
+    offsets.forEach(([f, l], i) => {
+      const px = x + fwd.x * f + left.x * l;
+      const pz = z + fwd.z * f + left.z * l;
+      this.groundRaycaster.set(new THREE.Vector3(px, 3, pz), new THREE.Vector3(0, -1, 0));
+      let label = 'miss';
+      for (const hit of this.groundRaycaster.intersectObjects(this.floorMeshes, false)) {
+        if (!hit.face || hit.point.y >= 1.5) {
+          continue;
+        }
+        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+        if (normal.y > 0.5) {
+          highest = Math.max(highest, hit.point.y);
+          label = `${hit.point.y.toFixed(4)} ${hit.object.name || hit.object.geometry?.type || 'mesh'}`;
+          break;
+        }
+      }
+      parts.push(`${names[i]}=${label}`);
+    });
+    let boot = Number.POSITIVE_INFINITY;
+    const vertex = new THREE.Vector3();
+    this.heroMesh?.traverse((obj) => {
+      const skinned = obj as THREE.SkinnedMesh;
+      if (!skinned.isSkinnedMesh) {
+        return;
+      }
+      const position = skinned.geometry.getAttribute('position');
+      if (!position) {
+        return;
+      }
+      for (let i = 0; i < position.count; i++) {
+        skinned.getVertexPosition(i, vertex);
+        vertex.applyMatrix4(skinned.matrixWorld);
+        if (vertex.y < boot) {
+          boot = vertex.y;
+        }
+      }
+    });
+    console.info(
+      `[feet] ${parts.join(' ')} highest=${highest.toFixed(4)} ` +
+        `groupY=${this.heroMesh?.position.y.toFixed(4)} offsetY=${this.heroGroundOffsetY.toFixed(4)} ` +
+        `bootWorldY=${Number.isFinite(boot) ? boot.toFixed(4) : 'n/a'} ` +
+        `animAt=${this.lastAnimMs.toFixed(1)}ms groundedAt=${this.lastGroundedMs.toFixed(1)}ms`,
+    );
+  }
+
   /** Keeps the nearest sconces/braziers lit and fades distant ones smoothly so lamps never pop on. */
   private updateSconceLights(): void {
     if (this.darkMode) {
@@ -1889,12 +1955,18 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const moving = this.reducedMotion ? 0 : Math.max(glideSpeed, turnError > 0.08 ? 1.8 : 0);
     if (this.explorerAnimator) {
       // Real GLB explorer: motion clips driven by the glide speed, no bob.
+      this.lastAnimMs = performance.now();
       this.explorerAnimator.update(delta, moving);
       if (this.heroMesh) {
+        this.lastGroundedMs = performance.now();
         this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.displayYaw, this.heroGroundOffsetY), this.currentFocus.z);
         this.heroMesh.rotation.y = this.displayYaw;
         this.heroMesh.rotation.z = 0;
         this.heroMesh.scale.setScalar(this.applyTeleportFade());
+        if (this.perfMode && this.gameState.turn === 0 && this.feetDiagGameId !== this.gameState.gameId) {
+          this.feetDiagGameId = this.gameState.gameId;
+          this.logFeetDiagnostic();
+        }
       }
       this.updateLanternAndArm(delta, moving);
       return;
