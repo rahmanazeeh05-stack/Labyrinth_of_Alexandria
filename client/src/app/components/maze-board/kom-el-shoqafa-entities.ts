@@ -56,6 +56,66 @@ function measurePosedSkinnedBox(
   return box.isEmpty() ? null : box;
 }
 
+/**
+ * Lowest SkinnedMesh Y over sampled frames of the named locomotion clips
+ * (idle/walk), in the mesh's current (already scaled) space. The static
+ * idle pose used for load grounding sits higher than the walk cycle's foot
+ * strike, so grounding from idle alone lets boots sink below the floor;
+ * the caller instead places the group at floorTopY - this measured minY.
+ * Returns 0 when no named clip or skinned mesh is found (fallback models).
+ */
+export function measureAnimatedMinY(
+  root: THREE.Group,
+  animations: readonly THREE.AnimationClip[],
+  clipNames: readonly string[] = ['idle', 'walk'],
+  samplesPerClip = 12,
+): number {
+  const skinnedMeshes: THREE.SkinnedMesh[] = [];
+  root.traverse((obj) => {
+    const skinned = obj as THREE.SkinnedMesh;
+    if (skinned.isSkinnedMesh) {
+      skinnedMeshes.push(skinned);
+    }
+  });
+  if (skinnedMeshes.length === 0) {
+    return 0;
+  }
+
+  const measureMixer = new THREE.AnimationMixer(root);
+  const vertex = new THREE.Vector3();
+  let minY = Number.POSITIVE_INFINITY;
+  for (const clipName of clipNames) {
+    const clip = animations.find((a) => a.name === clipName);
+    if (!clip) {
+      continue;
+    }
+    const action = measureMixer.clipAction(clip);
+    action.loop = THREE.LoopRepeat;
+    action.play();
+    for (let s = 0; s < samplesPerClip; s++) {
+      measureMixer.setTime((clip.duration * s) / samplesPerClip);
+      root.updateMatrixWorld(true);
+      for (const skinned of skinnedMeshes) {
+        const position = skinned.geometry.getAttribute('position');
+        if (!position) {
+          continue;
+        }
+        for (let i = 0; i < position.count; i++) {
+          skinned.getVertexPosition(i, vertex);
+          vertex.applyMatrix4(skinned.matrixWorld);
+          if (vertex.y < minY) {
+            minY = vertex.y;
+          }
+        }
+      }
+    }
+    action.stop();
+  }
+  measureMixer.stopAllAction();
+  measureMixer.uncacheRoot(measureMixer.getRoot());
+  return Number.isFinite(minY) ? minY : 0;
+}
+
 function loadNormalizedGltf(
   url: string,
   targetHeight: number,
@@ -161,18 +221,24 @@ export function createGemModel(onMixerReady?: (mixer: THREE.AnimationMixer) => v
 }
 
 export interface LanternParts {
-  readonly group: THREE.Group;
+  /** Handle rig welded to the fist/belt anchor (bar + ring). Origin = grip centre. */
+  readonly grip: THREE.Group;
+  /** Hanging body on a hinge below the grip; pendulum swing applies here only. */
+  readonly body: THREE.Group;
   readonly light: THREE.PointLight;
+  readonly spot: THREE.SpotLight;
   readonly flame: THREE.Mesh;
+  readonly glassMaterial: THREE.MeshStandardMaterial;
 }
 
 /**
- * Procedural hand lantern (no new asset): gold cap/base, glass body with an
- * emissive flame sphere, torus ring handle, and a warm PointLight. The group
- * origin is the grip point; the lantern hangs below it.
+ * Procedural hand lantern: a grip (bail bar + ring) she holds, and a body
+ * (stem, cap, glass, flame, base, lights) hanging from it on a hinge.
  */
 export function buildLantern(): LanternParts {
-  const group = new THREE.Group();
+  const grip = new THREE.Group();
+  const body = new THREE.Group();
+  grip.add(body);
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.3 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0xffc37a,
@@ -186,19 +252,29 @@ export function buildLantern(): LanternParts {
 
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.007, 8, 20), goldMat);
   handle.position.y = -0.02;
-  group.add(handle);
+  grip.add(handle);
+
+  // Horizontal bail bar through the fist: the curled fingers close over it
+  // and the body hangs below (+Y is up, the grip origin is the grip centre).
+  const bail = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.11, 8), goldMat);
+  bail.rotation.z = Math.PI / 2;
+  bail.position.y = 0.005;
+  grip.add(bail);
 
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.03, 8), goldMat);
+  stem.name = 'lanternBodyPart';
   stem.position.y = -0.07;
-  group.add(stem);
+  body.add(stem);
 
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.048, 0.028, 14), goldMat);
+  cap.name = 'lanternBodyPart';
   cap.position.y = -0.095;
-  group.add(cap);
+  body.add(cap);
 
   const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.044, 0.085, 14), glassMat);
+  glass.name = 'lanternBodyPart';
   glass.position.y = -0.145;
-  group.add(glass);
+  body.add(glass);
 
   const flame = new THREE.Mesh(
     new THREE.SphereGeometry(0.017, 10, 10),
@@ -206,44 +282,52 @@ export function buildLantern(): LanternParts {
   );
   flame.scale.set(1, 1.5, 1);
   flame.position.y = -0.145;
-  group.add(flame);
+  body.add(flame);
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.022, 14), goldMat);
+  base.name = 'lanternBodyPart';
   base.position.y = -0.198;
-  group.add(base);
+  body.add(base);
 
   const light = new THREE.PointLight(0xffb36b, 2, 18, 2);
   light.position.y = -0.145;
-  group.add(light);
+  body.add(light);
 
-  return { group, light, flame };
+  const spot = new THREE.SpotLight(0xffb36b, 0, 13, 0.62, 0.55, 1.4);
+  spot.position.y = -0.145;
+  const spotTarget = new THREE.Object3D();
+  spotTarget.position.set(0, -0.25, 4);
+  body.add(spotTarget);
+  spot.target = spotTarget;
+  body.add(spot);
+
+  return { grip, body, light, spot, flame, glassMaterial: glassMat };
 }
 
-/**
- * Parents a lantern to the explorer's left-hand bone so it follows the
- * animation (grip baked by the bone, handle hanging below the fist).
- * Returns null when the bone is absent (fallback model).
- */
-export function attachLanternToExplorer(container: THREE.Group): LanternParts | null {
-  let hand: THREE.Object3D | null = null;
+export interface LeftArmBones {
+  readonly arm: THREE.Object3D;
+  readonly foreArm: THREE.Object3D;
+  readonly hand: THREE.Object3D;
+  /** Finger joint bones of the left hand (index/middle/ring/pinky/thumb chains). */
+  readonly fingers: THREE.Object3D[];
+}
+
+/** Finds the left arm chain and finger bones by their Mixamo names. */
+export function getLeftArmBones(container: THREE.Group): LeftArmBones | null {
+  const byName = new Map<string, THREE.Object3D>();
   container.traverse((obj) => {
-    if (obj.name === 'mixamorigLeftHand') {
-      hand = obj;
-    }
+    byName.set(obj.name, obj);
   });
-  if (!hand) {
+  const arm = byName.get('mixamorigLeftArm');
+  const foreArm = byName.get('mixamorigLeftForeArm');
+  const hand = byName.get('mixamorigLeftHand');
+  if (!arm || !foreArm || !hand) {
     return null;
   }
-  const lantern = buildLantern();
-  // The Explorer_Rig parent carries scale 0.01 (the GLB is authored in
-  // centimetres under it); compensate so the lantern is metre-sized.
-  lantern.group.scale.setScalar(100);
-  // Bone -Y points back up the forearm; flip so the lantern hangs past the
-  // fist along +Y, and shift a few rig units (cm) out to the fingers.
-  lantern.group.rotation.x = Math.PI;
-  lantern.group.position.set(0, 3, 0);
-  (hand as THREE.Object3D).add(lantern.group);
-  return lantern;
+  const fingers = [...byName.entries()]
+    .filter(([name]) => name.startsWith('mixamorigLeftHand') && name !== 'mixamorigLeftHand' && !name.endsWith('End'))
+    .map(([, obj]) => obj);
+  return { arm, foreArm, hand, fingers };
 }
 
 export function buildHumanExplorer(): THREE.Group {

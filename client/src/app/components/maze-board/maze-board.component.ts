@@ -23,13 +23,20 @@ import {
   SceneEffects,
   buildKomElShoqafaScene,
   createSceneEffects,
+  getPropStats,
+  resetPropStats,
+  swapInProp,
+  whenPropsSettled,
 } from './kom-el-shoqafa-builder';
 import {
-  attachLanternToExplorer,
+  buildLantern,
   createGemModel,
   createGuardianModel,
   createHeroModel,
+  getLeftArmBones,
   LanternParts,
+  LeftArmBones,
+  measureAnimatedMinY,
 } from './kom-el-shoqafa-entities';
 import { DampedAngle, DampedValue, shortestAngle } from './smooth-motion';
 import { GuardianAnimator } from './guardian-animator';
@@ -187,8 +194,19 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly guardianAnimators: GuardianAnimator[] = [];
   /** Set only while the real explorer GLB is in use; null = procedural fallback. */
   private explorerAnimator: ExplorerAnimator | null = null;
-  /** Hand lantern parented to the left-hand bone; null without the GLB explorer. */
+  /** Hand lantern (scene-level, posed each frame); null without the GLB explorer. */
   private lanternParts: LanternParts | null = null;
+  private leftArmBones: LeftArmBones | null = null;
+  private gripAnchor: THREE.Object3D | null = null;
+  private beltAnchor: THREE.Object3D | null = null;
+  /** 0 = stowed at the belt (unlit), 1 = raised in the fist (lit). Damped, interruptible. */
+  private lanternRaiseWeight = 0;
+  private armUpperLength = 0;
+  private armForeLength = 0;
+  private fingerCurlAngles: number[] = [];
+  private readonly preIkArmQ = new THREE.Quaternion();
+  private readonly preIkForeQ = new THREE.Quaternion();
+  private readonly preIkHandQ = new THREE.Quaternion();
   /** Bone lantern light intensity before flicker (raised by dark mode later). */
   private lanternBaseIntensity = 3;
   /** Snapshots taken when a hero turn clip starts (move-arrival cut detection). */
@@ -196,8 +214,16 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private heroTurnSnapshotYaw = 0;
   /** Explorer event clips already started, keyed by turn+type (reset per game). */
   private readonly explorerEventKeys = new Set<string>();
+  /** Game status seen on the previous syncBoard; resets once when leaving WON. */
+  private lastSyncedStatus: string | null = null;
   /** Sound cues already started, keyed by turn+type (reset per game). */
   private readonly sfxEventKeys = new Set<string>();
+  /** Dev perf overlay, only with ?perf=1 in the URL; inert in the normal game. */
+  private readonly perfMode = new URLSearchParams(window.location.search).get('perf') === '1';
+  private perfOverlayEl: HTMLDivElement | null = null;
+  private perfFrameCount = 0;
+  private perfLastSampleMs = 0;
+  private perfFps = 0;
   /** Visual delay before snapping back to ENTRANCE after LifeLost so attack/fall clips play first. */
   private pendingRespawnTimer = -1;
   private pendingFallPlayed = false;
@@ -208,6 +234,13 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private teleportFadeStart = -1;
   /** Original transparent/opacity per hero material, captured at fade start. */
   private readonly teleportMaterials = new Map<THREE.Material, { transparent: boolean; opacity: number }>();
+  /** Floor meshes for grounding raycasts (recollected whenever the board rebuilds). */
+  private floorMeshes: THREE.Mesh[] = [];
+  private readonly groundRaycaster = new THREE.Raycaster();
+  /** Lowest animated (idle/walk) SkinnedMesh Y per actor; 0 for fallback models. */
+  private heroGroundOffsetY = 0;
+  private readonly guardianGroundOffsetY: number[] = [];
+
   private walkPhase = 0;
   // A jump of the server position (loophole, respawn, restart) must snap. It is detected when the
   // new state arrives, by comparing the old and the new cell, never by the distance to the model
@@ -309,6 +342,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
 
   ngAfterViewInit(): void {
     this.initScene();
+    this.ensurePerfOverlay();
     this.syncBoard();
     this.setCameraMode(this.cameraMode);
     this.startLoop();
@@ -330,8 +364,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     window.removeEventListener('resize', this.handleResize);
     this.renderer?.domElement.removeEventListener('mousedown', this.preventMiddleClick);
     this.timer.dispose();
+    this.perfOverlayEl?.remove();
+    this.perfOverlayEl = null;
     this.explorerAnimator?.dispose();
-    this.lanternParts = null;
+    this.disposeLanternParts();
     this.guardianAnimators.forEach((a) => a.dispose());
     this.audio.setGuardianNear(false);
     this.audio.setHeroWalking(false, true);
@@ -798,6 +834,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     const gridKey = this.gameState.cells.map((row) => row.join(',')).join('|');
     if (this.lastGridKey !== gridKey) {
+      if (this.perfMode) {
+        resetPropStats();
+      }
       this.disposeObjectTree(this.boardGroup);
       this.disposeObjectTree(this.ceilingGroup);
       this.sconceSpots.length = 0;
@@ -817,8 +856,22 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.effects,
         this.ceilingGroup,
       );
+      this.floorMeshes = [];
+      this.boardGroup.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          this.floorMeshes.push(obj as THREE.Mesh);
+        }
+      });
       this.lastGridKey = gridKey;
       this.applyLightingMode();
+      // New maze layout (any turn): reset the explorer to idle so a looping
+      // victory/death from the previous maze cannot leak in, and forget seen
+      // event keys so this maze's clips can fire. Not gated on turn===0.
+      this.explorerAnimator?.resetToIdle();
+      this.explorerEventKeys.clear();
+      if (this.perfMode) {
+        void whenPropsSettled().then(() => this.logPropStats());
+      }
     }
 
     const hx = this.gameState.hero.x * KOM_CELL_SIZE;
@@ -843,6 +896,14 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.bobOffset = 0;
       this.explorerAnimator?.resetToIdle();
     }
+    // Status no longer WON (next game/chamber loaded after a win): reset once
+    // on the WON -> non-WON edge only. Edge-triggered so keys are never
+    // cleared every frame (which would re-fire this game's events).
+    if (this.lastSyncedStatus === 'WON' && this.gameState.status !== 'WON') {
+      this.explorerAnimator?.resetToIdle();
+      this.explorerEventKeys.clear();
+    }
+    this.lastSyncedStatus = this.gameState.status;
     if (lifeLost && onEntrance && this.gameState.turn > 0 && !this.reducedMotion) {
       const isEnemyKill = (this.gameState.events ?? []).some(
         (e) => e.type === 'LifeLost' && e.cause === 'ENEMY',
@@ -1105,9 +1166,11 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     // Release mixers/actions before disposing the meshes they animate.
     this.explorerAnimator?.dispose();
     this.explorerAnimator = null;
-    this.lanternParts = null;
+    this.disposeLanternParts();
+    this.heroGroundOffsetY = 0;
     this.guardianAnimators.forEach((a) => a.dispose());
     this.guardianAnimators.length = 0;
+    this.guardianGroundOffsetY.length = 0;
     this.disposeObjectTree(this.actorGroup);
     this.enemyMeshes.length = 0;
     this.enemyTargets.length = 0;
@@ -1133,6 +1196,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const registerGuardian = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
       const idx = this.enemyMeshes.indexOf(mesh);
       if (idx >= 0) {
+        this.guardianGroundOffsetY[idx] = measureAnimatedMinY(mesh, animations);
         this.guardianAnimators[idx] = new GuardianAnimator(mesh, animations);
       }
     };
@@ -1140,15 +1204,61 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     const registerExplorer = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
       if (this.heroMesh === mesh) {
         this.explorerAnimator?.dispose();
+        this.heroGroundOffsetY = measureAnimatedMinY(mesh, animations);
         this.explorerAnimator = new ExplorerAnimator(mesh, animations);
         if (!this.lanternParts) {
-          this.lanternParts = attachLanternToExplorer(mesh);
+          this.lanternParts = buildLantern();
+          this.scene.add(this.lanternParts.grip);
+          // User scan (lantern.glb, prepared at 0.28 m) becomes the hanging
+          // body under the existing grip/hinge rig; procedural body parts
+          // stay as fallback until it loads. Flame/lights stay ours.
+          swapInProp(
+            this.lanternParts.body,
+            '/models/props/lantern.glb',
+            (c) => c.name === 'lanternBodyPart',
+            1,
+            -0.28,
+          );
           this.applyLightingMode();
+        }
+        this.leftArmBones = getLeftArmBones(mesh);
+        if (this.leftArmBones) {
+          mesh.updateMatrixWorld(true);
+          const upper = new THREE.Vector3();
+          const fore = new THREE.Vector3();
+          const hand = new THREE.Vector3();
+          this.leftArmBones.arm.getWorldPosition(upper);
+          this.leftArmBones.foreArm.getWorldPosition(fore);
+          this.leftArmBones.hand.getWorldPosition(hand);
+          this.armUpperLength = upper.distanceTo(fore);
+          this.armForeLength = fore.distanceTo(hand);
+          this.fingerCurlAngles = this.leftArmBones.fingers.map((bone) =>
+            bone.name.endsWith('1') ? 1.15 : bone.name.endsWith('2') ? 1.05 : bone.name.endsWith('3') ? 0.6 : 0.5,
+          );
+          // Palm anchor: bar through the middle of the curled fingers,
+          // ~7 rig units (cm, before the rig's 0.01 scale) along the hand bone.
+          this.gripAnchor = new THREE.Object3D();
+          this.gripAnchor.position.set(0, 7, 0);
+          this.leftArmBones.hand.add(this.gripAnchor);
+          // Belt anchor on the hips bone (local: +X left, +Y forward, +Z down
+          // under the rig's +90deg X rotation), plus a visible belt hook ring.
+          const hips = mesh.getObjectByName('mixamorigHips');
+          if (hips) {
+            this.beltAnchor = new THREE.Object3D();
+            this.beltAnchor.position.set(19, 6, 11);
+            hips.add(this.beltAnchor);
+            const hook = new THREE.Mesh(
+              new THREE.TorusGeometry(2.4, 0.55, 8, 18),
+              new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.35 }),
+            );
+            hook.position.copy(this.beltAnchor.position);
+            hips.add(hook);
+          }
         }
       }
     };
     this.heroMesh = createHeroModel(registerExplorer);
-    this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+    this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.displayYaw, this.heroGroundOffsetY), this.currentFocus.z);
     this.heroMesh.rotation.y = this.displayYaw;
     this.heroMesh.visible = this.cameraMode !== '1st';
     this.actorGroup.add(this.heroMesh);
@@ -1168,6 +1278,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.enemyTurnTarget.push(new THREE.Vector3(enemy.x * KOM_CELL_SIZE, 0, enemy.y * KOM_CELL_SIZE));
       this.enemySnapPending.push(false);
       this.enemyPhase.push(idx0 * 1.3);
+      this.guardianGroundOffsetY.push(0);
     }
     this.actorsGameId = this.gameState.gameId;
   }
@@ -1209,36 +1320,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.publishHeading();
 
       if (!this.reducedMotion) {
-        if (this.darkMode) {
-          if (this.cameraMode === '1st') {
-            this.lanternLight.intensity = 3.8 + Math.sin(elapsed * 13.7) * 0.22;
-            this.torchBeamLight.intensity = 4.2 + Math.sin(elapsed * 11.3 + 0.7) * 0.25;
-            if (this.lanternParts) {
-              this.lanternParts.light.intensity = 0;
-            }
-          } else if (this.cameraMode === 'iso') {
-            this.lanternLight.intensity = 1.4 + Math.sin(elapsed * 9.5) * 0.08;
-            this.torchBeamLight.intensity = 0;
-            if (this.lanternParts) {
-              this.lanternParts.light.intensity = 0;
-            }
-          } else {
-            this.lanternLight.intensity = this.lanternParts ? 0.8 : 2.4;
-            this.torchBeamLight.intensity = 0;
-            if (this.lanternParts) {
-              this.lanternParts.light.intensity =
-                this.lanternBaseIntensity + Math.sin(elapsed * 13.7) * 0.28 + Math.sin(elapsed * 29.3 + 1.3) * 0.16;
-            }
-          }
-        } else {
-          this.lanternLight.intensity = (this.cameraMode === '1st' ? 2.1 : 1.65) + Math.sin(elapsed * 5.5) * 0.1;
-          this.torchBeamLight.intensity = this.cameraMode === '1st' ? 1.8 + Math.sin(elapsed * 7.1) * 0.12 : 0;
-          if (this.lanternParts) {
-            // Deterministic time-based flicker (view layer only, no Math.random).
-            this.lanternParts.light.intensity =
-              this.lanternBaseIntensity + Math.sin(elapsed * 13.7) * 0.28 + Math.sin(elapsed * 29.3 + 1.3) * 0.16;
-          }
-        }
+        this.lanternLight.intensity = this.darkMode ? 0 : 1.65 + Math.sin(elapsed * 5.5) * 0.1;
+        // Bone-lantern flicker is applied in updateLanternAndArm (after mixer.update).
         for (const mixer of this.gemMixers) {
           mixer.update(delta);
         }
@@ -1265,6 +1348,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.updateSconceLights();
       this.updateCamera();
       this.renderer?.render(this.scene, this.camera);
+      this.updatePerfOverlay(performance.now());
     };
     tick();
   }
@@ -1312,6 +1396,91 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
+  /** Dev-only (?perf=1): create the perf overlay div; no-op in the normal game. */
+  private ensurePerfOverlay(): void {
+    if (!this.perfMode || this.perfOverlayEl) {
+      return;
+    }
+    const el = document.createElement('div');
+    el.style.cssText =
+      'position:absolute;top:8px;left:8px;z-index:50;pointer-events:none;background:rgba(0,0,0,.72);color:#ffe9b0;font:12px/1.5 monospace;padding:8px 10px;border:1px solid rgba(255,233,176,.35);white-space:pre;';
+    this.canvasHost.nativeElement.appendChild(el);
+    this.perfOverlayEl = el;
+  }
+
+  /** Dev-only (?perf=1): refresh fps + renderer.info ~4x/s; no-op otherwise. */
+  private updatePerfOverlay(nowMs: number): void {
+    if (!this.perfMode || !this.perfOverlayEl || !this.renderer) {
+      return;
+    }
+    this.perfFrameCount++;
+    if (nowMs - this.perfLastSampleMs < 250) {
+      return;
+    }
+    const dt = (nowMs - this.perfLastSampleMs) / 1000;
+    if (dt > 0) {
+      this.perfFps = Math.round(this.perfFrameCount / dt);
+    }
+    this.perfFrameCount = 0;
+    this.perfLastSampleMs = nowMs;
+    const info = this.renderer.info;
+    let lights = 0;
+    let activeLights = 0;
+    let shadowCasters = 0;
+    this.scene.traverse((obj) => {
+      const light = obj as THREE.Light;
+      if (light.isLight) {
+        lights++;
+        if (light.visible) {
+          activeLights++;
+        }
+      }
+      const mesh = obj as THREE.Mesh;
+      if (mesh.isMesh && mesh.castShadow) {
+        shadowCasters++;
+      }
+    });
+    this.perfOverlayEl.textContent =
+      `fps ${this.perfFps}\n` +
+      `calls ${info.render.calls} tris ${info.render.triangles}\n` +
+      `geometries ${info.memory.geometries} textures ${info.memory.textures}\n` +
+      `lights ${lights} (active ${activeLights}) shadowCasters ${shadowCasters}`;
+  }
+
+  /** Dev-only (?perf=1): log real placed-prop counts/tris once per maze load. */
+  private logPropStats(): void {
+    const byType = {
+      torch: { count: 0, tris: 0 },
+      brazier: { count: 0, tris: 0 },
+      jars: { count: 0, tris: 0 },
+      ushabti: { count: 0, tris: 0 },
+      sekhmet: { count: 0, tris: 0 },
+      other: { count: 0, tris: 0 },
+    };
+    for (const stat of getPropStats()) {
+      const bucket = stat.url.includes('wall-torch')
+        ? byType.torch
+        : stat.url.includes('floor-sconce') || stat.url.includes('brazier.glb')
+          ? byType.brazier
+          : stat.url.includes('canopic-jar')
+            ? byType.jars
+            : stat.url.includes('ushabti')
+              ? byType.ushabti
+              : stat.url.includes('sekhmet')
+                ? byType.sekhmet
+                : byType.other;
+      bucket.count += stat.count;
+      bucket.tris += stat.count * stat.trisEach;
+    }
+    const fmt = (name: string, b: { count: number; tris: number }): string =>
+      `${name}: count=${b.count} tris=${b.tris}`;
+    console.info(
+      `[perf] props ${fmt('torch', byType.torch)} | ${fmt('brazier', byType.brazier)} | ` +
+        `${fmt('jars', byType.jars)} | ${fmt('ushabti', byType.ushabti)} | ` +
+        `${fmt('sekhmet', byType.sekhmet)} | ${fmt('other', byType.other)}`,
+    );
+  }
+
   /** Keeps the nearest sconces/braziers lit and fades distant ones smoothly so lamps never pop on. */
   private updateSconceLights(): void {
     if (this.darkMode) {
@@ -1339,6 +1508,189 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       light.intensity = 1.65 * fade;
       light.position.copy(spot);
     });
+  }
+
+  /** Removes and disposes the scene-level hand lantern and its arm state. */
+  private disposeLanternParts(): void {
+    if (this.lanternParts) {
+      this.scene.remove(this.lanternParts.grip);
+      this.disposeObjectTree(this.lanternParts.grip);
+      this.lanternParts = null;
+    }
+    this.leftArmBones = null;
+    this.gripAnchor = null;
+    this.beltAnchor = null;
+    this.lanternRaiseWeight = 0;
+    this.fingerCurlAngles = [];
+  }
+
+  /**
+   * Two-state hand lantern (visual only, never gates input):
+   * STOWED (dark mode off, reduced motion, or game ended) hangs unlit at the
+   * left hip; RAISED (dark mode on while playing) is held forward in a curled
+   * left fist, lit with point + spot lights. The raise weight is damped
+   * (~0.6 s, interruptible by toggling or game end). The left arm is posed
+   * AFTER mixer.update: analytic two-bone IK blended by the raise weight,
+   * fingers curled by the same weight. The lantern itself is scene-level and
+   * stays world-upright with a small damped pendulum swing.
+   */
+  private updateLanternAndArm(delta: number, moving: number): void {
+    const lantern = this.lanternParts;
+    if (!lantern || !this.heroMesh) {
+      return;
+    }
+    const raisedWanted = this.darkMode && !this.reducedMotion && this.gameState.status === 'IN_PROGRESS' ? 1 : 0;
+    this.lanternRaiseWeight = THREE.MathUtils.damp(this.lanternRaiseWeight, raisedWanted, 5, delta);
+    if (Math.abs(this.lanternRaiseWeight - raisedWanted) < 0.002) {
+      this.lanternRaiseWeight = raisedWanted;
+    }
+    const rawWeight = this.lanternRaiseWeight;
+    const w = rawWeight * rawWeight * (3 - 2 * rawWeight);
+
+    const baseY = this.groundedY(this.currentFocus.x, this.currentFocus.z, this.displayYaw, this.heroGroundOffsetY);
+    const forward = new THREE.Vector3(Math.sin(this.displayYaw), 0, Math.cos(this.displayYaw));
+    const left = new THREE.Vector3(Math.cos(this.displayYaw), 0, -Math.sin(this.displayYaw));
+    const origin = new THREE.Vector3(this.currentFocus.x, baseY, this.currentFocus.z);
+    const stowed = origin.clone().addScaledVector(left, 0.3).addScaledVector(forward, 0.06);
+    stowed.y += 0.86;
+    const raised = origin.clone().addScaledVector(left, 0.18).addScaledVector(forward, 0.52);
+    raised.y += 1.28;
+    if (this.cameraMode === '1st') {
+      // Keep the raised lantern clear of the near plane, bottom-left of view.
+      raised.addScaledVector(forward, 0.3).addScaledVector(left, 0.1);
+      raised.y -= 0.18;
+    }
+    // Ignition: flame comes on only near full raise; off at once when lowering.
+    const lit = raisedWanted === 1 ? THREE.MathUtils.clamp((rawWeight - 0.75) / 0.25, 0, 1) : 0;
+    const flicker = 1 + Math.sin(this.elapsedSeconds * 13.7) * 0.14 + Math.sin(this.elapsedSeconds * 29.3 + 1.3) * 0.08;
+    lantern.flame.visible = lit > 0.02;
+    lantern.light.intensity = this.lanternBaseIntensity * flicker * lit;
+    lantern.spot.intensity = 16 * flicker * lit;
+    lantern.glassMaterial.emissiveIntensity = 0.55 * lit;
+
+    const bones = this.leftArmBones;
+    if (bones && w > 0.02 && this.armUpperLength > 0 && this.armForeLength > 0) {
+    this.heroMesh.updateMatrixWorld(true);
+    // Curl the left fingers into a loose fist around the bail bar.
+    bones.fingers.forEach((finger, i) => {
+      const angle = (this.fingerCurlAngles[i] ?? 0.3) * w;
+      finger.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), angle));
+    });
+    this.preIkArmQ.copy(bones.arm.quaternion);
+    this.preIkForeQ.copy(bones.foreArm.quaternion);
+    this.preIkHandQ.copy(bones.hand.quaternion);
+
+    // Analytic two-bone IK toward the raised grip point.
+    const shoulder = bones.arm.getWorldPosition(new THREE.Vector3());
+    const pole = forward.clone().multiplyScalar(-0.75).add(new THREE.Vector3(0, -0.45, 0)).addScaledVector(left, 0.6).normalize();
+    const target = raised.clone();
+    const toTarget = target.clone().sub(shoulder);
+    let dist = toTarget.length();
+    const maxDist = (this.armUpperLength + this.armForeLength) * 0.999;
+    if (dist > maxDist) {
+      toTarget.multiplyScalar(maxDist / dist);
+      dist = maxDist;
+    }
+    const dir = toTarget.normalize();
+    const a = (this.armUpperLength ** 2 - this.armForeLength ** 2 + dist ** 2) / (2 * dist);
+    const h = Math.sqrt(Math.max(0, this.armUpperLength ** 2 - a ** 2));
+    const perp = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+    const elbowTarget = shoulder.clone().addScaledVector(dir, a).addScaledVector(perp, h);
+    const elbowNow = bones.foreArm.getWorldPosition(new THREE.Vector3());
+    this.rotateBoneTowards(bones.arm, elbowNow.clone().sub(shoulder), elbowTarget.clone().sub(shoulder));
+    bones.arm.updateWorldMatrix(true, true);
+    const wristNow = bones.hand.getWorldPosition(new THREE.Vector3());
+    const elbowAfter = bones.foreArm.getWorldPosition(new THREE.Vector3());
+    this.rotateBoneTowards(bones.foreArm, wristNow.clone().sub(elbowAfter), target.clone().sub(elbowAfter));
+
+    bones.arm.quaternion.slerpQuaternions(this.preIkArmQ, bones.arm.quaternion.clone(), w);
+    bones.foreArm.quaternion.slerpQuaternions(this.preIkForeQ, bones.foreArm.quaternion.clone(), w);
+    bones.hand.quaternion.slerpQuaternions(this.preIkHandQ, bones.hand.quaternion.clone(), w);
+    }
+
+    // Pin the grip AFTER the skeleton is final: interpolate belt -> palm anchor.
+    this.heroMesh.updateMatrixWorld(true);
+    const palmWorld = this.gripAnchor
+      ? this.gripAnchor.getWorldPosition(new THREE.Vector3())
+      : raised.clone();
+    const beltWorld = this.beltAnchor
+      ? this.beltAnchor.getWorldPosition(new THREE.Vector3())
+      : stowed.clone();
+    // Grip transfers belt -> palm within the first quarter of the raise
+    // (the hand grabs the handle, then lifts it), so grip-to-palm distance
+    // stays <1 cm for every mid-raise sample at w>=0.2.
+    const grabT = THREE.MathUtils.clamp(rawWeight / 0.25, 0, 1);
+    const grab = grabT * grabT * (3 - 2 * grabT);
+    lantern.grip.position.lerpVectors(beltWorld, palmWorld, grab);
+    const stowedQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.displayYaw);
+    // Grip stays upright (yaw only) in both states so the body always hangs
+    // below the fist; only its position is welded to the palm/belt anchor.
+    const raisedQ = stowedQ;
+    lantern.grip.quaternion.slerpQuaternions(stowedQ, raisedQ, w);
+    const swing = 0.3 + 0.7 * Math.min(1, moving / 2);
+    lantern.body.rotation.set(
+      Math.sin(this.elapsedSeconds * 2.3) * 0.21 * swing,
+      0,
+      Math.cos(this.elapsedSeconds * 1.9) * 0.17 * swing,
+    );
+  }
+
+  /** Rotates a bone in world space so its current direction swings to the desired one. */
+  private rotateBoneTowards(bone: THREE.Object3D, fromDir: THREE.Vector3, toDir: THREE.Vector3): void {
+    if (fromDir.lengthSq() < 1e-8 || toDir.lengthSq() < 1e-8 || !bone.parent) {
+      return;
+    }
+    const delta = new THREE.Quaternion().setFromUnitVectors(fromDir.normalize(), toDir.normalize());
+    const parentWorldQ = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const local = bone.quaternion.clone();
+    bone.quaternion
+      .copy(parentWorldQ.clone().invert())
+      .multiply(delta)
+      .multiply(parentWorldQ)
+      .multiply(local);
+  }
+
+  /**
+   * Highest floor-top Y under the actor's footprint, measured every
+   * placement by five downward raycasts (heel/toe/left/right/centre) from
+   * y=3 onto the board meshes (first up-facing hit below 1.5 m per ray).
+   * No cache: a centre-only cached ray was poisoned on first placement
+   * (before the board's world matrices existed) and returned the maze
+   * plane (0) instead of the entrance dais top (0.115), sinking boots.
+   * Falls back to 0 (the maze floor plane) when no ray hits.
+   */
+  private footprintTopYAt(x: number, z: number, yaw: number): number {
+    const fwd = { x: Math.sin(yaw), z: Math.cos(yaw) };
+    const left = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+    const offsets: Array<[number, number]> = [
+      [0, 0],
+      [0.2, 0],
+      [-0.18, 0],
+      [0, 0.15],
+      [0, -0.15],
+    ];
+    let top = 0;
+    for (const [f, l] of offsets) {
+      const px = x + fwd.x * f + left.x * l;
+      const pz = z + fwd.z * f + left.z * l;
+      this.groundRaycaster.set(new THREE.Vector3(px, 3, pz), new THREE.Vector3(0, -1, 0));
+      for (const hit of this.groundRaycaster.intersectObjects(this.floorMeshes, false)) {
+        if (!hit.face || hit.point.y >= 1.5) {
+          continue;
+        }
+        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+        if (normal.y > 0.5) {
+          top = Math.max(top, hit.point.y);
+          break;
+        }
+      }
+    }
+    return top;
+  }
+
+  /** Group Y that puts the actor's lowest animated vertex on the highest footprint surface. */
+  private groundedY(x: number, z: number, yaw: number, bboxMinY: number): number {
+    return this.footprintTopYAt(x, z, yaw) - bboxMinY;
   }
 
   /** Moves and turns the explorer for one frame. Position and facing follow springs, not straight lines. */
@@ -1379,7 +1731,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           this.explorerAnimator?.resetToIdle();
         }
         if (this.heroMesh) {
-          this.heroMesh.position.set(dest.x, 0, dest.z);
+          this.heroMesh.position.set(dest.x, this.groundedY(dest.x, dest.z, dest.yaw, this.heroGroundOffsetY), dest.z);
           this.heroMesh.rotation.y = dest.yaw;
           this.heroMesh.rotation.z = 0;
         }
@@ -1438,11 +1790,12 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       // Real GLB explorer: motion clips driven by the glide speed, no bob.
       this.explorerAnimator.update(delta, moving);
       if (this.heroMesh) {
-        this.heroMesh.position.set(this.currentFocus.x, 0, this.currentFocus.z);
+        this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.displayYaw, this.heroGroundOffsetY), this.currentFocus.z);
         this.heroMesh.rotation.y = this.displayYaw;
         this.heroMesh.rotation.z = 0;
         this.heroMesh.scale.setScalar(this.applyTeleportFade());
       }
+      this.updateLanternAndArm(delta, moving);
       return;
     }
     // Procedural fallback only: walking rhythm follows the real speed.
@@ -1450,7 +1803,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.walkPhase += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
     this.bobOffset = Math.sin(this.walkPhase * 2) * HEAD_BOB * amount;
     if (this.heroMesh) {
-      this.heroMesh.position.set(this.currentFocus.x, Math.abs(Math.sin(this.walkPhase * 2)) * 0.06 * amount, this.currentFocus.z);
+      this.heroMesh.position.set(this.currentFocus.x, this.groundedY(this.currentFocus.x, this.currentFocus.z, this.displayYaw, this.heroGroundOffsetY) + Math.abs(Math.sin(this.walkPhase * 2)) * 0.06 * amount, this.currentFocus.z);
       this.heroMesh.rotation.y = this.displayYaw;
       this.heroMesh.rotation.z = Math.sin(this.walkPhase) * 0.05 * amount;
       this.heroMesh.scale.setScalar(this.applyTeleportFade());
@@ -1538,7 +1891,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
           if (!animator.isAttacking) {
             this.pendingAttackIndex = -1;
           }
-          mesh.position.set(x.value, 0, z.value);
+          mesh.position.set(x.value, this.groundedY(x.value, z.value, turn.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
           mesh.rotation.y = turn.value;
           return;
         }
@@ -1579,12 +1932,13 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         }
         if (animator.playAttack()) {
           animator.update(delta, 0);
-          mesh.position.set(x.value, 0, z.value);
+          mesh.position.set(x.value, this.groundedY(x.value, z.value, turn.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
           mesh.rotation.y = turn.value;
           return;
         }
         this.pendingAttackIndex = -1;
       }
+
 
       if (snapNow) {
         this.enemySnapPending[idx] = false;
@@ -1603,7 +1957,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       const moving = this.reducedMotion ? 0 : Math.hypot(x.velocity, z.velocity);
       if (animator) {
         // GLB loaded: no procedural bob, animator drives the animation
-        mesh.position.set(x.value, 0, z.value);
+        mesh.position.set(x.value, this.groundedY(x.value, z.value, turn.value, this.guardianGroundOffsetY[idx] ?? 0), z.value);
         mesh.rotation.y = turn.value;
         animator.update(delta, moving);
       } else {
@@ -1612,7 +1966,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.enemyPhase[idx] += moving * delta * ((Math.PI * 2) / KOM_CELL_SIZE);
         const phase = this.enemyPhase[idx];
         const idleFloat = this.reducedMotion ? 0 : Math.sin(elapsed * 1.8 + idx * 1.7) * 0.03;
-        mesh.position.set(x.value, idleFloat + Math.abs(Math.sin(phase * 2)) * 0.06 * amount, z.value);
+        mesh.position.set(x.value, this.groundedY(x.value, z.value, turn.value, this.guardianGroundOffsetY[idx] ?? 0) + idleFloat + Math.abs(Math.sin(phase * 2)) * 0.06 * amount, z.value);
         mesh.rotation.y = turn.value;
         mesh.rotation.z = Math.sin(phase) * 0.05 * amount;
       }

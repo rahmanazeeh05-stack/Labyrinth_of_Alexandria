@@ -1,9 +1,118 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CellType } from '../../models/game.models';
 import { KomElShoqafaTextureSet } from './kom-el-shoqafa-textures';
 
 export const KOM_CELL_SIZE = 3;
 export const KOM_WALL_HEIGHT = 2.9;
+
+/**
+ * Runtime prop GLBs (client/public/models/props), prepared by
+ * assets-source/props/prepare_props.py. Templates are loaded once and
+ * cloned per placement (shared geometry/materials). The procedural
+ * builders remain as fallbacks: their tagged parts are swapped out only
+ * when a GLB actually loaded. Props are cosmetic only.
+ */
+const propLoader = new GLTFLoader();
+const propTemplateCache = new Map<string, Promise<THREE.Object3D | null>>();
+
+/** Dev perf accounting (?perf=1): real placed-prop counts per maze load. */
+const propTemplateTris = new Map<string, number>();
+const propPlacementCounts = new Map<string, number>();
+let pendingPropSwaps = 0;
+
+function templateTriangles(template: THREE.Object3D): number {
+  let tris = 0;
+  template.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) {
+      return;
+    }
+    const geo = mesh.geometry;
+    tris += geo.index ? geo.index.count / 3 : geo.attributes['position'].count / 3;
+  });
+  return Math.round(tris);
+}
+
+export interface PropPlacementStat {
+  readonly url: string;
+  readonly count: number;
+  readonly trisEach: number;
+}
+
+/** Clears placed-prop counters; the maze board calls this at each maze load (dev log). */
+export function resetPropStats(): void {
+  propPlacementCounts.clear();
+}
+
+/** Snapshot of placed-prop counts/tris since the last resetPropStats(). */
+export function getPropStats(): PropPlacementStat[] {
+  return [...propPlacementCounts.entries()].map(([url, count]) => ({
+    url,
+    count,
+    trisEach: propTemplateTris.get(url) ?? 0,
+  }));
+}
+
+/** Resolves once every queued prop swap has settled (dev log timing aid). */
+export function whenPropsSettled(): Promise<void> {
+  return new Promise((resolve) => {
+    const check = (): void => {
+      if (pendingPropSwaps === 0) {
+        resolve();
+        return;
+      }
+      setTimeout(check, 100);
+    };
+    check();
+  });
+}
+
+function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
+  let cached = propTemplateCache.get(url);
+  if (!cached) {
+    cached = propLoader
+      .loadAsync(url)
+      .then((gltf) => gltf.scene as THREE.Object3D)
+      .catch(() => null);
+    propTemplateCache.set(url, cached);
+  }
+  return cached;
+}
+
+export function swapInProp(
+  container: THREE.Group,
+  url: string,
+  remove: (child: THREE.Object3D) => boolean,
+  scale = 1,
+  yOffset = 0,
+): void {
+  pendingPropSwaps++;
+  void loadPropTemplate(url).then((template) => {
+    pendingPropSwaps--;
+    if (!template) {
+      return;
+    }
+    if (!propTemplateTris.has(url)) {
+      propTemplateTris.set(url, templateTriangles(template));
+    }
+    propPlacementCounts.set(url, (propPlacementCounts.get(url) ?? 0) + 1);
+    const clone = template.clone(true);
+    clone.scale.setScalar(scale);
+    clone.position.y = yOffset;
+    clone.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        (obj as THREE.Mesh).castShadow = true;
+      }
+    });
+    for (const child of [...container.children]) {
+      if (remove(child)) {
+        container.remove(child);
+      }
+    }
+    container.add(clone);
+  });
+}
 
 /** Something that spins every frame (the loophole vortex). */
 export interface Spinner {
@@ -211,8 +320,9 @@ function buildCanopicJar(
   variant: 'alabaster' | 'terracotta' | 'faience',
   scale: number,
   mats: SharedMaterials,
-  headType: 'jackal' | 'falcon' | 'baboon' | 'human' = 'jackal',
+  headType?: 'jackal' | 'falcon' | 'baboon' | 'human',
 ): THREE.Group {
+  const lid = headType ?? 'jackal';
   const jar = new THREE.Group();
   const bodyMat =
     variant === 'alabaster'
@@ -238,14 +348,14 @@ function buildCanopicJar(
   collar.position.y = 0.23 * scale;
   jar.add(collar);
 
-  const headMat = headType === 'jackal' ? mats.darkStone : bodyMat;
+  const headMat = lid === 'jackal' ? mats.darkStone : bodyMat;
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.062 * scale, 12, 10), headMat);
   head.scale.set(0.92, 1.18, 0.95);
   head.position.y = 0.295 * scale;
   head.castShadow = true;
   jar.add(head);
 
-  if (headType === 'jackal') {
+  if (lid === 'jackal') {
     for (const sx of [-0.028, 0.028]) {
       const ear = new THREE.Mesh(new THREE.ConeGeometry(0.016 * scale, 0.065 * scale, 6), headMat);
       ear.position.set(sx * scale, 0.375 * scale, -0.01 * scale);
@@ -255,17 +365,30 @@ function buildCanopicJar(
     snout.rotation.x = Math.PI / 2;
     snout.position.set(0, 0.285 * scale, 0.06 * scale);
     jar.add(snout);
-  } else if (headType === 'falcon') {
+  } else if (lid === 'falcon') {
     const beak = new THREE.Mesh(new THREE.ConeGeometry(0.018 * scale, 0.045 * scale, 6), mats.gold);
     beak.rotation.x = Math.PI / 2 + 0.3;
     beak.position.set(0, 0.285 * scale, 0.058 * scale);
     jar.add(beak);
-  } else if (headType === 'baboon') {
+  } else   if (lid === 'baboon') {
     const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.046 * scale, 0.04 * scale, 0.05 * scale), headMat);
     muzzle.position.set(0, 0.28 * scale, 0.045 * scale);
     jar.add(muzzle);
   }
 
+  // User scan swap (assets-source/props/prepare_one.py): blue jackal jar,
+  // falcon/baboon/human jars, sand jar for the generic lid.
+  const jarFile =
+    headType === 'falcon'
+      ? 'canopic-jar-falcon.glb'
+      : headType === 'baboon'
+        ? 'canopic-jar-baboon.glb'
+        : headType === 'human'
+          ? 'canopic-jar-human.glb'
+          : headType === 'jackal'
+            ? 'canopic-jar-blue.glb'
+            : 'canopic-jar-sand.glb';
+  swapInProp(jar, `/models/props/${jarFile}`, () => true, scale * 1.11);
   return jar;
 }
 
@@ -280,6 +403,7 @@ function buildUshabti(mats: SharedMaterials, scale = 1): THREE.Group {
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.034 * scale, 10, 8), mats.faience);
   head.position.y = 0.2 * scale;
   fig.add(head);
+  swapInProp(fig, '/models/props/ushabti.glb', () => true, scale * 1.17);
   return fig;
 }
 
@@ -314,6 +438,9 @@ function buildSekhmetStatue(mats: SharedMaterials): THREE.Group {
   solarDisk.position.set(0, 1.2, 0);
   statue.add(solarDisk);
 
+  // User scan (1.glb Sekhmet, prepared at 0.9 m): scaled to the alcove
+  // statue's 1.32 m footprint height when the swap lands.
+  swapInProp(statue, '/models/props/sekhmet.glb', () => true, 1.47);
   return statue;
 }
 
@@ -363,24 +490,29 @@ function buildFloorBrazier(
   mats: SharedMaterials,
   effects?: SceneEffects,
   phase = 0,
+  kind: 'standing' | 'low' = 'standing',
 ): THREE.Group {
   const group = new THREE.Group();
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.08, 12), mats.bronze);
+  base.name = 'propBody';
   base.position.y = 0.04;
   group.add(base);
 
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.42, 10), mats.bronze);
+  stem.name = 'propBody';
   stem.position.y = 0.28;
   stem.castShadow = true;
   group.add(stem);
 
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.12, 0.13, 14), mats.bronze);
+  basin.name = 'propBody';
   basin.position.y = 0.54;
   basin.castShadow = true;
   group.add(basin);
 
   const coals = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.04, 12), mats.flame);
+  coals.name = 'propBody';
   coals.position.y = 0.6;
   group.add(coals);
 
@@ -393,8 +525,15 @@ function buildFloorBrazier(
     toneMapped: false,
   });
   const fire = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 10), fireMat);
+  fire.name = 'propFlame';
   fire.position.y = 0.72;
   group.add(fire);
+  swapInProp(
+    group,
+    kind === 'low' ? '/models/props/brazier.glb' : '/models/props/floor-sconce.glb',
+    (c) => c.name === 'propBody' || c.name === 'propFlame',
+    kind === 'low' ? 1 : 0.85,
+  );
 
   if (effects) {
     effects.ambientFlames.push(coals, fire);
@@ -440,6 +579,12 @@ function buildSpiralStaircase(
   shaftLight.position.set(0, KOM_WALL_HEIGHT - 0.3, 0);
   group.add(shaftLight);
   effects?.ambientPointLights.push(shaftLight);
+
+  for (const sx of [-1.05, 1.05]) {
+    const sekhmet = buildSekhmetStatue(mats);
+    sekhmet.position.set(sx, 0.08, -0.55);
+    group.add(sekhmet);
+  }
 
   return group;
 }
@@ -497,10 +642,21 @@ function buildMonumentalExit(
       obelisk.castShadow = true;
       group.add(obelisk);
 
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.3, 4), mats.gold);
-      tip.rotation.y = Math.PI / 4;
-      tip.position.set(sx * corner, 1.4, sz * corner);
-      group.add(tip);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.3, 4), mats.gold);
+    tip.rotation.y = Math.PI / 4;
+    tip.position.set(sx * corner, 1.4, sz * corner);
+    group.add(tip);
+
+    // Our model/appearance visuals (Sekhmet + low brazier flank the exit),
+    // re-applied on top of main's corrected corner loop (side was undefined).
+    const brazier = buildFloorBrazier(mats, effects, wx, 'low');
+    brazier.scale.setScalar(0.85);
+    brazier.position.set(sx * 1.15, 0.14, 0.64);
+    group.add(brazier);
+
+    const sekhmet = buildSekhmetStatue(mats);
+    sekhmet.position.set(sx * 1.85, 0, 0.5);
+    group.add(sekhmet);
     }
   }
 
@@ -955,17 +1111,20 @@ function addWallSconce(
 
   // Iron wall mount ring & bracket
   const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.06), mats.darkStone);
+  bracket.name = 'propBody';
   bracket.position.set(lateralOffset, -0.06, 0.03);
   sconce.add(bracket);
 
   // Angled wooden/iron torch handle
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.018, 0.34, 8), mats.darkStone);
+  handle.name = 'propBody';
   handle.position.set(lateralOffset, 0.02, 0.13);
   handle.rotation.x = 0.42;
   sconce.add(handle);
 
   // Iron fire basket cage at the torch head
   const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.036, 0.1, 10), mats.bronze);
+  basket.name = 'propBody';
   basket.position.set(lateralOffset, 0.16, 0.2);
   sconce.add(basket);
 
@@ -974,6 +1133,7 @@ function addWallSconce(
     new THREE.SphereGeometry(0.05, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xff6a1a, toneMapped: false }),
   );
+  coal.name = 'propBody';
   coal.position.set(lateralOffset, 0.2, 0.2);
   sconce.add(coal);
 
@@ -987,6 +1147,7 @@ function addWallSconce(
     toneMapped: false,
   });
   const outerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.24, 10), flameMat);
+  outerFlame.name = 'propFlame';
   outerFlame.position.set(lateralOffset, 0.3, 0.2);
   sconce.add(outerFlame);
 
@@ -1000,8 +1161,10 @@ function addWallSconce(
     toneMapped: false,
   });
   const innerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.15, 8), coreMat);
+  innerFlame.name = 'propFlame';
   innerFlame.position.set(lateralOffset, 0.27, 0.2);
   sconce.add(innerFlame);
+  swapInProp(sconce, '/models/props/wall-torch.glb', (c) => c.name === 'propBody' || c.name === 'propFlame');
 
   if (effects) {
     const phase = wallGroup.position.x + wallGroup.position.z + lateralOffset;
