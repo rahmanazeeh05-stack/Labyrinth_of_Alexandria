@@ -23,3 +23,35 @@
   }
 }
 
+
+// In-game light/dark switch, just left of the Settings button.
+.dark-mode-btn {
+  position: fixed;
+  top: 22px;
+  right: 160px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(233, 207, 152, 0.5);
+  border-radius: 50%;
+  background: rgba(18, 10, 4, 0.82);
+  color: #e9cf98;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+
+  &:hover,
+  &.on {
+    background: rgba(81, 49, 22, 0.92);
+    border-color: #f3dfae;
+    color: #fff3d6;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #f3dfae;
+    outline-offset: 2px;
+  }
+}
