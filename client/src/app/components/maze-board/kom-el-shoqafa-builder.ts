@@ -555,6 +555,9 @@ function buildSpiralStaircase(
   wz: number,
   mats: SharedMaterials,
   effects?: SceneEffects,
+  cells?: readonly (readonly CellType[])[],
+  gx = 0,
+  gy = 0,
 ): THREE.Group {
   const group = new THREE.Group();
   group.position.set(wx, 0, wz);
@@ -581,9 +584,29 @@ function buildSpiralStaircase(
   group.add(shaftLight);
   effects?.ambientPointLights.push(shaftLight);
 
-  for (const sx of [-1.05, 1.05]) {
+  // Place the Sekhmet statues directly beside an adjacent wall (never in the middle or with braziers).
+  const northWall = cells ? cells[gy - 1]?.[gx] === 'WALL' : true;
+  const southWall = cells ? cells[gy + 1]?.[gx] === 'WALL' : false;
+  const westWall = cells ? cells[gy]?.[gx - 1] === 'WALL' : false;
+  const eastWall = cells ? cells[gy]?.[gx + 1] === 'WALL' : false;
+
+  for (const side of [-1.05, 1.05]) {
     const sekhmet = buildSekhmetStatue(mats);
-    sekhmet.position.set(sx, 0.08, -0.55);
+    if (northWall) {
+      sekhmet.position.set(side, 0.015, -1.06);
+      sekhmet.rotation.y = 0;
+    } else if (southWall) {
+      sekhmet.position.set(side, 0.015, 1.06);
+      sekhmet.rotation.y = Math.PI;
+    } else if (westWall) {
+      sekhmet.position.set(-1.06, 0.015, side);
+      sekhmet.rotation.y = Math.PI / 2;
+    } else if (eastWall) {
+      sekhmet.position.set(1.06, 0.015, side);
+      sekhmet.rotation.y = -Math.PI / 2;
+    } else {
+      sekhmet.position.set(side, 0.015, -1.06);
+    }
     group.add(sekhmet);
   }
 
@@ -647,18 +670,20 @@ function buildMonumentalExit(
     tip.rotation.y = Math.PI / 4;
     tip.position.set(sx * corner, 1.4, sz * corner);
     group.add(tip);
+    }
+  }
 
-    // Our model/appearance visuals (Sekhmet + low brazier flank the exit),
-    // re-applied on top of main's corrected corner loop (side was undefined).
-    const brazier = buildFloorBrazier(mats, effects, wx, 'low');
+  // Two Sekhmet statues + low braziers flanking the exit, facing inward toward the shaft.
+  for (const sx of [-1, 1]) {
+    const brazier = buildFloorBrazier(mats, effects, wx + sx, 'low');
     brazier.scale.setScalar(0.85);
-    brazier.position.set(sx * 1.15, 0.14, 0.64);
+    brazier.position.set(sx * 1.12, 0.14, 0.64);
     group.add(brazier);
 
     const sekhmet = buildSekhmetStatue(mats);
-    sekhmet.position.set(sx * 1.85, 0, 0.5);
+    sekhmet.position.set(sx * 1.24, 0, -0.15);
+    sekhmet.rotation.y = Math.atan2(-sekhmet.position.x, -sekhmet.position.z);
     group.add(sekhmet);
-    }
   }
 
   // The opening in the ceiling: a stone rim and a bright patch of sky
@@ -1173,32 +1198,7 @@ function addWallSconce(
       { material: flameMat, base: 0.72, amplitude: 0.24, speed: 7.5, phase },
       { material: coreMat, base: 0.78, amplitude: 0.2, speed: 9.2, phase: phase + 1.1 },
     );
-
-    // Rising glowing ember/spark dots drifting up from the torch fire
-    const count = 6;
-    const arr = new Float32Array(count * 3);
-    const phases: number[] = [];
-    for (let i = 0; i < count; i++) {
-      phases.push((i / count) + ((Math.abs(phase) * 0.13) % 1));
-    }
-    const sparkGeo = new THREE.BufferGeometry();
-    const posAttr = new THREE.BufferAttribute(arr, 3);
-    sparkGeo.setAttribute('position', posAttr);
-    const sparkMat = new THREE.PointsMaterial({
-      map: sparkTex,
-      color: 0xffb84d,
-      size: 0.085,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const sparks = new THREE.Points(sparkGeo, sparkMat);
-    sparks.position.set(lateralOffset, 0.24, 0.2);
-    sconce.add(sparks);
-    effects.sparks.push({ positions: posAttr, phases, count, speed: 0.75 });
-    effects.ambientFlames.push(coal, outerFlame, innerFlame, sparks);
+    effects.ambientFlames.push(coal, outerFlame, innerFlame);
   }
 
   if (lightSpots) {
@@ -1693,14 +1693,15 @@ export function buildKomElShoqafaScene(
           }
 
           if (!placedCornerProp && hash % 4 === 0) {
-            if (isChamberWall) {
+            const facingEntrance = cells[y + dz]?.[x + dx] === 'ENTRANCE';
+            if (isChamberWall && !facingEntrance) {
               const brazier = buildFloorBrazier(mats, effects, hash);
               const rotY = Math.atan2(dx, dz);
               const bOff = KOM_CELL_SIZE / 2 + 0.34;
               brazier.position.set(dx * bOff - dz * 1.02, 0, dz * bOff + dx * 1.02);
               brazier.rotation.y = rotY;
               wallGroup.add(brazier);
-            } else {
+            } else if (!facingEntrance) {
               addCornerJars(wallGroup, dx, dz, hash % 2 === 0 ? 1 : -1, mats, hash);
             }
             placedCornerProp = true;
@@ -1709,7 +1710,7 @@ export function buildKomElShoqafaScene(
 
         group.add(wallGroup);
       } else if (cell === 'ENTRANCE') {
-        group.add(buildSpiralStaircase(wx, wz, mats, effects));
+        group.add(buildSpiralStaircase(wx, wz, mats, effects, cells, x, y));
       } else if (cell === 'EXIT') {
         group.add(buildMonumentalExit(wx, wz, mats, textures, effects));
       } else if (cell === 'WELL') {
