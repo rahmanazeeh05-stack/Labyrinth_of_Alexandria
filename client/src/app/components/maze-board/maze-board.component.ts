@@ -211,6 +211,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private heroTurnSnapshotYaw = 0;
   /** Explorer event clips already started, keyed by turn+type (reset per game). */
   private readonly explorerEventKeys = new Set<string>();
+  /** Game status seen on the previous syncBoard; resets once when leaving WON. */
+  private lastSyncedStatus: string | null = null;
   /** Sound cues already started, keyed by turn+type (reset per game). */
   private readonly sfxEventKeys = new Set<string>();
   /** Visual delay before snapping back to ENTRANCE after LifeLost so attack/fall clips play first. */
@@ -847,6 +849,11 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       });
       this.lastGridKey = gridKey;
       this.applyLightingMode();
+      // New maze layout (any turn): reset the explorer to idle so a looping
+      // victory/death from the previous maze cannot leak in, and forget seen
+      // event keys so this maze's clips can fire. Not gated on turn===0.
+      this.explorerAnimator?.resetToIdle();
+      this.explorerEventKeys.clear();
     }
 
     const hx = this.gameState.hero.x * KOM_CELL_SIZE;
@@ -871,6 +878,14 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.bobOffset = 0;
       this.explorerAnimator?.resetToIdle();
     }
+    // Status no longer WON (next game/chamber loaded after a win): reset once
+    // on the WON -> non-WON edge only. Edge-triggered so keys are never
+    // cleared every frame (which would re-fire this game's events).
+    if (this.lastSyncedStatus === 'WON' && this.gameState.status !== 'WON') {
+      this.explorerAnimator?.resetToIdle();
+      this.explorerEventKeys.clear();
+    }
+    this.lastSyncedStatus = this.gameState.status;
     if (lifeLost && onEntrance && this.gameState.turn > 0 && !this.reducedMotion) {
       const isEnemyKill = (this.gameState.events ?? []).some(
         (e) => e.type === 'LifeLost' && e.cause === 'ENEMY',
