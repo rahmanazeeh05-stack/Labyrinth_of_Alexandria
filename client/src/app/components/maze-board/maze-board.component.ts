@@ -1621,6 +1621,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       }
       parts.push(`${names[i]}=${label}`);
     });
+    this.heroMesh?.updateMatrixWorld(true);
     let boot = Number.POSITIVE_INFINITY;
     const vertex = new THREE.Vector3();
     this.heroMesh?.traverse((obj) => {

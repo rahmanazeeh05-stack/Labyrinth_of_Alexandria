@@ -58,7 +58,7 @@ function measurePosedSkinnedBox(
 
 /**
  * Lowest SkinnedMesh Y over sampled frames of the named locomotion clips
- * (idle/walk), in the mesh's current (already scaled) space. The static
+ * (idle/walk), in root-local space (world samples minus root world Y). The static
  * idle pose used for load grounding sits higher than the walk cycle's foot
  * strike, so grounding from idle alone lets boots sink below the floor;
  * the caller instead places the group at floorTopY - this measured minY.
@@ -113,7 +113,11 @@ export function measureAnimatedMinY(
   }
   measureMixer.stopAllAction();
   measureMixer.uncacheRoot(measureMixer.getRoot());
-  return Number.isFinite(minY) ? minY : 0;
+  // Return root-local min Y: sampled vertices are world-space, so remove the
+  // container's current world Y (callers place via floorTopY - this offset).
+  root.updateMatrixWorld(true);
+  const rootWorldY = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).y;
+  return Number.isFinite(minY) ? minY - rootWorldY : 0;
 }
 
 function loadNormalizedGltf(
