@@ -22,6 +22,54 @@ const propPlacementCounts = new Map<string, number>();
 /** Placed GLB roots since resetPropRoots() (shadow-distance culling, step B). */
 const propRoots: THREE.Object3D[] = [];
 let pendingPropSwaps = 0;
+/** Templates that finished loading (synchronous fast path for later placements). */
+const propResolvedTemplates = new Map<string, THREE.Object3D>();
+/** Geometries/materials shared across placements; swap disposal must spare them. */
+const sharedGeometries = new Set<THREE.BufferGeometry>();
+const sharedGeometryCache = new Map<string, THREE.BufferGeometry>();
+const sharedMaterials = new Set<THREE.Material>();
+
+/** Shared geometry cache by parameter key (fallback builders; never disposed by swaps). */
+function sharedGeometry<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
+  let geo = sharedGeometryCache.get(key) as T | undefined;
+  if (!geo) {
+    geo = make();
+    sharedGeometryCache.set(key, geo);
+    sharedGeometries.add(geo);
+  }
+  return geo;
+}
+
+/** Registers the per-build SharedMaterials so swap disposal never frees them. */
+function noteSharedMaterials(mats: SharedMaterials): void {
+  sharedMaterials.clear();
+  for (const value of Object.values(mats)) {
+    if (value instanceof THREE.Material) {
+      sharedMaterials.add(value);
+    }
+  }
+}
+
+/** Disposes a removed procedural subtree, sparing shared geometry/materials. */
+function disposeRemovedSubtree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    const points = obj as THREE.Points;
+    if (!mesh.isMesh && !points.isPoints) {
+      return;
+    }
+    const geo = mesh.isMesh ? mesh.geometry : points.geometry;
+    if (!sharedGeometries.has(geo)) {
+      geo.dispose();
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      if (!sharedMaterials.has(mat)) {
+        mat.dispose();
+      }
+    }
+  });
+}
 
 function templateTriangles(template: THREE.Object3D): number {
   let tris = 0;
@@ -85,7 +133,11 @@ function loadPropTemplate(url: string): Promise<THREE.Object3D | null> {
   if (!cached) {
     cached = propLoader
       .loadAsync(url)
-      .then((gltf) => gltf.scene as THREE.Object3D)
+      .then((gltf) => {
+        const scene = gltf.scene as THREE.Object3D;
+        propResolvedTemplates.set(url, scene);
+        return scene;
+      })
       .catch(() => null);
     propTemplateCache.set(url, cached);
   }
@@ -98,34 +150,57 @@ export function swapInProp(
   remove: (child: THREE.Object3D) => boolean,
   scale = 1,
   yOffset = 0,
+  buildFallback?: () => void,
 ): void {
+  // Already loaded: clone synchronously; callers defer procedural builds, so
+  // nothing provisional exists to remove/dispose on this path.
+  const ready = propResolvedTemplates.get(url);
+  if (ready) {
+    applyPropTemplate(container, url, ready, remove, scale, yOffset);
+    return;
+  }
   pendingPropSwaps++;
   void loadPropTemplate(url).then((template) => {
     pendingPropSwaps--;
     if (!template) {
+      // Hide-until-loaded: the procedural fallback is built only on failure.
+      // Callers that pre-built parts (lantern) simply keep them.
+      buildFallback?.();
       return;
     }
-    if (!propTemplateTris.has(url)) {
-      propTemplateTris.set(url, templateTriangles(template));
-    }
-    propPlacementCounts.set(url, (propPlacementCounts.get(url) ?? 0) + 1);
-    const clone = template.clone(true);
-    clone.scale.setScalar(scale);
-    clone.position.y = yOffset;
-    clone.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        (obj as THREE.Mesh).castShadow = true;
-      }
-    });
-    for (const child of [...container.children]) {
-      if (remove(child)) {
-        container.remove(child);
-      }
-    }
-    clone.name = url;
-    container.add(clone);
-    propRoots.push(clone);
+    applyPropTemplate(container, url, template, remove, scale, yOffset);
   });
+}
+
+function applyPropTemplate(
+  container: THREE.Group,
+  url: string,
+  template: THREE.Object3D,
+  remove: (child: THREE.Object3D) => boolean,
+  scale: number,
+  yOffset: number,
+): void {
+  if (!propTemplateTris.has(url)) {
+    propTemplateTris.set(url, templateTriangles(template));
+  }
+  propPlacementCounts.set(url, (propPlacementCounts.get(url) ?? 0) + 1);
+  const clone = template.clone(true);
+  clone.scale.setScalar(scale);
+  clone.position.y = yOffset;
+  clone.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      (obj as THREE.Mesh).castShadow = true;
+    }
+  });
+  for (const child of [...container.children]) {
+    if (remove(child)) {
+      container.remove(child);
+      disposeRemovedSubtree(child);
+    }
+  }
+  clone.name = url;
+  container.add(clone);
+  propRoots.push(clone);
 }
 
 /** Something that spins every frame (the loophole vortex). */
@@ -285,19 +360,19 @@ function buildPillar(wx: number, wz: number, mats: SharedMaterials): THREE.Group
   const group = new THREE.Group();
   group.position.set(wx, 0, wz);
 
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.24, 1.58), mats.trim);
+  const plinth = new THREE.Mesh(sharedGeometry('pillar-plinth', () => new THREE.BoxGeometry(1.58, 0.24, 1.58)), mats.trim);
   plinth.position.y = 0.12;
   plinth.castShadow = true;
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  const torus = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.085, 12, 24), mats.trim);
+  const torus = new THREE.Mesh(sharedGeometry('pillar-torus', () => new THREE.TorusGeometry(0.62, 0.085, 12, 24)), mats.trim);
   torus.rotation.x = Math.PI / 2;
   torus.position.y = 0.27;
   group.add(torus);
 
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.54, 0.63, KOM_WALL_HEIGHT - 0.92, 24),
+    sharedGeometry('pillar-shaft', () => new THREE.CylinderGeometry(0.54, 0.63, KOM_WALL_HEIGHT - 0.92, 24)),
     mats.pillarShaft,
   );
   shaft.position.y = 0.28 + (KOM_WALL_HEIGHT - 0.92) / 2;
@@ -306,21 +381,21 @@ function buildPillar(wx: number, wz: number, mats: SharedMaterials): THREE.Group
   group.add(shaft);
 
   // Carved bronze & stone necking collar rings
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.045, 10, 24), mats.gold);
+  const collar = new THREE.Mesh(sharedGeometry('pillar-collar', () => new THREE.TorusGeometry(0.55, 0.045, 10, 24)), mats.gold);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = KOM_WALL_HEIGHT - 0.64;
   group.add(collar);
 
   // Flared Egyptian lotus-papyrus capital with painted petal motif
   const capital = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.86, 0.54, 0.44, 24),
+    sharedGeometry('pillar-capital', () => new THREE.CylinderGeometry(0.86, 0.54, 0.44, 24)),
     mats.pillarCapital,
   );
   capital.position.y = KOM_WALL_HEIGHT - 0.4;
   capital.castShadow = true;
   group.add(capital);
 
-  const abacus = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.18, 1.58), mats.trim);
+  const abacus = new THREE.Mesh(sharedGeometry('pillar-abacus', () => new THREE.BoxGeometry(1.58, 0.18, 1.58)), mats.trim);
   abacus.position.y = KOM_WALL_HEIGHT - 0.09;
   abacus.castShadow = true;
   abacus.receiveShadow = true;
@@ -345,9 +420,11 @@ function buildCanopicJar(
         ? mats.faience
         : mats.terracotta;
 
+  // Procedural fallback, built only if the GLB load fails (hide-until-loaded).
+  const buildFallback = () => {
   // Tapered limestone/alabaster vessel body
   const vessel = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.088 * scale, 0.056 * scale, 0.25 * scale, 14),
+    sharedGeometry(`jar-vessel-${scale}`, () => new THREE.CylinderGeometry(0.088 * scale, 0.056 * scale, 0.25 * scale, 14)),
     bodyMat,
   );
   vessel.position.y = 0.125 * scale;
@@ -356,14 +433,14 @@ function buildCanopicJar(
 
   // Subtle carved inscription collar
   const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.084 * scale, 0.086 * scale, 0.03 * scale, 14),
+    sharedGeometry(`jar-collar-${scale}`, () => new THREE.CylinderGeometry(0.084 * scale, 0.086 * scale, 0.03 * scale, 14)),
     mats.gold,
   );
   collar.position.y = 0.23 * scale;
   jar.add(collar);
 
   const headMat = lid === 'jackal' ? mats.darkStone : bodyMat;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.062 * scale, 12, 10), headMat);
+  const head = new THREE.Mesh(sharedGeometry(`jar-head-${scale}`, () => new THREE.SphereGeometry(0.062 * scale, 12, 10)), headMat);
   head.scale.set(0.92, 1.18, 0.95);
   head.position.y = 0.295 * scale;
   head.castShadow = true;
@@ -371,21 +448,21 @@ function buildCanopicJar(
 
   if (lid === 'jackal') {
     for (const sx of [-0.028, 0.028]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.016 * scale, 0.065 * scale, 6), headMat);
+      const ear = new THREE.Mesh(sharedGeometry(`jar-ear-${scale}`, () => new THREE.ConeGeometry(0.016 * scale, 0.065 * scale, 6)), headMat);
       ear.position.set(sx * scale, 0.375 * scale, -0.01 * scale);
       jar.add(ear);
     }
-    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.022 * scale, 0.06 * scale, 8), headMat);
+    const snout = new THREE.Mesh(sharedGeometry(`jar-snout-${scale}`, () => new THREE.ConeGeometry(0.022 * scale, 0.06 * scale, 8)), headMat);
     snout.rotation.x = Math.PI / 2;
     snout.position.set(0, 0.285 * scale, 0.06 * scale);
     jar.add(snout);
   } else if (lid === 'falcon') {
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.018 * scale, 0.045 * scale, 6), mats.gold);
+    const beak = new THREE.Mesh(sharedGeometry(`jar-beak-${scale}`, () => new THREE.ConeGeometry(0.018 * scale, 0.045 * scale, 6)), mats.gold);
     beak.rotation.x = Math.PI / 2 + 0.3;
     beak.position.set(0, 0.285 * scale, 0.058 * scale);
     jar.add(beak);
   } else   if (lid === 'baboon') {
-    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.046 * scale, 0.04 * scale, 0.05 * scale), headMat);
+    const muzzle = new THREE.Mesh(sharedGeometry(`jar-muzzle-${scale}`, () => new THREE.BoxGeometry(0.046 * scale, 0.04 * scale, 0.05 * scale)), headMat);
     muzzle.position.set(0, 0.28 * scale, 0.045 * scale);
     jar.add(muzzle);
   }
@@ -402,59 +479,64 @@ function buildCanopicJar(
           : headType === 'jackal'
             ? 'canopic-jar-blue.glb'
             : 'canopic-jar-sand.glb';
-  swapInProp(jar, `/models/props/${jarFile}`, () => true, scale * 1.11);
+  };
+  swapInProp(jar, `/models/props/${jarFile}`, () => true, scale * 1.11, 0, buildFallback);
   return jar;
 }
 
 /** Small weathered turquoise/ochre mummiform Ushabti funerary figurine. */
 function buildUshabti(mats: SharedMaterials, scale = 1): THREE.Group {
   const fig = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036 * scale, 0.022 * scale, 0.18 * scale, 10), mats.faience);
+  const buildFallback = () => {
+  const body = new THREE.Mesh(sharedGeometry(`ushabti-body-${scale}`, () => new THREE.CylinderGeometry(0.036 * scale, 0.022 * scale, 0.18 * scale, 10)), mats.faience);
   body.position.y = 0.09 * scale;
   body.castShadow = true;
   fig.add(body);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.034 * scale, 10, 8), mats.faience);
+  const head = new THREE.Mesh(sharedGeometry(`ushabti-head-${scale}`, () => new THREE.SphereGeometry(0.034 * scale, 10, 8)), mats.faience);
   head.position.y = 0.2 * scale;
   fig.add(head);
-  swapInProp(fig, '/models/props/ushabti.glb', () => true, scale * 1.17);
+  };
+  swapInProp(fig, '/models/props/ushabti.glb', () => true, scale * 1.17, 0, buildFallback);
   return fig;
 }
 
 /** Dark polished basalt seated Sekhmet lioness-goddess statue with solar disk crown. */
 function buildSekhmetStatue(mats: SharedMaterials): THREE.Group {
   const statue = new THREE.Group();
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.56), mats.trim);
+  const buildFallback = () => {
+  const plinth = new THREE.Mesh(sharedGeometry('sekhmet-plinth', () => new THREE.BoxGeometry(0.46, 0.1, 0.56)), mats.trim);
   plinth.position.y = 0.05;
   plinth.castShadow = true;
   statue.add(plinth);
 
-  const throne = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.36), mats.darkStone);
+  const throne = new THREE.Mesh(sharedGeometry('sekhmet-throne', () => new THREE.BoxGeometry(0.36, 0.44, 0.36)), mats.darkStone);
   throne.position.set(0, 0.32, -0.06);
   throne.castShadow = true;
   statue.add(throne);
 
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.36, 0.22), mats.darkStone);
+  const legs = new THREE.Mesh(sharedGeometry('sekhmet-legs', () => new THREE.BoxGeometry(0.26, 0.36, 0.22)), mats.darkStone);
   legs.position.set(0, 0.28, 0.1);
   statue.add(legs);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.42, 10), mats.darkStone);
+  const torso = new THREE.Mesh(sharedGeometry('sekhmet-torso', () => new THREE.CylinderGeometry(0.11, 0.13, 0.42, 10)), mats.darkStone);
   torso.position.set(0, 0.72, -0.02);
   torso.castShadow = true;
   statue.add(torso);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), mats.darkStone);
+  const head = new THREE.Mesh(sharedGeometry('sekhmet-head', () => new THREE.SphereGeometry(0.11, 10, 10)), mats.darkStone);
   head.position.set(0, 1.0, 0);
   statue.add(head);
 
-  const solarDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16), mats.darkStone);
+  const solarDisk = new THREE.Mesh(sharedGeometry('sekhmet-disk', () => new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16)), mats.darkStone);
   solarDisk.rotation.x = Math.PI / 2;
   solarDisk.position.set(0, 1.2, 0);
   statue.add(solarDisk);
 
   // User scan (1.glb Sekhmet, prepared at 0.9 m): scaled to the alcove
   // statue's 1.32 m footprint height when the swap lands.
-  swapInProp(statue, '/models/props/sekhmet.glb', () => true, 1.47);
+  };
+  swapInProp(statue, '/models/props/sekhmet.glb', () => true, 1.47, 0, buildFallback);
   return statue;
 }
 
@@ -465,11 +547,11 @@ function buildOfferingBowl(
   phase = 0,
 ): THREE.Group {
   const group = new THREE.Group();
-  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.065, 0.08, 12), mats.bronze);
+  const bowl = new THREE.Mesh(sharedGeometry('offering-bowl', () => new THREE.CylinderGeometry(0.11, 0.065, 0.08, 12)), mats.bronze);
   bowl.position.y = 0.04;
   group.add(bowl);
 
-  const ember = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 10), mats.flame);
+  const ember = new THREE.Mesh(sharedGeometry('offering-ember', () => new THREE.CylinderGeometry(0.085, 0.085, 0.02, 10)), mats.flame);
   ember.position.y = 0.08;
   group.add(ember);
 
@@ -481,7 +563,7 @@ function buildOfferingBowl(
     depthWrite: false,
     toneMapped: false,
   });
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.15, 8), flameMat);
+  const flame = new THREE.Mesh(sharedGeometry('offering-flame', () => new THREE.ConeGeometry(0.055, 0.15, 8)), flameMat);
   flame.position.y = 0.15;
   group.add(flame);
 
@@ -508,24 +590,25 @@ function buildFloorBrazier(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.08, 12), mats.bronze);
+  const buildFallback = () => {
+  const base = new THREE.Mesh(sharedGeometry('brazier-base', () => new THREE.CylinderGeometry(0.14, 0.2, 0.08, 12)), mats.bronze);
   base.name = 'propBody';
   base.position.y = 0.04;
   group.add(base);
 
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.42, 10), mats.bronze);
+  const stem = new THREE.Mesh(sharedGeometry('brazier-stem', () => new THREE.CylinderGeometry(0.05, 0.075, 0.42, 10)), mats.bronze);
   stem.name = 'propBody';
   stem.position.y = 0.28;
   stem.castShadow = true;
   group.add(stem);
 
-  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.12, 0.13, 14), mats.bronze);
+  const basin = new THREE.Mesh(sharedGeometry('brazier-basin', () => new THREE.CylinderGeometry(0.23, 0.12, 0.13, 14)), mats.bronze);
   basin.name = 'propBody';
   basin.position.y = 0.54;
   basin.castShadow = true;
   group.add(basin);
 
-  const coals = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.04, 12), mats.flame);
+  const coals = new THREE.Mesh(sharedGeometry('brazier-coals', () => new THREE.CylinderGeometry(0.18, 0.16, 0.04, 12)), mats.flame);
   coals.name = 'propBody';
   coals.position.y = 0.6;
   group.add(coals);
@@ -538,16 +621,11 @@ function buildFloorBrazier(
     depthWrite: false,
     toneMapped: false,
   });
-  const fire = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 10), fireMat);
+  const fire = new THREE.Mesh(sharedGeometry('brazier-fire', () => new THREE.ConeGeometry(0.11, 0.26, 10)), fireMat);
   fire.name = 'propFlame';
   fire.position.y = 0.72;
   group.add(fire);
-  swapInProp(
-    group,
-    kind === 'low' ? '/models/props/brazier.glb' : '/models/props/floor-sconce.glb',
-    (c) => c.name === 'propBody' || c.name === 'propFlame',
-    kind === 'low' ? 1 : 0.85,
-  );
+  // GLB swap deferred until after the fallback definition (below).
 
   if (effects) {
     effects.ambientFlames.push(coals, fire);
@@ -559,6 +637,15 @@ function buildFloorBrazier(
       phase,
     });
   }
+  };
+  swapInProp(
+    group,
+    kind === 'low' ? '/models/props/brazier.glb' : '/models/props/floor-sconce.glb',
+    (c) => c.name === 'propBody' || c.name === 'propFlame',
+    kind === 'low' ? 1 : 0.85,
+    0,
+    buildFallback,
+  );
 
   return group;
 }
@@ -1123,28 +1210,30 @@ function addWallSconce(
   sconce.position.set(faceDirX * offset, 1.88, faceDirZ * offset);
   sconce.rotation.y = rotY;
 
+  // Procedural fallback, built only if the GLB load fails (hide-until-loaded).
+  const buildFallback = () => {
   // Iron wall mount ring & bracket
-  const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.06), mats.darkStone);
+  const bracket = new THREE.Mesh(sharedGeometry('sconce-bracket', () => new THREE.BoxGeometry(0.09, 0.24, 0.06)), mats.darkStone);
   bracket.name = 'propBody';
   bracket.position.set(lateralOffset, -0.06, 0.03);
   sconce.add(bracket);
 
   // Angled wooden/iron torch handle
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.018, 0.34, 8), mats.darkStone);
+  const handle = new THREE.Mesh(sharedGeometry('sconce-handle', () => new THREE.CylinderGeometry(0.028, 0.018, 0.34, 8)), mats.darkStone);
   handle.name = 'propBody';
   handle.position.set(lateralOffset, 0.02, 0.13);
   handle.rotation.x = 0.42;
   sconce.add(handle);
 
   // Iron fire basket cage at the torch head
-  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.036, 0.1, 10), mats.bronze);
+  const basket = new THREE.Mesh(sharedGeometry('sconce-basket', () => new THREE.CylinderGeometry(0.072, 0.036, 0.1, 10)), mats.bronze);
   basket.name = 'propBody';
   basket.position.set(lateralOffset, 0.16, 0.2);
   sconce.add(basket);
 
   // Glowing coal/ember core
   const coal = new THREE.Mesh(
-    new THREE.SphereGeometry(0.05, 8, 8),
+    sharedGeometry('sconce-coal', () => new THREE.SphereGeometry(0.05, 8, 8)),
     new THREE.MeshBasicMaterial({ color: 0xff6a1a, toneMapped: false }),
   );
   coal.name = 'propBody';
@@ -1160,7 +1249,7 @@ function addWallSconce(
     depthWrite: false,
     toneMapped: false,
   });
-  const outerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.24, 10), flameMat);
+  const outerFlame = new THREE.Mesh(sharedGeometry('sconce-flame', () => new THREE.ConeGeometry(0.072, 0.24, 10)), flameMat);
   outerFlame.name = 'propFlame';
   outerFlame.position.set(lateralOffset, 0.3, 0.2);
   sconce.add(outerFlame);
@@ -1174,11 +1263,11 @@ function addWallSconce(
     depthWrite: false,
     toneMapped: false,
   });
-  const innerFlame = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.15, 8), coreMat);
+  const innerFlame = new THREE.Mesh(sharedGeometry('sconce-core', () => new THREE.ConeGeometry(0.038, 0.15, 8)), coreMat);
   innerFlame.name = 'propFlame';
   innerFlame.position.set(lateralOffset, 0.27, 0.2);
   sconce.add(innerFlame);
-  swapInProp(sconce, '/models/props/wall-torch.glb', (c) => c.name === 'propBody' || c.name === 'propFlame');
+  // GLB swap deferred until after the fallback definition (below).
 
   if (effects) {
     const phase = wallGroup.position.x + wallGroup.position.z + lateralOffset;
@@ -1213,6 +1302,8 @@ function addWallSconce(
     effects.sparks.push({ positions: posAttr, phases, count, speed: 0.75 });
     effects.ambientFlames.push(coal, outerFlame, innerFlame, sparks);
   }
+  };
+  swapInProp(sconce, '/models/props/wall-torch.glb', (c) => c.name === 'propBody' || c.name === 'propFlame', 1, 0, buildFallback);
 
   if (lightSpots) {
     lightSpots.push(
@@ -1633,6 +1724,7 @@ export function buildKomElShoqafaScene(
     mats.muralLapisQueen,
   ];
 
+  noteSharedMaterials(mats);
   cells.forEach((row, y) => {
     row.forEach((cell, x) => {
       const wx = x * KOM_CELL_SIZE;
