@@ -235,6 +235,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private perfFps = 0;
   /** Dev-only (?perf=1) feet diagnostic: once per game, at spawn. */
   private feetDiagGameId: string | null = null;
+  private sekhmetDiagLogged = false;
   private lastAnimMs = 0;
   private lastGroundedMs = 0;
   /** Visual delay before snapping back to ENTRANCE after LifeLost so attack/fall clips play first. */
@@ -854,6 +855,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       resetPropRoots();
       if (this.perfMode) {
         resetPropStats();
+        this.sekhmetDiagLogged = false;
       }
       this.disposeObjectTree(this.boardGroup);
       this.disposeObjectTree(this.ceilingGroup);
@@ -888,7 +890,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.explorerAnimator?.resetToIdle();
       this.explorerEventKeys.clear();
       if (this.perfMode) {
-        void whenPropsSettled().then(() => this.logPropStats());
+        void whenPropsSettled().then(() => {
+          this.logPropStats();
+          this.logSekhmetMaterials();
+        });
       }
       this.updatePropShadows(true);
       this.updatePropVisibility(true);
@@ -1647,6 +1652,38 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         `bootWorldY=${Number.isFinite(boot) ? boot.toFixed(4) : 'n/a'} ` +
         `animAt=${this.lastAnimMs.toFixed(1)}ms groundedAt=${this.lastGroundedMs.toFixed(1)}ms`,
     );
+  }
+
+  /** Dev-only (?perf=1): Sekhmet material values once per maze load. */
+  private logSekhmetMaterials(): void {
+    if (this.sekhmetDiagLogged) {
+      return;
+    }
+    this.sekhmetDiagLogged = true;
+    const root = getPropRoots().find((r) => r.name.endsWith('sekhmet.glb'));
+    if (!root) {
+      console.info('[sekhmet] none placed');
+      return;
+    }
+    const seen = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) {
+        return;
+      }
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (seen.has(mat)) {
+        return;
+      }
+      seen.add(mat);
+      const map = mat.map;
+      console.info(
+        `[sekhmet] color=#${mat.color.getHexString()} map=${map ? `yes colorspace=${map.colorSpace}` : 'no'} ` +
+          `metalness=${mat.metalness} roughness=${mat.roughness} emissive=#${mat.emissive.getHexString()} ` +
+          `envMap=${mat.envMap ? 'set' : 'null'} side=${mat.side} normalMap=${mat.normalMap ? 'yes' : 'no'} ` +
+          `sceneEnv=${this.scene.environment ? 'set' : 'null'} envIntensity=${this.scene.environmentIntensity}`,
+      );
+    });
   }
 
   /** Keeps the nearest sconces/braziers lit and fades distant ones smoothly so lamps never pop on. */
