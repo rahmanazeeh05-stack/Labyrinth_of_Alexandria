@@ -296,16 +296,31 @@ export class ExplorerAnimator {
     return true;
   }
 
-  /** Resets from a non-fatal fall back to standing idle upon returning to the entrance. */
+  /**
+   * Full reset to standing idle at t=0 (respawn landing, or a new maze/game
+   * load). Complete and safe to call twice: terminal/event clips are stopped
+   * first so a looping victory can never leak into the next maze, every
+   * cached mixer binding is released exactly like dispose(), then idle plays.
+   */
   resetToIdle(): void {
     if (this.disposed) {
       return;
     }
+    this.victoryAction?.stop();
+    this.victoryAction?.reset();
     this.deathAction?.stop();
     this.deathAction?.reset();
     this.hitAction?.stop();
     this.hitAction?.reset();
+    this.pickupAction?.stop();
+    this.pickupAction?.reset();
+    this.pendingFinishedPickup = false;
     this.pendingFinishedHit = false;
+    this.pendingFinishedTurnAngle = null;
+    this.activeTurnAngle = null;
+    this.finishedTurnAngle = null;
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.mixer.getRoot());
     this.currentState = null;
     this.currentAction = null;
     if (this.idleAction) {
