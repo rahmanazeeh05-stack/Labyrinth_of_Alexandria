@@ -17,22 +17,57 @@
       }
     </svg>
   </button>
-  <button
-    type="button"
-    class="icon-btn music-btn"
-    [class.muted]="audio.musicMuted"
-    [attr.aria-pressed]="audio.musicMuted"
-    [attr.aria-label]="audio.musicMuted ? 'Unmute music' : 'Mute music'"
-    [title]="audio.musicMuted ? 'Music: off' : 'Music: on'"
-    (click)="audio.toggleMusic()"
-  >
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M9 17.5V6l10-2v11.5" />
-      <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
-      <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
-      @if (audio.musicMuted) {
-        <path d="M3 3l18 18" />
-      }
-    </svg>
-  </button>
+  <div class="music-group">
+    <button
+      type="button"
+      class="icon-btn music-btn"
+      [class.muted]="audio.musicMuted"
+      [attr.aria-pressed]="audio.musicMuted"
+      [attr.aria-label]="audio.musicMuted ? 'Unmute music' : 'Mute music'"
+      [title]="audio.musicMuted ? 'Music: off' : 'Music: on'"
+      (click)="audio.toggleMusic()"
+    >
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 17.5V6l10-2v11.5" />
+        <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
+        <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" fill-opacity="0.25" />
+        @if (audio.musicMuted) {
+          <path d="M3 3l18 18" />
+        }
+      </svg>
+    </button>
+    <button
+      type="button"
+      class="caret-btn"
+      [class.open]="isTrackListOpen"
+      aria-haspopup="listbox"
+      [attr.aria-expanded]="isTrackListOpen"
+      [attr.aria-label]="'Choose music, now: ' + audio.selectedTrack.name"
+      title="Choose music"
+      (click)="toggleTrackList()"
+    >
+      <svg viewBox="0 0 10 6" width="10" height="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M1 1l4 4 4-4" />
+      </svg>
+    </button>
+    @if (isTrackListOpen) {
+      <ul class="track-list" role="listbox" aria-label="Music">
+        @for (track of audio.tracks; track track.id) {
+          <li>
+            <button
+              type="button"
+              role="option"
+              class="track"
+              [class.selected]="track.id === audio.selectedTrackId"
+              [attr.aria-selected]="track.id === audio.selectedTrackId"
+              (click)="chooseTrack(track.id)"
+            >
+              <span class="tick">{{ track.id === audio.selectedTrackId ? '✓' : '' }}</span>
+              {{ track.name }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
 </div>

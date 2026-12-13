@@ -94,12 +94,12 @@ There are two kinds:
 Rules the engine follows:
 
 - A move into a wall, off the grid, or after the game ended is refused. It changes nothing and does not count as a turn.
-- Well: lose a life, go back to the entrance. At 0 lives the game is LOST.
+- Well: lose a life, go back to the entrance. At 0 lives the game is LOST. If she is still alive, `GameEngine` then scatters every enemy away from the entrance (see README assumptions).
 - Loophole: go to the partner, no life lost. The hero only lands on the partner (its effect is not applied), so there is no ping-pong. Stepping on a loophole again on a later turn works again.
 - Loophole pairing (team decision): loopholes in reading order, 1st with 2nd, 3rd with 4th.
 - A loophole with no partner (odd count) acts like floor. The validator rejects such mazes anyway.
 - Exit: the game is WON at once. An enemy standing on the exit does not stop it.
-- Enemy contact: if an enemy is on the hero's cell after her move, she loses a life and goes back to the entrance. Only one life can be lost per turn (a well and an enemy at the entrance do not cost two).
+- Enemy contact: if an enemy is on the hero's cell after her move, she loses a life and goes back to the entrance. Only one life can be lost per turn (a well and an enemy at the entrance do not cost two). While she still has lives, the enemies are then relocated the same way as after a well.
 - Enemy contact is checked twice per turn: after the hero moves (she walked into an enemy) and again after the enemies move (an enemy walked into her).
 - If the game ends during a turn (win or loss), the enemies and the gem spawner are skipped, but listeners are still told.
 - Not written yet: enemies moving, gems, events. Each has an empty hook in `TurnProcessor` (`moveEnemies`, `maybeSpawnGem`, `notifyListeners`), so adding them does not change the turn order.
@@ -112,7 +112,8 @@ Tests: `TurnEngineTest`, `LoopholePairsTest` and `TurnProcessorTest` (checks the
 `GameSessionBuilder` (Builder pattern) makes a `GameSession` from optional settings: seed, gem chance
 (default 0.15), max gems (default 3), enemy count (default 2), level id, clock, enemy mover. Only the maze is
 required, and `build()` checks it with `MazeValidator` first. Enemies start on random floor cells at least
-3 steps from the entrance, never two on one cell. Calling `build()` again gives a fresh, identical game.
+3 steps from the entrance, never two on one cell (`EnemyPlacement`). After a LifeLost they are placed
+again the same way. Calling `build()` again gives a fresh, identical game.
 
 Gem rules: a gem is picked up by stepping on it. The hero gains a life up to 5. At 5 lives the gem still
 disappears and still counts in the score.
