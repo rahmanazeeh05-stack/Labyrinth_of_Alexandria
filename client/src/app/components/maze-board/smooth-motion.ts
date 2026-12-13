@@ -45,6 +45,9 @@ export class DampedValue {
     if (target - this.value > 0 === output > target) {
       output = target;
       this.velocity = 0;
+    } else if (Math.abs(target - output) < 0.0005 && Math.abs(this.velocity) < 0.01) {
+      output = target;
+      this.velocity = 0;
     }
     this.value = output;
     return output;

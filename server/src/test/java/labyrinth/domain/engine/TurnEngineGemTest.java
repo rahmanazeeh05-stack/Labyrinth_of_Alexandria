@@ -70,6 +70,17 @@ class TurnEngineGemTest {
     }
 
     @Test
+    void oneLifeLeftWithGemAndEnemyStillLosesTheGame() {
+        Position cell = new Position(1, 1);
+        GameState state = game(1, List.of(new Enemy(cell)), new Gem(cell));
+        TurnResult result = new TurnEngine(state).move(Direction.RIGHT);
+        assertTrue(result.effects().contains(TurnEffect.LIFE_LOST_TO_ENEMY));
+        assertTrue(result.effects().contains(TurnEffect.GAME_LOST));
+        assertEquals(0, state.getHero().getLives());
+        assertEquals(labyrinth.domain.model.GameStatus.LOST, state.getStatus());
+    }
+
+    @Test
     void aRefusedMoveDoesNotPickUpAnything() {
         GameState state = game(3, List.of(), new Gem(new Position(1, 1)));
         new TurnEngine(state).move(Direction.UP);

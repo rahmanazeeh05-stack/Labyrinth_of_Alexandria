@@ -238,8 +238,11 @@ export class AppComponent implements OnInit {
    * seed (a typed seed is not reused), so the guardians start on different cells than before.
    */
   onNewExpeditionRequested(): void {
+    if (this.isEndingAction || this.isStarting) {
+      return;
+    }
     const request = this.lastRequest;
-    if (!request || this.isOfflinePreview || !this.gameState || this.isEndingAction) {
+    if (!request || this.isOfflinePreview || !this.gameState) {
       this.onNewGameRequested();
       return;
     }
@@ -249,7 +252,9 @@ export class AppComponent implements OnInit {
       level: request.level,
     };
     const oldId = this.gameState.gameId;
+    this.isMoving = false;
     this.isEndingAction = true;
+    this.errorMessage = null;
     this.gameService
       .deleteGame(oldId)
       .pipe(
@@ -270,7 +275,7 @@ export class AppComponent implements OnInit {
     if (!activeId || this.isOfflinePreview) {
       this.gameState = null;
       this.isOfflinePreview = false;
-        this.onDarkModeChange(false);
+      this.onDarkModeChange(false);
       this.errorMessage = null;
       return;
     }
@@ -282,7 +287,7 @@ export class AppComponent implements OnInit {
         finalize(() => {
           this.isEndingAction = false;
           this.gameState = null;
-                this.onDarkModeChange(false);
+          this.onDarkModeChange(false);
           this.errorMessage = null;
         }),
         takeUntilDestroyed(this.destroyRef),

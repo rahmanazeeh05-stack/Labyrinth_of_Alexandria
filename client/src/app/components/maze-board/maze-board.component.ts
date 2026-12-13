@@ -211,6 +211,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly preIkHandQ = new THREE.Quaternion();
   /** Bone lantern light intensity before flicker (raised by dark mode later). */
   private lanternBaseIntensity = 3;
+  /** Scene lantern PointLight base intensity for the current lighting and camera mode. */
+  private lanternAmbientBase = 1.65;
   /** Snapshots taken when a hero turn clip starts (move-arrival cut detection). */
   private readonly heroTurnSnapshotTarget = new THREE.Vector3();
   private heroTurnSnapshotYaw = 0;
@@ -236,11 +238,17 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
   private teleportFadeStart = -1;
   /** Original transparent/opacity per hero material, captured at fade start. */
   private readonly teleportMaterials = new Map<THREE.Material, { transparent: boolean; opacity: number }>();
-  /** Low meshes for grounding raycasts (recollected whenever the board rebuilds). */
-  private floorMeshes: THREE.Mesh[] = [];
+  /** Low meshes for grounding raycasts, bucketed by grid cell (recollected on board rebuild). */
+  private floorCellBuckets = new Map<string, THREE.Mesh[]>();
   /** Floor height per footprint, so a standing actor is not raycast again every frame. */
   private readonly floorTopCache = new Map<string, number>();
   private readonly groundRaycaster = new THREE.Raycaster();
+  private readonly rayOrigin = new THREE.Vector3();
+  private readonly rayDir = new THREE.Vector3(0, -1, 0);
+  private readonly rayNormal = new THREE.Vector3();
+  private readonly rayCandidateSet = new Set<THREE.Mesh>();
+  private readonly nearestSconceSpots: Array<THREE.Vector3 | null> = new Array(SCONCE_POOL_SIZE).fill(null);
+  private readonly nearestSconceDistSq: number[] = new Array(SCONCE_POOL_SIZE).fill(Number.POSITIVE_INFINITY);
   /** Lowest animated (idle/walk) SkinnedMesh Y per actor; 0 for fallback models. */
   private heroGroundOffsetY = 0;
   private readonly guardianGroundOffsetY: number[] = [];
@@ -682,6 +690,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.lanternLight.shadow.camera.far = 22;
         this.lanternLight.shadow.camera.updateProjectionMatrix();
         this.lanternLight.intensity = 3.8;
+        this.lanternAmbientBase = 3.8;
         if (this.lanternParts) {
           this.lanternParts.light.intensity = 0;
         }
@@ -698,6 +707,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.lanternLight.shadow.camera.far = 12;
         this.lanternLight.shadow.camera.updateProjectionMatrix();
         this.lanternLight.intensity = 1.4;
+        this.lanternAmbientBase = 1.4;
         if (this.lanternParts) {
           this.lanternParts.light.intensity = 0;
         }
@@ -712,6 +722,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         this.lanternLight.shadow.camera.far = 14;
         this.lanternLight.shadow.camera.updateProjectionMatrix();
         this.lanternLight.intensity = this.lanternParts ? 0.8 : 2.4;
+        this.lanternAmbientBase = this.lanternLight.intensity;
         if (this.lanternParts) {
           this.lanternParts.light.intensity = this.lanternBaseIntensity;
         }
@@ -723,6 +734,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.lanternLight.decay = this.cameraMode === '1st' ? 1.1 : 1.45;
       this.lanternLight.shadow.camera.far = this.cameraMode === '1st' ? 18 : 12;
       this.lanternLight.shadow.camera.updateProjectionMatrix();
+      this.lanternAmbientBase = 1.65;
+      this.lanternLight.intensity = this.lanternAmbientBase;
       this.scene.background = new THREE.Color(0x0c0906);
       this.scene.fog = this.fog;
       this.overviewDirLight.visible = true;
@@ -881,8 +894,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     // The server's LifeLost event is the source of truth; the drop in lives stays as a fallback.
     const lifeLost = lives < this.lastLives || (this.gameState.events ?? []).some((e) => e.type === 'LifeLost');
     if (this.gameState.turn === 0) {
-      // A fresh start (also a Retry, which keeps the game id): forget the cues of the old run so
-      // sounds and clips fire again, and drop any attack that was still pending.
+      // A fresh start (New Expedition, Retry, Next Chamber): forget old cues, clear held keys,
+      // and snap hero + camera back to the entrance so the board never lingers at the exit.
+      this.held.clear();
+      this.lastStepAt = 0;
       this.explorerEventKeys.clear();
       this.sfxEventKeys.clear();
       this.lastRoarTurn = -1;
@@ -893,6 +908,8 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.pendingFallPlayed = false;
       this.pendingRespawnTarget = null;
       this.bobOffset = 0;
+      this.heroSnapPending = true;
+      this.lastLives = lives;
       this.explorerAnimator?.resetToIdle();
     }
     // Status no longer WON (next game/chamber loaded after a win): reset once
@@ -903,7 +920,30 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.explorerEventKeys.clear();
     }
     this.lastSyncedStatus = this.gameState.status;
-    if (lifeLost && onEntrance && this.gameState.turn > 0 && !this.reducedMotion) {
+    if (this.gameState.turn === 0) {
+      this.targetFocus.set(hx, 0, hz);
+      this.currentFocus.set(hx, 0, hz);
+      this.heroX.snap(hx);
+      this.heroZ.snap(hz);
+      this.lastCameraFocus.copy(this.currentFocus);
+      this.heroYaw = this.openFacingYaw();
+      this.displayYaw = this.heroYaw;
+      this.cameraYaw = this.heroYaw;
+      this.lastCameraYaw = this.cameraYaw;
+      this.heroTurn.snap(this.heroYaw);
+      this.cameraTurn.snap(this.heroYaw);
+      if (this.cameraMode === '3rd') {
+        this.camera.position.set(
+          hx - Math.sin(this.displayYaw) * 6.0,
+          5.2,
+          hz - Math.cos(this.displayYaw) * 6.0,
+        );
+        this.orbitControls?.target.set(hx, 0.9, hz);
+        this.orbitControls?.update();
+      } else if (this.cameraMode === 'closeup') {
+        this.focusCloseUpTarget();
+      }
+    } else if (lifeLost && onEntrance && !this.reducedMotion) {
       const isEnemyKill = (this.gameState.events ?? []).some(
         (e) => e.type === 'LifeLost' && e.cause === 'ENEMY',
       );
@@ -922,25 +962,14 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.lastLives = lives;
     const cx = (this.gameState.width * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
     const cz = (this.gameState.height * KOM_CELL_SIZE) / 2 - KOM_CELL_SIZE / 2;
+    const halfSpan = Math.max(this.gameState.width, this.gameState.height) * KOM_CELL_SIZE * 0.55;
+    this.overviewDirLight.shadow.camera.left = -halfSpan;
+    this.overviewDirLight.shadow.camera.right = halfSpan;
+    this.overviewDirLight.shadow.camera.top = halfSpan;
+    this.overviewDirLight.shadow.camera.bottom = -halfSpan;
+    this.overviewDirLight.shadow.camera.updateProjectionMatrix();
     this.overviewDirLight.target.position.set(cx, 0, cz);
     this.overviewDirLight.position.set(cx + 12, 42, cz + 18);
-    if (this.currentFocus.lengthSq() === 0) {
-      this.currentFocus.copy(this.targetFocus);
-      this.heroX.snap(hx);
-      this.heroZ.snap(hz);
-      this.lastCameraFocus.copy(this.currentFocus);
-      this.camera.position.set(hx, 5.2, hz + 6.0);
-      this.orbitControls?.target.set(hx, 0.9, hz);
-      this.orbitControls?.update();
-    }
-
-    if (this.gameState.turn === 0) {
-      this.heroYaw = this.openFacingYaw();
-      this.displayYaw = this.heroYaw;
-      this.cameraYaw = this.heroYaw;
-      this.heroTurn.snap(this.heroYaw);
-      this.cameraTurn.snap(this.heroYaw);
-    }
 
     this.processEventSounds();
     this.processExplorerEvents();
@@ -1188,8 +1217,10 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     this.pendingRespawnTarget = null;
     this.teleportFadeStart = -1;
     this.teleportMaterials.clear();
-    this.heroX.snap(this.currentFocus.x);
-    this.heroZ.snap(this.currentFocus.z);
+    const hx = this.gameState.hero.x * KOM_CELL_SIZE;
+    const hz = this.gameState.hero.y * KOM_CELL_SIZE;
+    this.heroX.snap(hx);
+    this.heroZ.snap(hz);
     this.heroTurn.snap(this.displayYaw);
     this.cameraTurn.snap(this.cameraYaw);
     const registerGuardian = (mesh: THREE.Group, animations: readonly THREE.AnimationClip[]): void => {
@@ -1319,7 +1350,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       this.publishHeading();
 
       if (!this.reducedMotion) {
-        this.lanternLight.intensity = this.darkMode ? 0 : 1.65 + Math.sin(elapsed * 5.5) * 0.1;
+        this.lanternLight.intensity = this.lanternAmbientBase + Math.sin(elapsed * 5.5) * 0.1;
         // Bone-lantern flicker is applied in updateLanternAndArm (after mixer.update).
         for (const mixer of this.gemMixers) {
           mixer.update(delta);
@@ -1492,21 +1523,39 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     const fx = this.currentFocus.x;
     const fz = this.currentFocus.z;
-    const nearest = [...this.sconceSpots]
-      .sort((a, b) => (a.x - fx) ** 2 + (a.z - fz) ** 2 - ((b.x - fx) ** 2 + (b.z - fz) ** 2))
-      .slice(0, this.sconcePool.length);
-    this.sconcePool.forEach((light, idx) => {
-      const spot = nearest[idx];
+    const poolSize = this.sconcePool.length;
+    this.nearestSconceSpots.fill(null);
+    this.nearestSconceDistSq.fill(Number.POSITIVE_INFINITY);
+
+    for (let i = 0; i < this.sconceSpots.length; i++) {
+      const spot = this.sconceSpots[i];
+      const dSq = (spot.x - fx) * (spot.x - fx) + (spot.z - fz) * (spot.z - fz);
+      if (dSq >= this.nearestSconceDistSq[poolSize - 1]) {
+        continue;
+      }
+      let insertAt = poolSize - 1;
+      while (insertAt > 0 && dSq < this.nearestSconceDistSq[insertAt - 1]) {
+        this.nearestSconceDistSq[insertAt] = this.nearestSconceDistSq[insertAt - 1];
+        this.nearestSconceSpots[insertAt] = this.nearestSconceSpots[insertAt - 1];
+        insertAt--;
+      }
+      this.nearestSconceDistSq[insertAt] = dSq;
+      this.nearestSconceSpots[insertAt] = spot;
+    }
+
+    for (let idx = 0; idx < poolSize; idx++) {
+      const light = this.sconcePool[idx];
+      const spot = this.nearestSconceSpots[idx];
       if (!spot) {
         light.visible = false;
-        return;
+        continue;
       }
-      const dist = Math.hypot(spot.x - fx, spot.z - fz);
+      const dist = Math.sqrt(this.nearestSconceDistSq[idx]);
       const fade = Math.max(0, Math.min(1, (26 - dist) / 10));
       light.visible = fade > 0.01;
       light.intensity = 1.65 * fade;
       light.position.copy(spot);
-    });
+    }
   }
 
   /** Removes and disposes the scene-level hand lantern and its arm state. */
@@ -1649,36 +1698,77 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       .multiply(local);
   }
 
-  /** Keeps only the meshes low enough to be stood on; walls, ceilings and shelves are skipped. */
+  /** Keeps only the meshes low enough to be stood on and buckets them by grid cell. */
   private collectFloorMeshes(): void {
-    this.floorMeshes = [];
+    this.floorCellBuckets.clear();
     this.floorTopCache.clear();
     // Raycasts and bounds need world matrices, which do not exist before the first render.
     this.boardGroup.updateMatrixWorld(true);
     const bounds = new THREE.Box3();
     this.boardGroup.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
-      if (mesh.isMesh && bounds.setFromObject(mesh).max.y <= MAX_STANDING_HEIGHT) {
-        this.floorMeshes.push(mesh);
+      if (!mesh.isMesh) {
+        return;
+      }
+      bounds.setFromObject(mesh);
+      if (bounds.max.y > MAX_STANDING_HEIGHT) {
+        return;
+      }
+      const minCx = Math.floor((bounds.min.x + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+      const maxCx = Math.floor((bounds.max.x + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+      const minCz = Math.floor((bounds.min.z + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+      const maxCz = Math.floor((bounds.max.z + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        for (let cz = minCz; cz <= maxCz; cz++) {
+          const cellKey = `${cx},${cz}`;
+          let bucket = this.floorCellBuckets.get(cellKey);
+          if (!bucket) {
+            bucket = [];
+            this.floorCellBuckets.set(cellKey, bucket);
+          }
+          bucket.push(mesh);
+        }
       }
     });
   }
 
   /**
    * Highest floor-top Y under the actor's footprint, found by five downward raycasts (heel/toe/left/right/centre) from
-   * y=3 onto the low board meshes (first up-facing hit per ray). The result
+   * y=3 onto the low board meshes in the local grid cell (first up-facing hit per ray). The result
    * is cached per position and facing until the board is rebuilt.
    * Falls back to 0 (the maze floor plane) when no ray hits.
    */
   private footprintTopYAt(x: number, z: number, yaw: number): number {
-    const key = `${x.toFixed(2)},${z.toFixed(2)},${yaw.toFixed(1)}`;
+    const key = `${Math.round(x * 20)},${Math.round(z * 20)},${Math.round(yaw * 10)}`;
     const cached = this.floorTopCache.get(key);
     if (cached !== undefined) {
       return cached;
     }
-    const fwd = { x: Math.sin(yaw), z: Math.cos(yaw) };
-    const left = { x: Math.cos(yaw), z: -Math.sin(yaw) };
-    const offsets: Array<[number, number]> = [
+    this.rayCandidateSet.clear();
+    const minCx = Math.floor((x - 0.25 + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+    const maxCx = Math.floor((x + 0.25 + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+    const minCz = Math.floor((z - 0.25 + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+    const maxCz = Math.floor((z + 0.25 + KOM_CELL_SIZE * 0.5) / KOM_CELL_SIZE);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        const bucket = this.floorCellBuckets.get(`${cx},${cz}`);
+        if (bucket) {
+          for (let i = 0; i < bucket.length; i++) {
+            this.rayCandidateSet.add(bucket[i]);
+          }
+        }
+      }
+    }
+    if (this.rayCandidateSet.size === 0) {
+      this.floorTopCache.set(key, 0);
+      return 0;
+    }
+    const candidates = Array.from(this.rayCandidateSet);
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    const leftX = fwdZ;
+    const leftZ = -fwdX;
+    const offsets: ReadonlyArray<readonly [number, number]> = [
       [0, 0],
       [0.2, 0],
       [-0.18, 0],
@@ -1686,16 +1776,20 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
       [0, -0.15],
     ];
     let top = 0;
-    for (const [f, l] of offsets) {
-      const px = x + fwd.x * f + left.x * l;
-      const pz = z + fwd.z * f + left.z * l;
-      this.groundRaycaster.set(new THREE.Vector3(px, 3, pz), new THREE.Vector3(0, -1, 0));
-      for (const hit of this.groundRaycaster.intersectObjects(this.floorMeshes, false)) {
+    for (let i = 0; i < offsets.length; i++) {
+      const [f, l] = offsets[i];
+      const px = x + fwdX * f + leftX * l;
+      const pz = z + fwdZ * f + leftZ * l;
+      this.rayOrigin.set(px, 3, pz);
+      this.groundRaycaster.set(this.rayOrigin, this.rayDir);
+      const hits = this.groundRaycaster.intersectObjects(candidates, false);
+      for (let h = 0; h < hits.length; h++) {
+        const hit = hits[h];
         if (!hit.face) {
           continue;
         }
-        const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-        if (normal.y > 0.5) {
+        this.rayNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+        if (this.rayNormal.y > 0.5) {
           top = Math.max(top, hit.point.y);
           break;
         }
@@ -1784,9 +1878,9 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
     }
     this.displayYaw = this.heroTurn.value;
 
-    // Never slide sideways while turning in 3rd-person: finish turning to face the new direction first.
+    // Never slide sideways while turning: finish turning to face the new direction first.
     const turnError = Math.abs(shortestAngle(this.displayYaw, this.heroYaw));
-    const waitForTurn = this.cameraMode !== '1st' && !this.reducedMotion && turnError > 0.25;
+    const waitForTurn = !this.reducedMotion && turnError > 0.08;
 
     if (this.reducedMotion || this.heroSnapPending) {
       // teleport / respawn / restart: no sliding through walls
