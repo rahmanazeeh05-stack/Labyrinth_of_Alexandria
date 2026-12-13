@@ -299,8 +299,8 @@ export class ExplorerAnimator {
   /**
    * Full reset to standing idle at t=0 (respawn landing, or a new maze/game
    * load). Complete and safe to call twice: terminal/event clips are stopped
-   * first so a looping victory can never leak into the next maze, every
-   * cached mixer binding is released exactly like dispose(), then idle plays.
+   * first so a looping victory can never leak into the next maze; mixer
+   * bindings stay cached (uncacheRoot is dispose-only), then idle plays.
    */
   resetToIdle(): void {
     if (this.disposed) {
@@ -320,7 +320,10 @@ export class ExplorerAnimator {
     this.activeTurnAngle = null;
     this.finishedTurnAngle = null;
     this.mixer.stopAllAction();
-    this.mixer.uncacheRoot(this.mixer.getRoot());
+    // NOTE: uncacheRoot is deliberately NOT called here: it releases the
+    // bindings behind the cached actions above, leaving their _cacheIndex
+    // stale (play() then throws in _lendBinding). Actions stay valid and
+    // reusable; dispose() still uncaches when the animator is discarded.
     this.currentState = null;
     this.currentAction = null;
     if (this.idleAction) {
