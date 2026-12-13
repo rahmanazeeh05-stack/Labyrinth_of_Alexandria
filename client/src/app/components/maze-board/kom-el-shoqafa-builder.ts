@@ -85,14 +85,24 @@ export interface SceneEffects {
   readonly spinners: Spinner[];
   readonly pulses: Pulse[];
   readonly sparks: SparkEmitter[];
+  readonly ambientFlames: THREE.Object3D[];
+  readonly ambientPointLights: THREE.PointLight[];
+  motes: THREE.Points | null;
 }
 
 export function createSceneEffects(): SceneEffects {
-  return { spinners: [], pulses: [], sparks: [] };
+  return {
+    spinners: [],
+    pulses: [],
+    sparks: [],
+    ambientFlames: [],
+    ambientPointLights: [],
+    motes: null,
+  };
 }
 
 // Colour language, so the three special cells are never mistaken for each other:
-//   exit     = golden Pharaonic pylon gate with warm daylight glow
+//   exit     = a shaft of pale daylight from the ceiling with a rope hanging in it
 //   loophole = spinning golden-amber sand vortex (a teleport)
 //   pit      = sunken limestone shaft with subtle ochre warning glyphs (it costs a life)
 const EXIT_LIGHT = 0xffe4a0;
@@ -404,6 +414,7 @@ function buildOfferingBowl(
   group.add(flame);
 
   if (effects) {
+    effects.ambientFlames.push(ember, flame);
     effects.pulses.push({
       material: flameMat,
       base: 0.72,
@@ -467,6 +478,7 @@ function buildFloorBrazier(
   );
 
   if (effects) {
+    effects.ambientFlames.push(coals, fire);
     effects.pulses.push({
       material: fireMat,
       base: 0.7,
@@ -479,7 +491,12 @@ function buildFloorBrazier(
   return group;
 }
 
-function buildSpiralStaircase(wx: number, wz: number, mats: SharedMaterials): THREE.Group {
+function buildSpiralStaircase(
+  wx: number,
+  wz: number,
+  mats: SharedMaterials,
+  effects?: SceneEffects,
+): THREE.Group {
   const group = new THREE.Group();
   group.position.set(wx, 0, wz);
 
@@ -503,6 +520,7 @@ function buildSpiralStaircase(wx: number, wz: number, mats: SharedMaterials): TH
   const shaftLight = new THREE.PointLight(0xf0dfc2, 1.6, 12, 1.4);
   shaftLight.position.set(0, KOM_WALL_HEIGHT - 0.3, 0);
   group.add(shaftLight);
+  effects?.ambientPointLights.push(shaftLight);
 
   for (const sx of [-1.05, 1.05]) {
     const sekhmet = buildSekhmetStatue(mats);
@@ -526,7 +544,12 @@ function glowMaterial(color: number, opacity: number): THREE.MeshBasicMaterial {
   });
 }
 
-/** Monumental Pharaonic Pylon Exit Gate with winged sun disk, flanking braziers, and daylight shaft. */
+/**
+ * The exit: a shaft of daylight falling through a hole in the ceiling, with a rope hanging down
+ * into it. It looks the same from every side (four corner obelisks, a stone ring on the floor),
+ * so the explorer may walk in from any open neighbour. The light is pale daylight and comes
+ * from above, which keeps it apart from the amber vortex of a loophole.
+ */
 function buildMonumentalExit(
   wx: number,
   wz: number,
@@ -537,85 +560,96 @@ function buildMonumentalExit(
   const group = new THREE.Group();
   group.position.set(wx, 0, wz);
 
-  const step = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.14, 1.15), mats.trim);
-  step.position.set(0, 0.07, 0.15);
-  step.receiveShadow = true;
-  group.add(step);
+  const top = KOM_WALL_HEIGHT - 0.03;
+  const SHAFT_RADIUS = 0.75;
 
-  const thresholdGold = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.04, 0.72), mats.gold);
-  thresholdGold.position.set(0, 0.15, 0.2);
-  group.add(thresholdGold);
+  // Stone ring on the floor with a gold inlay, the landing of the shaft
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(SHAFT_RADIUS + 0.12, 0.09, 8, 40), mats.trim);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.08;
+  ring.receiveShadow = true;
+  group.add(ring);
 
-  // Flanking Pharaonic obelisk pylons + carved reliefs + braziers
-  for (const side of [-1, 1]) {
-    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.54, 2.15, 0.62), mats.wall);
-    jamb.position.set(side * 0.98, 1.08, 0);
-    jamb.castShadow = true;
-    group.add(jamb);
+  const inlay = new THREE.Mesh(new THREE.TorusGeometry(SHAFT_RADIUS - 0.08, 0.025, 6, 40), mats.gold);
+  inlay.rotation.x = Math.PI / 2;
+  inlay.position.y = 0.05;
+  group.add(inlay);
 
-    const obelisk = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.45, 0.28), mats.trim);
-    obelisk.position.set(side * 1.34, 1.22, 0.28);
-    obelisk.castShadow = true;
-    group.add(obelisk);
+  // Four small obelisks at the corners of the cell, with gold tips: no front, no side
+  const corner = KOM_CELL_SIZE / 2 - 0.42;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const obelisk = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.25, 0.26), mats.trim);
+      obelisk.position.set(sx * corner, 0.62, sz * corner);
+      obelisk.castShadow = true;
+      group.add(obelisk);
 
-    const pyramidion = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 4), mats.gold);
-    pyramidion.rotation.y = Math.PI / 4;
-    pyramidion.position.set(side * 1.34, 2.6, 0.28);
-    group.add(pyramidion);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.3, 4), mats.gold);
+    tip.rotation.y = Math.PI / 4;
+    tip.position.set(sx * corner, 1.4, sz * corner);
+    group.add(tip);
 
-    const relief = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 1.82), mats.muralHieroglyphs);
-    relief.position.set(side * 0.98, 1.08, 0.32);
-    group.add(relief);
-
-    const brazier = buildFloorBrazier(mats, effects, wx + side, 'low');
+    // Our model/appearance visuals (Sekhmet + low brazier flank the exit),
+    // re-applied on top of main's corrected corner loop (side was undefined).
+    const brazier = buildFloorBrazier(mats, effects, wx, 'low');
     brazier.scale.setScalar(0.85);
-    brazier.position.set(side * 1.15, 0.14, 0.64);
+    brazier.position.set(sx * 1.15, 0.14, 0.64);
     group.add(brazier);
 
     const sekhmet = buildSekhmetStatue(mats);
-    sekhmet.position.set(side * 1.85, 0, 0.5);
+    sekhmet.position.set(sx * 1.85, 0, 0.5);
     group.add(sekhmet);
+    }
+  }
   }
 
-  // Carved winged sun disk + golden solar medallion on the lintel
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.5, 0.68), mats.lintel);
-  lintel.position.set(0, 2.38, 0);
-  lintel.castShadow = true;
-  group.add(lintel);
+  // The opening in the ceiling: a stone rim and a bright patch of sky
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(SHAFT_RADIUS, 0.1, 8, 40), mats.trim);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = top - 0.02;
+  group.add(rim);
 
-  const solarDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.08, 20), mats.gold);
-  solarDisk.rotation.x = Math.PI / 2;
-  solarDisk.position.set(0, 2.38, 0.36);
-  group.add(solarDisk);
+  const sky = new THREE.Mesh(new THREE.CircleGeometry(SHAFT_RADIUS, 32), glowMaterial(0xfff8e4, 0.95));
+  sky.rotation.x = Math.PI / 2;
+  sky.position.y = top;
+  group.add(sky);
 
-  const cavetto = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.22, 0.78), mats.trim);
-  cavetto.position.set(0, 2.74, 0);
-  cavetto.castShadow = true;
-  group.add(cavetto);
-
-  const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.06, 0.72), mats.gold);
-  goldTrim.position.set(0, 2.61, 0);
-  group.add(goldTrim);
-
-  // Balanced warm golden daylight aura (never washes out the carved gate details)
+  // The light falling down: a wide soft cone and a narrow bright core
   const shaftOuter = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.85, 1.05, KOM_WALL_HEIGHT, 24, 1, true),
-    glowMaterial(EXIT_LIGHT, 0.12),
+    new THREE.CylinderGeometry(SHAFT_RADIUS, SHAFT_RADIUS + 0.25, KOM_WALL_HEIGHT, 28, 1, true),
+    glowMaterial(EXIT_LIGHT, 0.14),
   );
   shaftOuter.position.y = KOM_WALL_HEIGHT / 2;
   group.add(shaftOuter);
 
   const shaftInner = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.38, 0.52, KOM_WALL_HEIGHT, 20, 1, true),
-    glowMaterial(0xfff0c8, 0.1),
+    new THREE.CylinderGeometry(SHAFT_RADIUS * 0.5, SHAFT_RADIUS * 0.62, KOM_WALL_HEIGHT, 20, 1, true),
+    glowMaterial(0xfff6dc, 0.12),
   );
   shaftInner.position.y = KOM_WALL_HEIGHT / 2;
   group.add(shaftInner);
 
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.35, 28), glowMaterial(EXIT_LIGHT, 0.34));
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(SHAFT_RADIUS + 0.4, 32), glowMaterial(0xfff2cc, 0.3));
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = 0.035;
   group.add(pool);
+
+  // A rope hangs from the opening to the floor, knotted every so often, coiled where it lands
+  const ropeMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6a3f, roughness: 0.95, metalness: 0 });
+  const ropeLength = top - 0.2;
+  const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, ropeLength, 8), ropeMaterial);
+  rope.position.set(0.18, 0.2 + ropeLength / 2, 0);
+  rope.castShadow = true;
+  group.add(rope);
+  for (let y = 0.55; y < top - 0.2; y += 0.42) {
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), ropeMaterial);
+    knot.position.set(0.18, y, 0);
+    group.add(knot);
+  }
+  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 6, 18), ropeMaterial);
+  coil.rotation.x = Math.PI / 2;
+  coil.position.set(0.18, 0.12, 0);
+  group.add(coil);
 
   const haloMaterial = new THREE.SpriteMaterial({
     map: textures.dustSprite,
@@ -629,20 +663,21 @@ function buildMonumentalExit(
   });
   const halo = new THREE.Sprite(haloMaterial);
   halo.scale.set(3.8, 3.8, 1);
-  halo.position.set(0, 1.45, 0.3);
+  halo.position.set(0, 1.6, 0);
   group.add(halo);
 
   if (effects) {
     effects.pulses.push(
-      { material: shaftOuter.material as THREE.MeshBasicMaterial, base: 0.1, amplitude: 0.06, speed: 1.5, phase: wx },
-      { material: pool.material as THREE.MeshBasicMaterial, base: 0.28, amplitude: 0.12, speed: 1.5, phase: wx },
+      { material: shaftOuter.material as THREE.MeshBasicMaterial, base: 0.11, amplitude: 0.06, speed: 1.5, phase: wx },
+      { material: pool.material as THREE.MeshBasicMaterial, base: 0.24, amplitude: 0.12, speed: 1.5, phase: wx },
       { material: haloMaterial, base: 0.3, amplitude: 0.12, speed: 1.5, phase: wx },
     );
   }
 
-  const exitLight = new THREE.PointLight(0xffd996, 1.85, 18, 1.4);
-  exitLight.position.set(0, 2.05, 0.95);
+  const exitLight = new THREE.PointLight(0xfff0cc, 1.85, 18, 1.4);
+  exitLight.position.set(0, 2.2, 0);
   group.add(exitLight);
+  effects?.ambientPointLights.push(exitLight);
 
   return group;
 }
@@ -1082,7 +1117,7 @@ function addWallSconce(
     );
 
     // Rising glowing ember/spark dots drifting up from the torch fire
-    const count = 12;
+    const count = 6;
     const arr = new Float32Array(count * 3);
     const phases: number[] = [];
     for (let i = 0; i < count; i++) {
@@ -1105,6 +1140,7 @@ function addWallSconce(
     sparks.position.set(lateralOffset, 0.24, 0.2);
     sconce.add(sparks);
     effects.sparks.push({ positions: posAttr, phases, count, speed: 0.75 });
+    effects.ambientFlames.push(coal, outerFlame, innerFlame, sparks);
   }
 
   if (lightSpots) {
@@ -1503,6 +1539,9 @@ export function buildKomElShoqafaScene(
     }),
   );
   group.add(motes);
+  if (effects) {
+    effects.motes = motes;
+  }
 
   const wallGeo = new THREE.BoxGeometry(KOM_CELL_SIZE, KOM_WALL_HEIGHT, KOM_CELL_SIZE);
   const plainTopWallMats = [mats.wall, mats.wall, mats.wallTopPlain, mats.wall, mats.wall, mats.wall];
@@ -1612,7 +1651,7 @@ export function buildKomElShoqafaScene(
 
         group.add(wallGroup);
       } else if (cell === 'ENTRANCE') {
-        group.add(buildSpiralStaircase(wx, wz, mats));
+        group.add(buildSpiralStaircase(wx, wz, mats, effects));
       } else if (cell === 'EXIT') {
         group.add(buildMonumentalExit(wx, wz, mats, textures, effects));
       } else if (cell === 'WELL') {

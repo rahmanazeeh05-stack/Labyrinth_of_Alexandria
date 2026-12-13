@@ -25,6 +25,7 @@ Requirements: Java 17+, Maven 3.9+, Node 20+. The Angular dev server forwards `/
 
 - Gem spawn probability p = 0.15 per turn, at most G = 3 gems on the board, a hero never holds more than 5 lives.
 - Enemies per level: EASY 2 (random walk), MEDIUM 3 (greedy chase), HARD 4 (shortest-path chase).
+- After a LifeLost (well or enemy contact), the hero returns to ENTRANCE. Spec 2.2 is silent on the guardians, so we move every guardian to a new random FLOOR cell at least 3 Manhattan steps from ENTRANCE (the same rule as initial placement), using this game's seeded `RandomSource`. That keeps seeded replays identical and stops Medium/Hard guardians from camping the entrance after a respawn. On the kill turn they stay on the catch cells until the explorer has respawned; only then do they jump to the new cells. If the lost life ends the game, guardians stay where they are.
 - The compass is the straight-line bearing from the hero to the nearest exit, computed on the server and sent as `hud.bearingDeg`.
 - The same seed, maze, level and moves replay identically. Restart keeps the maze, level and seed.
 - Adding a level is one new strategy class plus one `register(...)` call in `RegistryConfig`.

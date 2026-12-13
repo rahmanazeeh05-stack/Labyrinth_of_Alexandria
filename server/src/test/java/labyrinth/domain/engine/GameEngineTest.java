@@ -1,9 +1,12 @@
 package labyrinth.domain.engine;
 
+import labyrinth.domain.creation.EnemyPlacement;
 import labyrinth.domain.creation.StandardInhabitantFactory;
+import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Direction;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
+import labyrinth.domain.model.GameStatus;
 import labyrinth.domain.model.Hero;
 import labyrinth.domain.model.Maze;
 import labyrinth.domain.model.Position;
@@ -11,7 +14,9 @@ import labyrinth.domain.model.TestMazes;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -97,5 +102,58 @@ class GameEngineTest {
         TurnResult hit = engine.move(Direction.RIGHT);     // hero onto (2,1) where the enemy stands
         assertTrue(hit.effects().contains(TurnEffect.LIFE_LOST_TO_ENEMY));
         assertEquals(2, state.getHero().getLives());
+    }
+
+    @Test
+    void afterALifeLostEnemiesAreMovedAwayFromTheEntrance() {
+        Maze maze = TestMazes.open(10, 10);
+        Position entrance = maze.entrance().get();
+        GameState state = game(maze, new Enemy(new Position(2, 1)), new Enemy(new Position(1, 2)));
+        engine(state, 0, 0, EnemyMover.STAND_STILL).move(Direction.RIGHT);
+        assertEquals(entrance, state.getHero().getPosition());
+        assertEquals(2, state.getHero().getLives());
+        Set<Position> seen = new HashSet<>();
+        for (Enemy enemy : state.getEnemies()) {
+            Position p = enemy.getPosition();
+            assertEquals(CellType.FLOOR, maze.typeAt(p));
+            assertTrue(p.manhattanDistanceTo(entrance) >= EnemyPlacement.MIN_DISTANCE_FROM_ENTRANCE);
+            assertTrue(seen.add(p), "two enemies on " + p);
+        }
+    }
+
+    @Test
+    void aWellAlsoScattersEnemiesThatWereCampingTheEntrance() {
+        Maze maze = TestMazes.of(
+                "##########",
+                "#S.W....E#",
+                "#........#",
+                "#........#",
+                "#........#",
+                "#........#",
+                "#........#",
+                "#........#",
+                "#........#",
+                "##########");
+        Position entrance = maze.entrance().get();
+        GameState state = game(maze, new Enemy(entrance));
+        GameEngine engine = engine(state, 0, 0, EnemyMover.STAND_STILL);
+        engine.move(Direction.RIGHT);
+        engine.move(Direction.RIGHT); // onto the well
+        assertEquals(entrance, state.getHero().getPosition());
+        assertEquals(2, state.getHero().getLives());
+        Position after = state.getEnemies().get(0).getPosition();
+        assertTrue(after.manhattanDistanceTo(entrance) >= EnemyPlacement.MIN_DISTANCE_FROM_ENTRANCE);
+    }
+
+    @Test
+    void theLastLifeLeavesEnemiesWhereTheyAre() {
+        Maze maze = TestMazes.open(10, 10);
+        Position camp = new Position(2, 1);
+        GameState state = new GameState(maze, new Hero(maze.entrance().get(), 1),
+                List.of(new Enemy(camp)), List.of());
+        TurnResult result = engine(state, 0, 0, EnemyMover.STAND_STILL).move(Direction.RIGHT);
+        assertTrue(result.effects().contains(TurnEffect.GAME_LOST));
+        assertEquals(GameStatus.LOST, state.getStatus());
+        assertEquals(camp, state.getEnemies().get(0).getPosition());
     }
 }

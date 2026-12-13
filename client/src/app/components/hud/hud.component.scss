@@ -108,7 +108,6 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding-top: 46px; // leaves room for the Settings button
 }
 
 .coords-txt {
@@ -182,9 +181,8 @@
 
 .event-toast {
   position: fixed;
-  top: 124px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 18px;
+  left: 24px;
   padding: 4px 12px;
   background: rgba(18, 10, 4, 0.72);
   border-bottom: 1px solid rgba(151, 131, 115, 0.45);

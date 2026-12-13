@@ -8,7 +8,6 @@ import labyrinth.domain.engine.RandomSource;
 import labyrinth.domain.engine.SeededRandom;
 import labyrinth.domain.events.GameEventPublisher;
 import labyrinth.domain.events.ObservableGameEngine;
-import labyrinth.domain.model.CellType;
 import labyrinth.domain.model.Enemy;
 import labyrinth.domain.model.GameState;
 import labyrinth.domain.model.Hero;
@@ -36,7 +35,7 @@ public final class GameSessionBuilder {
     /** Number of enemies when nothing else is set. */
     public static final int DEFAULT_ENEMY_COUNT = 2;
     /** Enemies never start closer than this many steps to the entrance. */
-    public static final int MIN_ENEMY_DISTANCE = 3;
+    public static final int MIN_ENEMY_DISTANCE = EnemyPlacement.MIN_DISTANCE_FROM_ENTRANCE;
 
     private Maze maze;
     private Long seed;
@@ -215,13 +214,7 @@ public final class GameSessionBuilder {
     }
 
     private List<Enemy> placeEnemies(RandomSource random) {
-        Position entrance = maze.entrance().get();
-        List<Position> candidates = new ArrayList<>();
-        for (Position p : maze.positionsOf(CellType.FLOOR)) {
-            if (p.manhattanDistanceTo(entrance) >= MIN_ENEMY_DISTANCE) {
-                candidates.add(p);
-            }
-        }
+        List<Position> candidates = EnemyPlacement.distantFloorCells(maze);
         if (enemyCount > candidates.size()) {
             throw new IllegalArgumentException("not enough floor cells for " + enemyCount + " enemies");
         }
