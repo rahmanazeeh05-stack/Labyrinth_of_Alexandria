@@ -13,6 +13,9 @@ import {
 import { GameEventService } from './game-event.service';
 import { MOCK_GAME_SNAPSHOT } from './mock-game.snapshot';
 
+/** Dev-only (?perf=1): trace server lives vs HUD lives per response. */
+const PERF = new URLSearchParams(window.location.search).get('perf') === '1';
+
 @Injectable({ providedIn: 'root' })
 export class GameService {
   private readonly http = inject(HttpClient);
@@ -51,7 +54,13 @@ export class GameService {
     return this.http
       .post<GameState>(`${this.apiBase}/games/${encodeURIComponent(gameId)}/moves`, body)
       .pipe(
-        tap((state) => this.eventService.emitTurnUpdate(state.hud, state.events)),
+        tap((state) => {
+          if (PERF) {
+            const lost = state.events.filter((e) => e.type === 'LifeLost');
+            console.info(`[lives] server hud.lives=${state.hud.lives} lifeLost=${JSON.stringify(lost)}`);
+          }
+          this.eventService.emitTurnUpdate(state.hud, state.events);
+        }),
         catchError((err: unknown) => this.handleError(err)),
       );
   }

@@ -6,6 +6,9 @@ import { GameEventService } from '../../services/game-event.service';
 
 const MAX_LIVES = 5;
 
+/** Dev-only (?perf=1): trace HUD lives per update. */
+const PERF = new URLSearchParams(window.location.search).get('perf') === '1';
+
 const EVENT_LABELS: Readonly<Record<EventType, string>> = {
   HeroMoved: 'Stepped forward',
   LifeLost: 'Life lost!',
@@ -42,6 +45,9 @@ export class HudComponent implements OnDestroy {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((hud) => {
         this.hud = hud;
+        if (PERF) {
+          console.info(`[lives] HUD shows lives=${hud.lives}`);
+        }
         this.updateNeedle();
         if (hud.turn === 0) {
           this.lastEvent = null; // fresh game or restart: forget the previous game's last event
