@@ -601,7 +601,6 @@ function buildMonumentalExit(
     group.add(sekhmet);
     }
   }
-  }
 
   // The opening in the ceiling: a stone rim and a bright patch of sky
   const rim = new THREE.Mesh(new THREE.TorusGeometry(SHAFT_RADIUS, 0.1, 8, 40), mats.trim);
