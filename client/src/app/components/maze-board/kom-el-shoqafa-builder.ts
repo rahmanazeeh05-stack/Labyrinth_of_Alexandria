@@ -420,6 +420,18 @@ function buildCanopicJar(
         ? mats.faience
         : mats.terracotta;
 
+  // User scan swap (assets-source/props/prepare_one.py): blue jackal jar,
+  // falcon/baboon/human jars, sand jar for the generic lid.
+  const jarFile =
+    headType === 'falcon'
+      ? 'canopic-jar-falcon.glb'
+      : headType === 'baboon'
+        ? 'canopic-jar-baboon.glb'
+        : headType === 'human'
+          ? 'canopic-jar-human.glb'
+          : headType === 'jackal'
+            ? 'canopic-jar-blue.glb'
+            : 'canopic-jar-sand.glb';
   // Procedural fallback, built only if the GLB load fails (hide-until-loaded).
   const buildFallback = () => {
   // Tapered limestone/alabaster vessel body
@@ -467,18 +479,6 @@ function buildCanopicJar(
     jar.add(muzzle);
   }
 
-  // User scan swap (assets-source/props/prepare_one.py): blue jackal jar,
-  // falcon/baboon/human jars, sand jar for the generic lid.
-  const jarFile =
-    headType === 'falcon'
-      ? 'canopic-jar-falcon.glb'
-      : headType === 'baboon'
-        ? 'canopic-jar-baboon.glb'
-        : headType === 'human'
-          ? 'canopic-jar-human.glb'
-          : headType === 'jackal'
-            ? 'canopic-jar-blue.glb'
-            : 'canopic-jar-sand.glb';
   };
   swapInProp(jar, `/models/props/${jarFile}`, () => true, scale * 1.11, 0, buildFallback);
   return jar;
