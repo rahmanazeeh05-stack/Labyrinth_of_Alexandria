@@ -102,7 +102,8 @@ export function swapInProp(
     clone.position.y = yOffset;
     clone.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
-        (obj as THREE.Mesh).castShadow = true;
+        // Detailed scans would be drawn twice if they cast shadows (2D view).
+        (obj as THREE.Mesh).castShadow = false;
       }
     });
     for (const child of [...container.children]) {
