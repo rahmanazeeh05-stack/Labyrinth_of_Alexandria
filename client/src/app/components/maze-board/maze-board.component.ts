@@ -1615,7 +1615,7 @@ export class MazeBoardComponent implements AfterViewInit, OnChanges, OnDestroy {
         const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
         if (normal.y > 0.5) {
           highest = Math.max(highest, hit.point.y);
-          label = `${hit.point.y.toFixed(4)} ${hit.object.name || hit.object.geometry?.type || 'mesh'}`;
+          label = `${hit.point.y.toFixed(4)} ${hit.object.name || (hit.object as THREE.Mesh).geometry?.type || 'mesh'}`;
           break;
         }
       }
